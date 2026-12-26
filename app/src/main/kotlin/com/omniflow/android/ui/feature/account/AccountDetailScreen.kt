@@ -18,6 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +62,7 @@ import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
@@ -79,6 +82,8 @@ internal fun AccountDetailScreen(
     }
 
     val state by viewModel.detailState.collectAsState()
+    val listState by viewModel.listState.collectAsState()
+    val hideAmount = listState.hideAmount
     var showCalibrateDialog by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
 
@@ -87,6 +92,15 @@ internal fun AccountDetailScreen(
     OmniSubPageScaffold(
         title = account?.name ?: "账户详情",
         onBack = onBack,
+        actions = {
+            IconButton(onClick = viewModel::toggleHideAmount) {
+                Icon(
+                    imageVector = if (hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (hideAmount) "显示金额" else "隐藏金额",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         modifier = modifier,
     ) {
         when {
@@ -111,6 +125,7 @@ internal fun AccountDetailScreen(
             item {
                 AccountOverviewCard(
                     account = account,
+                    hideAmount = hideAmount,
                     onCalibrateClick = { showCalibrateDialog = true },
                     onEditClick = { showEditSheet = true },
                 )
@@ -121,6 +136,7 @@ internal fun AccountDetailScreen(
                     expenseTotal = state.summary.expenseTotal,
                     incomeTotal = state.summary.incomeTotal,
                     netIncome = state.summary.netIncome,
+                    hideAmount = hideAmount,
                 )
             }
 
@@ -150,7 +166,7 @@ internal fun AccountDetailScreen(
                             recent.forEachIndexed { index, item ->
                                 val tx = item.transaction
                                 TransactionRow(
-                                    iconKey = item.primaryCategoryId,
+                                    iconKey = tx.categoryIconKey,
                                     title = item.primaryCategoryName,
                                     subtitle = tx.note,
                                     amount = tx.amount,
@@ -227,6 +243,7 @@ internal fun AccountDetailScreen(
 @Composable
 private fun AccountOverviewCard(
     account: Account,
+    hideAmount: Boolean,
     onCalibrateClick: () -> Unit,
     onEditClick: () -> Unit,
 ) {
@@ -286,7 +303,7 @@ private fun AccountOverviewCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = account.balance.asRmb(),
+                    text = AccountAggregator.formatAmount(account.balance, hideAmount),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = if (isLiability) expenseColor() else MaterialTheme.colorScheme.onSurface,
@@ -331,29 +348,37 @@ private fun AccountTransactionSummaryRow(
     expenseTotal: Money,
     incomeTotal: Money,
     netIncome: Money,
+    hideAmount: Boolean,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SummaryTile("支出", expenseTotal, expenseColor(), Modifier.weight(1f))
-        SummaryTile("收入", incomeTotal, incomeColor(), Modifier.weight(1f))
+        SummaryTile("支出", expenseTotal, expenseColor(), hideAmount, Modifier.weight(1f))
+        SummaryTile("收入", incomeTotal, incomeColor(), hideAmount, Modifier.weight(1f))
         SummaryTile(
             "结余",
             netIncome,
             if (netIncome.minor >= 0) incomeColor() else expenseColor(),
+            hideAmount,
             Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun SummaryTile(label: String, amount: Money, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun SummaryTile(
+    label: String,
+    amount: Money,
+    color: androidx.compose.ui.graphics.Color,
+    hideAmount: Boolean,
+    modifier: Modifier,
+) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = surfaceCard()) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = mutedContent())
             Text(
-                amount.asRmb(),
+                AccountAggregator.formatAmount(amount, hideAmount),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = color,

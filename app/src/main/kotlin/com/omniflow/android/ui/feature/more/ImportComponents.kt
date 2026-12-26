@@ -17,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -26,17 +26,17 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.R
-import com.omniflow.android.ui.OmniRadius
+import com.omniflow.android.ui.ImportSourceIcon
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniBadgeIcon
 import com.omniflow.android.ui.designsystem.tokens.OmniIconTokens
@@ -165,28 +165,60 @@ internal fun ImportSourceRow(
             },
             leadingContent = {
                 val iconSize = OmniIconTokens.badgeContainerSize
-                when (format) {
-                    ImportFormat.WECHAT -> Icon(
-                        painter = painterResource(R.drawable.brand_wechat),
-                        contentDescription = "微信支付",
+                if (format != null) {
+                    ImportSourceIcon(
+                        format = format,
                         modifier = Modifier.size(iconSize),
-                        tint = Color.Unspecified,
                     )
-                    ImportFormat.ALIPAY -> Icon(
-                        painter = painterResource(R.drawable.brand_alipay),
-                        contentDescription = "支付宝",
-                        modifier = Modifier.size(iconSize),
-                        tint = Color.Unspecified,
-                    )
-                    else -> OmniBadgeIcon(
-                        icon = Icons.Default.Description,
+                } else {
+                    OmniBadgeIcon(
+                        icon = Icons.Default.FileUpload,
                         badgeType = SemanticBadgeType.IMPORT_EXPORT,
-                        contentDescription = "通用 CSV",
+                        contentDescription = title,
                     )
                 }
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
+    }
+}
+
+@Composable
+internal fun ImportBatchQueueBanner(
+    currentIndex: Int,
+    totalFiles: Int,
+    fileName: String?,
+    onSkipCurrent: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = OmniShapeTokens.mediumSmall,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "批量进度 $currentIndex / $totalFiles · ${fileName.orEmpty()}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onSkipCurrent,
+                shape = OmniShapeTokens.button,
+            ) {
+                Text("跳过此文件", style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }
 

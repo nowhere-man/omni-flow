@@ -29,7 +29,7 @@ class CsvBillParser {
                 occurredAt = parseDateTime(table.value(row, "交易时间") ?: error("缺少交易时间")),
                 amount = parseMoney(table.value(row, "金额") ?: error("缺少金额")),
                 type = transactionType(direction),
-                isExcluded = direction == "不计收支",
+                isExcluded = isNeutralDirection(direction),
                 accountName = table.value(row, "收/付款方式"),
                 note = joinNote(
                     table.value(row, "交易对方"),
@@ -52,7 +52,7 @@ class CsvBillParser {
                 occurredAt = parseDateTime(table.value(row, "交易时间") ?: error("缺少交易时间")),
                 amount = parseMoney(table.value(row, "金额") ?: error("缺少金额")),
                 type = transactionType(direction),
-                isExcluded = direction == "不计收支",
+                isExcluded = isNeutralDirection(direction),
                 accountName = table.value(row, "收/付款方式"),
                 note = joinNote(
                     table.value(row, "商户名称"),
@@ -77,7 +77,7 @@ class CsvBillParser {
                 ),
                 amount = parseMoney(table.value(row, "实付金额") ?: error("缺少实付金额")),
                 type = transactionType(direction),
-                isExcluded = direction == "不计收支",
+                isExcluded = isNeutralDirection(direction),
                 accountName = table.value(row, "支付方式"),
                 note = joinNote(table.value(row, "订单标题"), table.value(row, "备注")),
                 externalId = table.value(row, "交易单号"),
@@ -86,6 +86,9 @@ class CsvBillParser {
             )
         }
     }
+
+    private fun isNeutralDirection(direction: String?): Boolean =
+        direction == "不计收支" || direction == "中性交易"
 
     private fun transactionType(direction: String?): TransactionType? = when (direction) {
         "收入" -> TransactionType.INCOME

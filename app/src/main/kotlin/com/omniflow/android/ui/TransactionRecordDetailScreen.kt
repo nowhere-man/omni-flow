@@ -116,7 +116,11 @@ internal fun TransactionRecordDetailSheet(
                             }
                             Text(state.categoryDisplayName, style = OmniText.titleRow)
                             Text(
-                                "${if (transaction.type == TransactionType.EXPENSE) "-" else "+"}${transaction.amount.asPlainAmount()}",
+                                when (transaction.type) {
+                                    TransactionType.EXPENSE -> "-${transaction.amount.asPlainAmount()}"
+                                    TransactionType.INCOME -> "+${transaction.amount.asPlainAmount()}"
+                                    TransactionType.TRANSFER -> transaction.amount.asPlainAmount()
+                                },
                                 style = OmniText.amountHero,
                                 color = amountColor(transaction.type),
                             )
@@ -125,16 +129,29 @@ internal fun TransactionRecordDetailSheet(
 
                     DetailSection {
                         DetailRow(Icons.Default.Payments, "金额", transaction.amount.asRmb())
-                        DetailRow(Icons.Default.SwapHoriz, "类型", if (transaction.type == TransactionType.EXPENSE) "支出" else "收入")
-                        DetailRow(Icons.AutoMirrored.Filled.Label, "一级分类", state.primaryCategoryName)
-                        DetailRow(Icons.AutoMirrored.Filled.Label, "二级分类", state.secondaryCategoryName ?: "未设置")
+                        DetailRow(
+                            Icons.Default.SwapHoriz,
+                            "类型",
+                            when (transaction.type) {
+                                TransactionType.EXPENSE -> "支出"
+                                TransactionType.INCOME -> "收入"
+                                TransactionType.TRANSFER -> "转账"
+                            },
+                        )
+                        if (transaction.type == TransactionType.TRANSFER) {
+                            DetailRow(Icons.Default.AccountBalanceWallet, "转出账户", state.accountName)
+                            DetailRow(Icons.Default.AccountBalanceWallet, "转入账户", state.targetAccountName ?: "未设置")
+                        } else {
+                            DetailRow(Icons.AutoMirrored.Filled.Label, "一级分类", state.primaryCategoryName)
+                            DetailRow(Icons.AutoMirrored.Filled.Label, "二级分类", state.secondaryCategoryName ?: "未设置")
+                            DetailRow(Icons.Default.AccountBalanceWallet, "账户", state.accountName)
+                        }
                         DetailRow(
                             Icons.Default.CalendarMonth,
                             "日期",
                             transaction.occurredAt.transactionDateTimeText(),
                             maxLines = 1,
                         )
-                        DetailRow(Icons.Default.AccountBalanceWallet, "账户", state.accountName)
                         DetailRow(Icons.AutoMirrored.Filled.MenuBook, "账本", state.ledgerName)
                         DetailRow(Icons.AutoMirrored.Filled.Label, "标签", state.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "未设置")
                         DetailRow(Icons.AutoMirrored.Filled.Notes, "备注", transaction.note?.takeIf(String::isNotBlank) ?: "未设置")

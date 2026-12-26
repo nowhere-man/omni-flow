@@ -38,10 +38,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.omniflow.android.ReminderScheduler
+import java.time.LocalDate as JavaLocalDate
+import java.time.temporal.ChronoUnit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,15 +92,24 @@ internal fun ReminderScreen(
     var pausedExpanded by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val hasNotificationPermission = remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
+    val lifecycleOwner = LocalLifecycleOwner.current
+    fun checkNotificationPermission(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+    var hasNotificationPermission by remember { mutableStateOf(checkNotificationPermission()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotificationPermission = checkNotificationPermission()
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val activeReminders = remember(state.reminders) {
@@ -104,13 +120,19 @@ internal fun ReminderScreen(
     }
 
     val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val scheduler = remember(context) { ReminderScheduler(context) }
+    val daysUntilMap = remember(activeReminders, today) {
+        val todayJava = JavaLocalDate.of(today.year, today.monthNumber, today.dayOfMonth)
+        activeReminders.associate { reminder ->
+            val nextDate = scheduler.nextOccurrence(reminder).toLocalDate()
+            val diff = ChronoUnit.DAYS.between(todayJava, nextDate).toInt().coerceAtLeast(0)
+            reminder.id to diff
+        }
+    }
 
     // Find nearest reminder for the hero countdown
-    val nearestReminder = remember(activeReminders, today) {
-        activeReminders.minByOrNull { reminder ->
-            val day = reminder.schedule.dayOfMonth ?: 1
-            if (day >= today.dayOfMonth) day - today.dayOfMonth else (day - today.dayOfMonth + 30)
-        }
+    val nearestReminder = remember(activeReminders, daysUntilMap) {
+        activeReminders.minByOrNull { daysUntilMap[it.id] ?: Int.MAX_VALUE }
     }
 
     OmniSubPageScaffold(
@@ -178,8 +200,7 @@ internal fun ReminderScreen(
                 // Countdown Hero
                 if (nearestReminder != null) {
                     item(key = "reminder_hero") {
-                        val day = nearestReminder.schedule.dayOfMonth ?: 1
-                        val daysLeft = if (day >= today.dayOfMonth) day - today.dayOfMonth else (day - today.dayOfMonth + 30)
+                        val daysLeft = daysUntilMap[nearestReminder.id] ?: 0
                         ReminderCountdownHero(
                             reminder = nearestReminder,
                             daysLeft = daysLeft,

@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +56,7 @@ import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.TransactionType
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
@@ -90,25 +92,37 @@ fun ExportPage(
         ExportTimeSpan.CUSTOM -> exportRange(startDate, endDate)
     }
 
+    val coroutineScope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(formatChoice.mimeType)) { uri ->
-        if (uri != null && payload != null) {
-            context.contentResolver.openOutputStream(uri)?.use { stream ->
-                val raw = payload!!
-                val contentBytes = if (formatChoice == ExportFormatChoice.CSV) {
-                    val csv = JsonToCsvExporter.export(raw)
-                    if (useBom) {
-                        byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + csv.toByteArray(Charsets.UTF_8)
-                    } else {
-                        csv.toByteArray(Charsets.UTF_8)
-                    }
-                } else {
-                    raw.toByteArray(Charsets.UTF_8)
-                }
-                stream.write(contentBytes)
-            }
-        }
+        val raw = payload
         payload = null
         viewModel.consumeExportPayload()
+        if (uri != null && raw != null) {
+            coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val result = runCatching {
+                    val contentBytes = if (formatChoice == ExportFormatChoice.CSV) {
+                        val csv = JsonToCsvExporter.export(raw)
+                        if (useBom && !csv.startsWith("\uFEFF")) {
+                            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + csv.toByteArray(Charsets.UTF_8)
+                        } else {
+                            csv.toByteArray(Charsets.UTF_8)
+                        }
+                    } else {
+                        raw.toByteArray(Charsets.UTF_8)
+                    }
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(contentBytes)
+                    } ?: error("无法打开导出目标文件")
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    val msg = result.fold(
+                        onSuccess = { "导出成功" },
+                        onFailure = { "导出失败：${it.message ?: "写入出错"}" },
+                    )
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     LaunchedEffect(state.exportPayload) {

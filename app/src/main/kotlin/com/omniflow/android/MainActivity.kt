@@ -18,7 +18,12 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        intent.transactionRouteOrNull()?.let { deepLinkTransaction.value = it to ++deepLinkNonce }
+        if (savedInstanceState == null) {
+            intent.transactionRouteOrNull()?.let {
+                deepLinkTransaction.value = it to ++deepLinkNonce
+                intent.data = null
+            }
+        }
         val sharedApp = (application as OmniFlowApplication).sharedApp
         setContent {
             val viewModel: OmniFlowViewModel = viewModel(factory = OmniFlowViewModelFactory(sharedApp))

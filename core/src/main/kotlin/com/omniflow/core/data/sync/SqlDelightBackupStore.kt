@@ -29,6 +29,7 @@ class SqlDelightBackupStore(
                 "accounts" to JsonArray(queries.allAccountsForBackup().executeAsList().map { row(
                     it.id, it.name, it.type, it.icon_key, it.card_number, it.note, it.balance_minor,
                     it.include_in_total_assets, it.created_at, it.updated_at, it.deleted_at,
+                    it.credit_limit_minor, it.available_limit_minor, it.profit_loss_minor, it.owner_role,
                 ) }),
                 "accountBalanceRecords" to JsonArray(queries.allAccountBalanceRecordsForBackup().executeAsList().map { row(
                     it.id, it.account_id, it.date, it.balance_minor, it.delta_minor, it.created_at,
@@ -66,6 +67,15 @@ class SqlDelightBackupStore(
                 "appPreferences" to JsonArray(queries.allAppPreferencesForBackup().executeAsList().map { row(
                     it.key, it.value_, it.updated_at,
                 ) }),
+                "reconciliationEntries" to JsonArray(queries.allReconciliationEntriesForBackup().executeAsList().map { row(
+                    it.id, it.account_id, it.period, it.date, it.credit_limit_minor, it.available_limit_minor,
+                    it.debt_minor, it.deposit_minor, it.investment_minor, it.profit_loss_minor,
+                    it.owner_role, it.created_at,
+                ) }),
+                "monthlyReconciliationMetas" to JsonArray(queries.allMonthlyReconciliationMetasForBackup().executeAsList().map { row(
+                    it.period, it.husband_income_minor, it.wife_income_minor, it.notes,
+                    it.created_at, it.updated_at,
+                ) }),
             ),
         ).toString()
         return BackupRecord(deviceId, backupId, Instant.fromEpochMilliseconds(createdAtMillis), payload)
@@ -79,6 +89,8 @@ class SqlDelightBackupStore(
         }
         val queries = database.backupQueries
         database.transaction {
+            queries.clearReconciliationEntries()
+            queries.clearMonthlyReconciliationMetas()
             queries.clearBudgets()
             queries.clearTransactionTags()
             queries.clearTransactions()
@@ -99,8 +111,21 @@ class SqlDelightBackupStore(
             } }
             root.rows("accounts").forEach { element -> element.jsonArray.let { values ->
                 queries.restoreAccount(
-                    values.text(0), values.text(1), values.text(2), values.text(3), values.nullableText(4),
-                    values.nullableText(5), values.long(6), values.long(7), values.long(8), values.long(9), values.nullableLong(10),
+                    id = values.text(0),
+                    name = values.text(1),
+                    type = values.text(2),
+                    icon_key = values.text(3),
+                    card_number = values.nullableText(4),
+                    note = values.nullableText(5),
+                    balance_minor = values.long(6),
+                    credit_limit_minor = values.nullableLong(11) ?: 0L,
+                    available_limit_minor = values.nullableLong(12),
+                    profit_loss_minor = values.nullableLong(13) ?: 0L,
+                    owner_role = values.nullableText(14) ?: "HUSBAND",
+                    include_in_total_assets = values.long(7),
+                    created_at = values.long(8),
+                    updated_at = values.long(9),
+                    deleted_at = values.nullableLong(10),
                 )
             } }
             root.rows("accountBalanceRecords").forEach { element -> element.jsonArray.let { values ->
@@ -153,6 +178,32 @@ class SqlDelightBackupStore(
             } }
             root.rows("appPreferences").forEach { element -> element.jsonArray.let { values ->
                 queries.restoreAppPreference(values.text(0), values.text(1), values.long(2))
+            } }
+            root.rows("reconciliationEntries").forEach { element -> element.jsonArray.let { values ->
+                queries.restoreReconciliationEntry(
+                    id = values.text(0),
+                    account_id = values.text(1),
+                    period = values.text(2),
+                    date = values.long(3),
+                    credit_limit_minor = values.long(4),
+                    available_limit_minor = values.nullableLong(5),
+                    debt_minor = values.long(6),
+                    deposit_minor = values.long(7),
+                    investment_minor = values.long(8),
+                    profit_loss_minor = values.long(9),
+                    owner_role = values.text(10),
+                    created_at = values.long(11),
+                )
+            } }
+            root.rows("monthlyReconciliationMetas").forEach { element -> element.jsonArray.let { values ->
+                queries.restoreMonthlyReconciliationMeta(
+                    period = values.text(0),
+                    husband_income_minor = values.long(1),
+                    wife_income_minor = values.long(2),
+                    notes = values.text(3),
+                    created_at = values.long(4),
+                    updated_at = values.long(5),
+                )
             } }
         }
     }

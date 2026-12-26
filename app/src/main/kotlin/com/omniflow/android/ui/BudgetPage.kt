@@ -191,12 +191,12 @@ private fun BudgetHeroRingCard(
         calculateDailyAllowance(progress.remaining, today)
     }
 
-    val planningContainer = semanticBadgeColors(SemanticBadgeType.PLANNING).container
+    val warnColor = com.omniflow.android.ui.designsystem.tokens.warningColor()
 
-    // Health color: pastel green (< 0.8) -> warning orange (0.8..1.0) -> desaturated red (> 1.0)
+    // Health color: pastel green (< 0.8) -> warning amber (0.8..1.0) -> desaturated red (> 1.0)
     val ringColor = when {
         progress.isOverspent -> expenseColor()
-        progress.ratio >= 0.8f -> planningContainer
+        progress.ratio >= 0.8f -> warnColor
         else -> incomeColor()
     }
 

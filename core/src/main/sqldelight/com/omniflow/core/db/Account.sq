@@ -25,6 +25,8 @@ CREATE TABLE account_balance_record (
     created_at INTEGER NOT NULL
 );
 
+CREATE INDEX account_balance_record_account_id ON account_balance_record(account_id);
+
 activeAccounts:
 SELECT * FROM account WHERE deleted_at IS NULL ORDER BY name;
 
@@ -48,10 +50,18 @@ accountBalance:
 SELECT balance_minor FROM account WHERE id = :id;
 
 archiveAccount:
-UPDATE account SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id;
+UPDATE account SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id AND deleted_at IS NULL;
 
 updateBalance:
-UPDATE account SET balance_minor = balance_minor + :delta_minor, updated_at = :updated_at WHERE id = :id;
+UPDATE account
+SET balance_minor = balance_minor + :delta_minor,
+    available_limit_minor = CASE
+        WHEN type = 'CREDIT_CARD' AND available_limit_minor IS NOT NULL
+        THEN available_limit_minor + :delta_minor
+        ELSE available_limit_minor
+    END,
+    updated_at = :updated_at
+WHERE id = :id;
 
 updateAccount:
 UPDATE account

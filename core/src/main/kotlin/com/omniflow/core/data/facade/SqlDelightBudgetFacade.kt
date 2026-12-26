@@ -49,25 +49,38 @@ class SqlDelightBudgetFacade(
         runCatching {
             require(amount.minor > 0) { "预算金额需要大于 0" }
             val timestamp = now().toEpochMilliseconds()
-            val existing = database.budgetQueries.budgetsForLedger(ledgerId).executeAsList()
-            // 同一个范围（总预算或某个一级分类）只保留一条，重复新建当成改额度
-            val target = id ?: existing.firstOrNull { it.category_id == categoryId }?.id
-            if (target == null) {
-                database.budgetQueries.insertBudget(
-                    id = ids.next(),
-                    ledger_id = ledgerId,
-                    category_id = categoryId,
-                    amount_minor = amount.minor,
-                    created_at = timestamp,
-                    updated_at = timestamp,
-                    deleted_at = null,
-                )
-            } else {
-                database.budgetQueries.updateBudget(
-                    amount_minor = amount.minor,
-                    updated_at = timestamp,
-                    id = target,
-                )
+            database.transaction {
+                require(database.ledgerQueries.activeLedgerId(ledgerId).executeAsOneOrNull() != null) {
+                    "账本不存在或已删除"
+                }
+                if (categoryId != null) {
+                    require(
+                        database.categoryQueries.activeCategoryTypeForLedger(categoryId, ledgerId)
+                            .executeAsOneOrNull() != null,
+                    ) {
+                        "分类不存在、已删除或不属于当前账本"
+                    }
+                }
+                val existing = database.budgetQueries.budgetsForLedger(ledgerId).executeAsList()
+                // 同一个范围（总预算或某个一级分类）只保留一条，重复新建当成改额度
+                val target = id ?: existing.firstOrNull { it.category_id == categoryId }?.id
+                if (target == null) {
+                    database.budgetQueries.insertBudget(
+                        id = ids.next(),
+                        ledger_id = ledgerId,
+                        category_id = categoryId,
+                        amount_minor = amount.minor,
+                        created_at = timestamp,
+                        updated_at = timestamp,
+                        deleted_at = null,
+                    )
+                } else {
+                    database.budgetQueries.updateBudget(
+                        amount_minor = amount.minor,
+                        updated_at = timestamp,
+                        id = target,
+                    )
+                }
             }
             Unit
         }

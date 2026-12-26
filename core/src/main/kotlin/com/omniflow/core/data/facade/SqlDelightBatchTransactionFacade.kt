@@ -99,7 +99,7 @@ class SqlDelightBatchTransactionFacade(
                     return@forEach
                 }
 
-                if (existing.type.name != targetCategory.type) {
+                if (existing.type.name != targetCategory.type || existing.ledgerId != targetCategory.ledger_id) {
                     skipped++
                     return@forEach
                 }

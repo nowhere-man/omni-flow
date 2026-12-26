@@ -51,18 +51,18 @@ object CmbPdfBillParser {
         for (line in lines.drop(headerIndex + 1)) {
             if (line.any(::isFooter)) break
 
-            val cells = MutableList(columns.size) { "" }
+            val cells = mutableMapOf<ColumnKind, String>()
             for (run in line) {
-                val col = nearestColumn(columns, run.centerX)
-                cells[col] = (cells[col] + run.text).trim()
+                val kind = nearestColumn(columns, run.centerX)
+                cells[kind] = ((cells[kind] ?: "") + run.text).trim()
             }
 
-            val dateText = cells.getOrNull(COLUMN_DATE)?.takeIf { DATE.matches(it) } ?: continue
-            val amountText = cells.getOrNull(COLUMN_AMOUNT)?.takeIf(String::isNotBlank) ?: continue
+            val dateText = cells[ColumnKind.DATE]?.takeIf { DATE.matches(it) } ?: continue
+            val amountText = cells[ColumnKind.AMOUNT]?.takeIf(String::isNotBlank) ?: continue
             val signed = parseAmount(amountText) ?: continue
 
-            val memo = cells.getOrNull(COLUMN_MEMO)?.takeIf(String::isNotBlank)
-            val counterparty = cells.getOrNull(COLUMN_COUNTERPARTY)?.takeIf(String::isNotBlank)
+            val memo = cells[ColumnKind.MEMO]?.takeIf(String::isNotBlank)
+            val counterparty = cells[ColumnKind.COUNTERPARTY]?.takeIf(String::isNotBlank)
 
             records.add(
                 RawTransaction(
@@ -98,25 +98,34 @@ object CmbPdfBillParser {
         return lines.map { line -> line.sortedBy(PdfTextRun::x) }
     }
 
-    private fun determineColumns(headerLine: List<PdfTextRun>): List<Float> {
-        val dateCenter = headerLine.find { it.text.contains("记账日期") || it.text.contains("Date") }?.centerX
-        val currencyCenter = headerLine.find { it.text.contains("货币") || it.text.contains("Currency") }?.centerX
-        val amountCenter = headerLine.find { it.text.contains("交易金额") || it.text.contains("Amount") }?.centerX
-        val balanceCenter = headerLine.find { it.text.contains("联机余额") || it.text.contains("Balance") }?.centerX
-        val memoCenter = headerLine.find { it.text.contains("交易摘要") || it.text.contains("Transaction Type") }?.centerX
-        val counterpartyCenter = headerLine.find { it.text.contains("对手信息") || it.text.contains("Counter Party") }?.centerX
+    private enum class ColumnKind { DATE, CURRENCY, AMOUNT, BALANCE, MEMO, COUNTERPARTY }
 
-        return listOfNotNull(dateCenter, currencyCenter, amountCenter, balanceCenter, memoCenter, counterpartyCenter).sorted()
+    private fun determineColumns(headerLine: List<PdfTextRun>): List<Pair<ColumnKind, Float>> {
+        val detected = buildList {
+            headerLine.find { it.text.contains("记账日期") || it.text.contains("Date") }
+                ?.let { add(ColumnKind.DATE to it.centerX) }
+            headerLine.find { it.text.contains("货币") || it.text.contains("Currency") }
+                ?.let { add(ColumnKind.CURRENCY to it.centerX) }
+            headerLine.find { it.text.contains("交易金额") || it.text.contains("Amount") }
+                ?.let { add(ColumnKind.AMOUNT to it.centerX) }
+            headerLine.find { it.text.contains("联机余额") || it.text.contains("Balance") }
+                ?.let { add(ColumnKind.BALANCE to it.centerX) }
+            headerLine.find { it.text.contains("交易摘要") || it.text.contains("Transaction Type") }
+                ?.let { add(ColumnKind.MEMO to it.centerX) }
+            headerLine.find { it.text.contains("对手信息") || it.text.contains("Counter Party") }
+                ?.let { add(ColumnKind.COUNTERPARTY to it.centerX) }
+        }
+        return detected.sortedBy { it.second }
     }
 
-    private fun nearestColumn(columns: List<Float>, center: Float): Int {
-        var best = 0
+    private fun nearestColumn(columns: List<Pair<ColumnKind, Float>>, center: Float): ColumnKind {
+        var best = columns.first().first
         var bestDistance = Float.MAX_VALUE
-        columns.forEachIndexed { index, column ->
-            val distance = kotlin.math.abs(column - center)
+        columns.forEach { (kind, columnX) ->
+            val distance = kotlin.math.abs(columnX - center)
             if (distance < bestDistance) {
                 bestDistance = distance
-                best = index
+                best = kind
             }
         }
         return best

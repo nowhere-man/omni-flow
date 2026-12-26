@@ -166,7 +166,7 @@ class WebDavSyncAdapter(context: Context) : SyncAdapter {
         val HREF = Regex("<[^>]*href[^>]*>(.*?)</[^>]*href>", RegexOption.IGNORE_CASE)
 
         suspend fun testConnection(endpoint: String, username: String, password: String): Result<Unit> = withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val client = WebDavHttpClient(
                     client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build(),
                     credentials = { username to password },
@@ -182,6 +182,11 @@ class WebDavSyncAdapter(context: Context) : SyncAdapter {
                         error("服务器响应状态异常：HTTP ${response.code} ${response.message}")
                     }
                 }
+                Result.success(Unit)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Result.failure(error)
             }
         }
     }

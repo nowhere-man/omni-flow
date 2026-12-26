@@ -49,7 +49,7 @@ class EvaluateAmountUseCase {
 
     private sealed interface Token {
         data class Number(val value: BigDecimal) : Token
-        data class Op(val symbol: Char, val precedence: Int) : Token
+        data class Op(val symbol: Char, val precedence: Int, val isUnary: Boolean = false) : Token
         data object OpenParen : Token
         data object CloseParen : Token
     }
@@ -78,12 +78,9 @@ class EvaluateAmountUseCase {
                 }
                 c == '+' -> { tokens.add(Token.Op('+', 1)); i++ }
                 c == '-' -> {
-                    // Check if unary minus at the beginning or after an operator/open paren
                     val isUnary = tokens.isEmpty() || tokens.last() is Token.Op || tokens.last() is Token.OpenParen
                     if (isUnary) {
-                        // Unary minus: parse following number or treat as 0 - x
-                        tokens.add(Token.Number(BigDecimal.ZERO))
-                        tokens.add(Token.Op('-', 1))
+                        tokens.add(Token.Op('~', 3, isUnary = true))
                     } else {
                         tokens.add(Token.Op('-', 1))
                     }
@@ -108,12 +105,17 @@ class EvaluateAmountUseCase {
             when (token) {
                 is Token.Number -> output.add(token)
                 is Token.Op -> {
-                    if (prevToken is Token.Op || prevToken is Token.OpenParen) {
+                    if (!token.isUnary && (prevToken is Token.Op || prevToken is Token.OpenParen || prevToken == null)) {
                         throw IllegalArgumentException("算式不完整")
                     }
                     while (stack.isNotEmpty()) {
                         val top = stack.first()
-                        if (top is Token.Op && top.precedence >= token.precedence) {
+                        val shouldPop = top is Token.Op && if (token.isUnary) {
+                            top.precedence > token.precedence
+                        } else {
+                            top.precedence >= token.precedence
+                        }
+                        if (shouldPop) {
                             output.add(stack.removeFirst())
                         } else {
                             break
@@ -159,22 +161,27 @@ class EvaluateAmountUseCase {
             when (token) {
                 is Token.Number -> stack.addFirst(token.value)
                 is Token.Op -> {
-                    if (stack.size < 2) throw IllegalArgumentException("算式不完整")
-                    val b = stack.removeFirst()
-                    val a = stack.removeFirst()
-                    val res = when (token.symbol) {
-                        '+' -> a + b
-                        '-' -> a - b
-                        '*' -> a * b
-                        '/' -> {
-                            if (b.compareTo(BigDecimal.ZERO) == 0) {
-                                throw IllegalArgumentException("除数不能为零")
+                    if (token.isUnary) {
+                        if (stack.isEmpty()) throw IllegalArgumentException("算式不完整")
+                        stack.addFirst(stack.removeFirst().negate())
+                    } else {
+                        if (stack.size < 2) throw IllegalArgumentException("算式不完整")
+                        val b = stack.removeFirst()
+                        val a = stack.removeFirst()
+                        val res = when (token.symbol) {
+                            '+' -> a + b
+                            '-' -> a - b
+                            '*' -> a * b
+                            '/' -> {
+                                if (b.compareTo(BigDecimal.ZERO) == 0) {
+                                    throw IllegalArgumentException("除数不能为零")
+                                }
+                                a.divide(b, 8, RoundingMode.HALF_UP)
                             }
-                            a.divide(b, 8, RoundingMode.HALF_UP)
+                            else -> throw IllegalArgumentException("未知运算符")
                         }
-                        else -> throw IllegalArgumentException("未知运算符")
+                        stack.addFirst(res)
                     }
-                    stack.addFirst(res)
                 }
                 else -> throw IllegalArgumentException("无效标记")
             }

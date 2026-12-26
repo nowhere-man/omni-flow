@@ -47,6 +47,10 @@ class LedgerViewModel(
     private val _detailState = MutableStateFlow(LedgerDetailUiState())
     val detailState: StateFlow<LedgerDetailUiState> = _detailState.asStateFlow()
 
+    private var currentDetailLedgerId: LedgerId? = null
+    private var detailJob: kotlinx.coroutines.Job? = null
+    private var statsJob: kotlinx.coroutines.Job? = null
+
     init {
         observeLedgers()
     }
@@ -58,8 +62,8 @@ class LedgerViewModel(
                     onSuccess = { ledgers ->
                         _listState.update { it.copy(ledgers = ledgers) }
                         loadLedgerStats(ledgers.map { it.id })
-                        _detailState.value.ledger?.let { current ->
-                            val updated = ledgers.find { it.id == current.id }
+                        currentDetailLedgerId?.let { activeId ->
+                            val updated = ledgers.find { it.id == activeId }
                             _detailState.update { it.copy(ledger = updated) }
                         }
                     },
@@ -71,13 +75,14 @@ class LedgerViewModel(
             sharedApp.management.observeDefaultLedgerId().collect { result ->
                 val defaultId = result.getOrNull()
                 _listState.update { it.copy(defaultLedgerId = defaultId) }
-                _detailState.update { it.copy(isDefault = it.ledger?.id == defaultId) }
+                _detailState.update { it.copy(isDefault = currentDetailLedgerId != null && currentDetailLedgerId == defaultId) }
             }
         }
     }
 
     private fun loadLedgerStats(ledgerIds: List<LedgerId>) {
-        viewModelScope.launch {
+        statsJob?.cancel()
+        statsJob = viewModelScope.launch {
             val stats = ledgerIds.associateWith { id ->
                 val search = sharedApp.search(TransactionSearchQuery(scope = LedgerScope.Single(id))).getOrNull()
                 val summary = search?.summary
@@ -95,11 +100,14 @@ class LedgerViewModel(
     }
 
     fun loadLedgerDetail(ledgerId: LedgerId) {
-        viewModelScope.launch {
+        currentDetailLedgerId = ledgerId
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             _detailState.update { it.copy(isLoading = true, error = null) }
             val ledger = _listState.value.ledgers.find { it.id == ledgerId }
             val isDefault = _listState.value.defaultLedgerId == ledgerId
             val search = sharedApp.search(TransactionSearchQuery(scope = LedgerScope.Single(ledgerId))).getOrNull()
+            if (currentDetailLedgerId != ledgerId) return@launch
             val summary = search?.summary
             val expense = summary?.expenseTotal ?: Money.Zero
             val income = summary?.incomeTotal ?: Money.Zero

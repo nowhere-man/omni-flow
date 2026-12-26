@@ -16,6 +16,8 @@ CREATE TABLE import_preview_item (
     updated_at INTEGER NOT NULL
 );
 
+CREATE INDEX import_preview_item_session_id ON import_preview_item(session_id);
+
 insertImportSession:
 INSERT INTO import_session(id, ledger_id, source, state, created_at, updated_at)
 VALUES (:id, :ledger_id, :source, 'PREVIEW', :created_at, :updated_at);

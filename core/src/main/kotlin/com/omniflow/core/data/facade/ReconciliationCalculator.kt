@@ -20,6 +20,7 @@ internal object ReconciliationCalculator {
         allMetas: Map<String, MonthlyReconciliationMeta>,
         role: AccountRole?,
         now: () -> Instant,
+        activeAccountIds: Set<AccountId>? = null,
     ): Map<String, PeriodReconciliationSnapshot> {
         val entriesByPeriod: Map<String, List<ReconciliationEntry>> = allEntries.groupBy { it.period }
         val allPeriodsSorted: List<String> = (entriesByPeriod.keys + allMetas.keys).toSet().toList().sorted()
@@ -54,8 +55,13 @@ internal object ReconciliationCalculator {
                 continue
             }
 
-            // Build effective account items with carry-forward for accounts not updated this period
-            val effectiveAccountIds = (latestEntryByAccount.keys + directEntriesByAccount.keys)
+            // Build effective account items with carry-forward for active accounts not updated this period
+            val carriedKeys = if (activeAccountIds != null) {
+                latestEntryByAccount.keys.filterTo(mutableSetOf()) { it in activeAccountIds }
+            } else {
+                latestEntryByAccount.keys
+            }
+            val effectiveAccountIds = (carriedKeys + directEntriesByAccount.keys)
             val allAccountItems = effectiveAccountIds.mapNotNull { accountId ->
                 val direct = directEntriesByAccount[accountId]
                 val carried = latestEntryByAccount[accountId]

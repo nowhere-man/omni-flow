@@ -191,6 +191,11 @@ fun RuleScreen(
                     onClick = {
                         viewModel.deleteRule(rule.id)
                         confirmDelete = null
+                        if (editing?.id == rule.id) {
+                            showEditSheet = false
+                            editing = null
+                            selectedTemplate = null
+                        }
                     },
                 ) {
                     Text("删除", color = MaterialTheme.colorScheme.error)

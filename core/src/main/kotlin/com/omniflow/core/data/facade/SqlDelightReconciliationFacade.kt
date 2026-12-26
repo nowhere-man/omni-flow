@@ -38,11 +38,17 @@ class SqlDelightReconciliationFacade(
             reconciliationRepository.observeAllMetas(),
         ) { allEntries, allMetas ->
             runCatching {
+                val activeIds = accountRepository.activeAccounts()
+                    .asSequence()
+                    .filter { it.deletedAt == null }
+                    .map { it.id }
+                    .toSet()
                 ReconciliationCalculator.computeChronologicalSnapshots(
                     allEntries = allEntries,
                     allMetas = allMetas.associateBy { it.period },
                     role = role,
                     now = now,
+                    activeAccountIds = activeIds,
                 )
             }
         }
@@ -96,29 +102,78 @@ class SqlDelightReconciliationFacade(
         val account = accountRepository.activeAccounts().find { it.id == accountId }
             ?: error("账户不存在")
 
-        if (syncToLiveAccount) {
-            accountRepository.quickUpdateFinance(
-                accountId = accountId,
-                balance = balance,
-                availableLimit = availableLimit,
-                profitLoss = profitLoss,
-            )
-        }
-
         val updatedAccount = account.copy(
             balance = balance,
             availableLimit = availableLimit,
             profitLoss = profitLoss,
         )
-
-        reconciliationRepository.recordEntry(buildEntryForAccount(updatedAccount, period))
+        val entry = buildEntryForAccount(updatedAccount, period)
+        val db = database
+        if (db != null) {
+            db.transaction {
+                if (syncToLiveAccount) {
+                    db.accountQueries.quickUpdateAccountFinance(
+                        balance_minor = balance.minor,
+                        available_limit_minor = availableLimit?.minor,
+                        profit_loss_minor = profitLoss.minor,
+                        updated_at = entry.createdAt.toEpochMilliseconds(),
+                        id = accountId,
+                    )
+                }
+                db.reconciliationQueries.insertEntry(
+                    id = entry.id,
+                    account_id = entry.accountId,
+                    period = entry.period,
+                    date = entry.date.toEpochMilliseconds(),
+                    credit_limit_minor = entry.creditLimit.minor,
+                    available_limit_minor = entry.availableLimit?.minor,
+                    debt_minor = entry.debt.minor,
+                    deposit_minor = entry.deposit.minor,
+                    investment_minor = entry.investment.minor,
+                    profit_loss_minor = entry.profitLoss.minor,
+                    owner_role = entry.ownerRole.name,
+                    created_at = entry.createdAt.toEpochMilliseconds(),
+                )
+            }
+        } else {
+            if (syncToLiveAccount) {
+                accountRepository.quickUpdateFinance(
+                    accountId = accountId,
+                    balance = balance,
+                    availableLimit = availableLimit,
+                    profitLoss = profitLoss,
+                )
+            }
+            reconciliationRepository.recordEntry(entry)
+        }
     }
 
     override suspend fun snapshotAllAccounts(period: String): Result<Int> = runCatching {
         val accounts = accountRepository.activeAccounts()
             .filter { it.deletedAt == null && it.includeInTotalAssets }
-        accounts.forEach { account ->
-            reconciliationRepository.recordEntry(buildEntryForAccount(account, period))
+        val entries = accounts.map { buildEntryForAccount(it, period) }
+        val db = database
+        if (db != null) {
+            db.transaction {
+                entries.forEach { entry ->
+                    db.reconciliationQueries.insertEntry(
+                        id = entry.id,
+                        account_id = entry.accountId,
+                        period = entry.period,
+                        date = entry.date.toEpochMilliseconds(),
+                        credit_limit_minor = entry.creditLimit.minor,
+                        available_limit_minor = entry.availableLimit?.minor,
+                        debt_minor = entry.debt.minor,
+                        deposit_minor = entry.deposit.minor,
+                        investment_minor = entry.investment.minor,
+                        profit_loss_minor = entry.profitLoss.minor,
+                        owner_role = entry.ownerRole.name,
+                        created_at = entry.createdAt.toEpochMilliseconds(),
+                    )
+                }
+            }
+        } else {
+            entries.forEach { reconciliationRepository.recordEntry(it) }
         }
         accounts.size
     }

@@ -61,22 +61,22 @@ class SqlDelightHomeFacade(
 
     private fun homeState(query: HomeQuery, rows: List<TransactionRowsInRange>): HomeState {
         val items = rows.map(::toListItem)
+        val summary = items.asSequence()
+            .filterNot(TransactionListItem::isExcluded)
+            .fold(TransactionSummary(Money.Zero, Money.Zero)) { total, item ->
+                when (item.type) {
+                    TransactionType.EXPENSE -> total.copy(expenseTotal = total.expenseTotal + item.amount)
+                    TransactionType.INCOME -> total.copy(incomeTotal = total.incomeTotal + item.amount)
+                    TransactionType.TRANSFER -> total
+                }
+            }
         return HomeState(
             scope = query.scope,
             month = query.month,
-            summary = summary(query.month, query.scope),
+            summary = summary,
             calendar = calendar(items),
             groups = groups(items),
         )
-    }
-
-    private fun summary(range: DateRange, scope: LedgerScope): TransactionSummary {
-        val result = database.transactionQueries.summaryInRange(
-            start_inclusive = range.startInclusive.toEpochMilliseconds(),
-            end_exclusive = range.endExclusive.toEpochMilliseconds(),
-            ledger_filter = scope.ledgerIdOrNull(),
-        ).executeAsOne()
-        return TransactionSummary(Money(result.expense_minor), Money(result.income_minor))
     }
 
     private fun calendar(

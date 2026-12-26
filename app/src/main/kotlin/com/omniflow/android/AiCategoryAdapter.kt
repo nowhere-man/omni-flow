@@ -15,6 +15,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -66,15 +67,27 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             if (config.apiKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer ${config.apiKey}")
         }
-        connection.outputStream.use { it.write(body.encodeToByteArray()) }
-        if (connection.responseCode !in 200..299) {
-            val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            error("AI 服务返回 ${connection.responseCode}：${detail.take(160)}")
+        try {
+            connection.outputStream.use { it.write(body.encodeToByteArray()) }
+            if (connection.responseCode !in 200..299) {
+                val detail = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                error("AI 服务返回 ${connection.responseCode}：${detail.take(160)}")
+            }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
         }
-        return connection.inputStream.bufferedReader().use { it.readText() }
     }
 
-    private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) { runCatching(block) }
+    private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(block())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
 }
 
 data class AiConfig(

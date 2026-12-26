@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,12 +17,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -30,9 +33,11 @@ import com.omniflow.android.ui.LedgerPickerBar
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.OmniText
+import com.omniflow.android.ui.PendingImportFile
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.ImportPreviewPhase
 import com.omniflow.core.parser.ImportFormat
@@ -42,8 +47,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * 导入账单：三步向导 Stepper 工作台。
- * 严格收束来源为现存三家：微信支付 / 支付宝 / 通用 CSV。
- * 坚决取缔「自动智能识别」伪卡与未支持平台。
+ * 全面开放 core 已实现的全部解析器（支付平台 / 银行 PDF & Excel / 青子迁移），
+ * 并支持 OpenMultipleDocuments 多文件批量队列导入。
  */
 @Composable
 fun ImportPage(
@@ -58,20 +63,26 @@ fun ImportPage(
     var ledgerId by remember(state.selectedLedgerId) { mutableStateOf(state.selectedLedgerId) }
     var selectedFormat by remember { mutableStateOf<ImportFormat?>(null) }
 
-    val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && ledgerId != null) {
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                }
-                if (bytes != null) {
-                    viewModel.importFile(
-                        ledgerId = ledgerId!!,
+    val multiFileLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        val targetLedgerId = ledgerId ?: return@rememberLauncherForActivityResult
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val files = withContext(Dispatchers.IO) {
+                uris.mapNotNull { uri ->
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@mapNotNull null
+                    PendingImportFile(
+                        ledgerId = targetLedgerId,
                         fileName = context.fileName(uri),
                         bytes = bytes,
                         selectedFormat = selectedFormat,
                     )
                 }
+            }
+            if (files.isNotEmpty()) {
+                viewModel.importFiles(files)
             }
         }
     }
@@ -91,10 +102,19 @@ fun ImportPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // 顶部常驻 Stepper 步进指示器
             ImportStepperHeader(currentStep = currentStep)
+
+            if (state.importBatchTotal > 1 && currentStep != ImportStep.DONE) {
+                ImportBatchQueueBanner(
+                    currentIndex = state.importBatchIndex,
+                    totalFiles = state.importBatchTotal,
+                    fileName = state.importFileName,
+                    onSkipCurrent = viewModel::skipCurrentQueuedImport,
+                )
+            }
 
             when (currentStep) {
                 ImportStep.PREVIEW -> {
@@ -143,28 +163,54 @@ fun ImportPage(
                             }
                         }
 
+                        val sourceEnabled = ledgerId != null && state.accounts.isNotEmpty() && !state.isImporting
+
+                        // 1. 多文件批量导入（自动识别格式）
                         item {
                             Text(
-                                "选择导入来源",
+                                "批量导入",
                                 style = OmniText.caption,
                                 color = mutedContent(),
                                 modifier = Modifier.padding(start = 4.dp),
                             )
                         }
-
-                        // 导入来源：微信支付 / 支付宝 / 通用 CSV（分段列表）
                         item {
-                            val sourceEnabled = ledgerId != null && state.accounts.isNotEmpty() && !state.isImporting
+                            OmniSettingsGroup {
+                                item {
+                                    ImportSourceRow(
+                                        format = null,
+                                        title = "多文件批量导入（自动识别）",
+                                        hint = "一次可选多份账单（微信/支付宝/京东/美团/招行/中行/建行/青子），按顺序逐个预览入账",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = null
+                                            multiFileLauncher.launch(arrayOf("*/*"))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. 常用支付与电商平台
+                        item {
+                            Text(
+                                "支付与电商平台",
+                                style = OmniText.caption,
+                                color = mutedContent(),
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                        item {
                             OmniSettingsGroup {
                                 item {
                                     ImportSourceRow(
                                         format = ImportFormat.WECHAT,
                                         title = "微信支付",
-                                        hint = "微信 App > 我 > 服务 > 钱包 > 账单 > 常见问题 > 下载账单",
+                                        hint = "支持微信导出的 .xlsx 账单（支持多选）",
                                         enabled = sourceEnabled,
                                         onClick = {
                                             selectedFormat = ImportFormat.WECHAT
-                                            fileLauncher.launch("*/*")
+                                            multiFileLauncher.launch(arrayOf("*/*"))
                                         },
                                     )
                                 }
@@ -172,23 +218,111 @@ fun ImportPage(
                                     ImportSourceRow(
                                         format = ImportFormat.ALIPAY,
                                         title = "支付宝",
-                                        hint = "支付宝 App > 我的 > 账单 > 更多选项 > 开具交易流水证明",
+                                        hint = "支持支付宝交易流水证明 .csv（支持多选）",
                                         enabled = sourceEnabled,
                                         onClick = {
                                             selectedFormat = ImportFormat.ALIPAY
-                                            fileLauncher.launch("*/*")
+                                            multiFileLauncher.launch(arrayOf("*/*"))
                                         },
                                     )
                                 }
                                 item {
                                     ImportSourceRow(
-                                        format = null,
-                                        title = "通用 CSV",
-                                        hint = "支持标准 UTF-8 / GB18030 编码的 CSV 交易明细文件",
+                                        format = ImportFormat.JD,
+                                        title = "京东金融",
+                                        hint = "支持京东账单导出 .csv（支持多选）",
                                         enabled = sourceEnabled,
                                         onClick = {
-                                            selectedFormat = null
-                                            fileLauncher.launch("*/*")
+                                            selectedFormat = ImportFormat.JD
+                                            multiFileLauncher.launch(arrayOf("*/*"))
+                                        },
+                                    )
+                                }
+                                item {
+                                    ImportSourceRow(
+                                        format = ImportFormat.MEITUAN,
+                                        title = "美团",
+                                        hint = "支持美团账单导出 .csv（支持多选）",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = ImportFormat.MEITUAN
+                                            multiFileLauncher.launch(arrayOf("*/*"))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 3. 银行交易流水（PDF / Excel）
+                        item {
+                            Text(
+                                "银行流水（PDF / Excel）",
+                                style = OmniText.caption,
+                                color = mutedContent(),
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                        item {
+                            OmniSettingsGroup {
+                                item {
+                                    ImportSourceRow(
+                                        format = ImportFormat.CMB,
+                                        title = "招商银行",
+                                        hint = "支持招行 App 导出的交易流水 .pdf（支持多选）",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = ImportFormat.CMB
+                                            multiFileLauncher.launch(arrayOf("application/pdf", "*/*"))
+                                        },
+                                    )
+                                }
+                                item {
+                                    ImportSourceRow(
+                                        format = ImportFormat.BOC,
+                                        title = "中国银行",
+                                        hint = "支持中行 App 导出的交易流水 .pdf（支持多选）",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = ImportFormat.BOC
+                                            multiFileLauncher.launch(arrayOf("application/pdf", "*/*"))
+                                        },
+                                    )
+                                }
+                                item {
+                                    ImportSourceRow(
+                                        format = ImportFormat.CCB,
+                                        title = "建设银行",
+                                        hint = "支持建行网银/App 导出的明细 .xls（支持多选）",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = ImportFormat.CCB
+                                            multiFileLauncher.launch(arrayOf("*/*"))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+
+                        // 4. 外部记账迁移
+                        item {
+                            Text(
+                                "其他账本迁移",
+                                style = OmniText.caption,
+                                color = mutedContent(),
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+                        }
+                        item {
+                            OmniSettingsGroup {
+                                item {
+                                    ImportSourceRow(
+                                        format = ImportFormat.QINGZI,
+                                        title = "青子记账",
+                                        hint = "支持青子记账导出的 .json 备份文件",
+                                        enabled = sourceEnabled,
+                                        onClick = {
+                                            selectedFormat = ImportFormat.QINGZI
+                                            multiFileLauncher.launch(arrayOf("application/json", "*/*"))
                                         },
                                     )
                                 }
@@ -214,9 +348,28 @@ fun ImportPage(
                             }
                         }
 
-                        state.error?.let {
+                        state.error?.let { err ->
                             item {
-                                Text(it, color = MaterialTheme.colorScheme.error, style = OmniText.caption)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        err,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = OmniText.caption,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (state.importQueueRemaining > 0) {
+                                        TextButton(
+                                            onClick = viewModel::skipCurrentQueuedImport,
+                                            shape = OmniShapeTokens.button,
+                                        ) {
+                                            Text("继续下一个")
+                                        }
+                                    }
+                                }
                             }
                         }
 

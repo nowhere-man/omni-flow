@@ -46,10 +46,10 @@ internal fun CategoryBudgetBarCard(
     onDelete: () -> Unit,
 ) {
     val badgeColors = categoryBadgeColors(progress.iconKey)
-    val planningContainer = semanticBadgeColors(SemanticBadgeType.PLANNING).container
+    val warnColor = com.omniflow.android.ui.designsystem.tokens.warningColor()
     val barColor = when {
         progress.isOverspent -> expenseColor()
-        progress.ratio >= 0.8f -> planningContainer
+        progress.ratio >= 0.8f -> warnColor
         else -> incomeColor()
     }
 

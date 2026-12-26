@@ -46,6 +46,8 @@ class SqlDelightSyncEngine(
             ?.let(Instant::fromEpochMilliseconds)),
     )
     private var scheduledBackup: Job? = null
+    @Volatile
+    private var suppressAutoBackup: Boolean = false
 
     init {
         scope.launch {
@@ -59,9 +61,16 @@ class SqlDelightSyncEngine(
                 database.backupQueries.allTransactionsForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allRulesForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allCategoryMemoriesForBackup().asFlow().drop(1).map { Unit },
+                database.backupQueries.allBudgetsForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allRemindersForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allAppPreferencesForBackup().asFlow().drop(1).map { Unit },
-            ).collect { scheduleBackup() }
+                database.backupQueries.allReconciliationEntriesForBackup().asFlow().drop(1).map { Unit },
+                database.backupQueries.allMonthlyReconciliationMetasForBackup().asFlow().drop(1).map { Unit },
+            ).collect {
+                if (!suppressAutoBackup) {
+                    scheduleBackup()
+                }
+            }
         }
     }
 
@@ -117,7 +126,14 @@ class SqlDelightSyncEngine(
             val (_, adapter) = adapterAndRetention()
             val backup = adapter.downloadBackup(meta).getOrThrow()
             _state.value = _state.value.copy(progress = 0.5f)
-            backupStore.restore(backup)
+            suppressAutoBackup = true
+            try {
+                backupStore.restore(backup)
+            } finally {
+                scheduledBackup?.cancel()
+                scheduledBackup = null
+                suppressAutoBackup = false
+            }
             _state.value = _state.value.copy(phase = SyncPhase.SUCCESS, progress = 1f, errorMessage = null)
         }.onFailure { error ->
             _state.value = _state.value.copy(

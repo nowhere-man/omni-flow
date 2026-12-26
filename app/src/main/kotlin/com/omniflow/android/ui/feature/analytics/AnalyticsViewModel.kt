@@ -145,8 +145,11 @@ class AnalyticsViewModel(
         observeAnalytics()
     }
 
+    private var statementTableJob: Job? = null
+
     fun loadStatementTable(year: Int) {
-        viewModelScope.launch {
+        statementTableJob?.cancel()
+        statementTableJob = viewModelScope.launch {
             analytics.statementTable(_uiState.value.scope, year).onSuccess { table ->
                 _uiState.value = _uiState.value.copy(statementTable = table)
             }.onFailure { error ->
@@ -166,7 +169,7 @@ class AnalyticsViewModel(
     private fun observeAnalytics() {
         observeJob?.cancel()
         val current = _uiState.value
-        val tRange = trendRange(current.rangeMode, anchorDate)
+        val tRange = trendRange(current.rangeMode, anchorDate, customRange = current.range)
         _uiState.value = current.copy(isLoading = true, error = null)
         observeJob = viewModelScope.launch {
             analytics.observeDashboard(
@@ -204,11 +207,12 @@ internal fun trendRange(
     mode: AnalyticsRangeMode,
     anchor: LocalDate,
     today: LocalDate = Clock.System.now().toLocalDateTime(AppTimeZone).date,
+    customRange: DateRange = DateRange.ofMonth(anchor, AppTimeZone),
 ): DateRange = when (mode) {
     AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone)
     AnalyticsRangeMode.MONTH -> TrendTimeWindowCalculator.monthToDate(anchor, today, AppTimeZone)
     AnalyticsRangeMode.YEAR -> TrendTimeWindowCalculator.rolling12Months(anchor, AppTimeZone)
-    AnalyticsRangeMode.CUSTOM -> DateRange.ofMonth(anchor, AppTimeZone)
+    AnalyticsRangeMode.CUSTOM -> customRange
 }
 
 internal fun analyticsGranularity(mode: AnalyticsRangeMode, range: DateRange): TimeGranularity = when (mode) {

@@ -57,6 +57,9 @@ class AccountViewModel(
     private val _detailState = MutableStateFlow(AccountDetailUiState())
     val detailState: StateFlow<AccountDetailUiState> = _detailState.asStateFlow()
 
+    private var currentDetailAccountId: AccountId? = null
+    private var detailJob: kotlinx.coroutines.Job? = null
+
     init {
         observeAccounts()
     }
@@ -67,10 +70,11 @@ class AccountViewModel(
                 result.fold(
                     onSuccess = { accounts ->
                         recomputeState(accounts = accounts, selectedRole = _listState.value.selectedRole)
-                        // 如果正在查看某个账户的详情，同步刷新账户信息
-                        _detailState.value.account?.let { current ->
-                            val updated = accounts.find { it.id == current.id }
+                        // 正在查看某个账户详情时，同步刷新账户与交易明细（兼容进程恢复回填）
+                        currentDetailAccountId?.let { activeId ->
+                            val updated = accounts.find { it.id == activeId }
                             _detailState.update { it.copy(account = updated) }
+                            refreshAccountDetailTransactions(activeId)
                         }
                     },
                     onFailure = { err ->
@@ -118,10 +122,18 @@ class AccountViewModel(
     }
 
     fun loadAccountDetail(accountId: AccountId) {
-        viewModelScope.launch {
-            _detailState.update { it.copy(isLoading = true, error = null) }
-            val account = _listState.value.accounts.find { it.id == accountId }
+        currentDetailAccountId = accountId
+        val account = _listState.value.accounts.find { it.id == accountId }
+        _detailState.update { it.copy(account = account, isLoading = true, error = null) }
+        refreshAccountDetailTransactions(accountId)
+    }
+
+    private fun refreshAccountDetailTransactions(accountId: AccountId) {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             val searchResult = sharedApp.search(TransactionSearchQuery(accountId = accountId)).getOrNull()
+            if (currentDetailAccountId != accountId) return@launch
+            val account = _listState.value.accounts.find { it.id == accountId }
             _detailState.update {
                 it.copy(
                     account = account,

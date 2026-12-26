@@ -37,7 +37,9 @@ class ReminderScheduler(private val context: Context) {
         val intent = Intent(context, ReminderReceiver::class.java)
             .putExtra("id", reminder.id)
             .putExtra("name", reminder.name)
-            .putExtra("amount", reminder.amount?.minor)
+            .apply {
+                reminder.amount?.minor?.let { putExtra("amount", it) }
+            }
         alarms.setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             nextOccurrence(reminder).toInstant().toEpochMilli(),
@@ -55,7 +57,7 @@ class ReminderScheduler(private val context: Context) {
         pending?.let(alarms::cancel)
     }
 
-    private fun nextOccurrence(reminder: Reminder): ZonedDateTime {
+    internal fun nextOccurrence(reminder: Reminder): ZonedDateTime {
         val now = ZonedDateTime.now(CHINA_ZONE)
         val time = LocalTime.of(9, 0)
         fun future(date: LocalDate): ZonedDateTime = date.atTime(time).atZone(CHINA_ZONE)
@@ -83,7 +85,10 @@ class ReminderScheduler(private val context: Context) {
                     val statement = month.atDay((reminder.schedule.dayOfMonth ?: 1).coerceAtMost(month.lengthOfMonth()))
                     return future(statement.plusDays((reminder.schedule.daysAfter ?: 0).toLong()))
                 }
-                due(YearMonth.from(now)).takeIf { it.isAfter(now) } ?: due(YearMonth.from(now).plusMonths(1))
+                val currentMonth = YearMonth.from(now)
+                due(currentMonth.minusMonths(1)).takeIf { it.isAfter(now) }
+                    ?: due(currentMonth).takeIf { it.isAfter(now) }
+                    ?: due(currentMonth.plusMonths(1))
             }
             ReminderScheduleKind.YEARLY -> {
                 val month = reminder.schedule.month ?: 1
@@ -131,11 +136,14 @@ class ReminderReceiver : BroadcastReceiver() {
         )
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
-            val app = context.applicationContext as OmniFlowApplication
-            app.sharedApp.reminders.observe().first().getOrNull()
-                ?.firstOrNull { it.id == id && !it.paused }
-                ?.let { ReminderScheduler(context).schedule(it) }
-            pending.finish()
+            try {
+                val app = context.applicationContext as OmniFlowApplication
+                app.sharedApp.reminders.observe().first().getOrNull()
+                    ?.firstOrNull { it.id == id && !it.paused }
+                    ?.let { ReminderScheduler(context).schedule(it) }
+            } finally {
+                pending.finish()
+            }
         }
     }
 
@@ -149,9 +157,12 @@ class ReminderBootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
-            val app = context.applicationContext as OmniFlowApplication
-            app.sharedApp.reminders.observe().first().getOrNull()?.let { ReminderScheduler(context).sync(it) }
-            pending.finish()
+            try {
+                val app = context.applicationContext as OmniFlowApplication
+                app.sharedApp.reminders.observe().first().getOrNull()?.let { ReminderScheduler(context).sync(it) }
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

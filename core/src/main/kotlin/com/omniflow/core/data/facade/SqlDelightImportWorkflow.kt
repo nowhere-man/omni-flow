@@ -140,7 +140,12 @@ class SqlDelightImportWorkflow(
                     .filter { item -> item.categoryOrigin == ImportCategoryOrigin.AI }
                     .groupBy(ImportPreviewItem::categoryId)
                     .forEach { (categoryId, items) ->
-                        sessions.updateCategories(sessionId, items.mapTo(mutableSetOf()) { it.id }, categoryId)
+                        sessions.updateCategories(
+                            sessionId = sessionId,
+                            itemIds = items.mapTo(mutableSetOf()) { it.id },
+                            categoryId = categoryId,
+                            origin = ImportCategoryOrigin.AI,
+                        )
                     }
                 toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束"))
                     .copy(suggestionError = suggested.suggestionError)
@@ -233,7 +238,8 @@ class SqlDelightImportWorkflow(
             // （支付宝样例 107 条里 37 条），逐条要求选收支类型只会把「确认入账」堵死。
             // 兜底给一个收支类型，用户从「不计收支」分组里加回来时才不会又卡在 requiresTypeSelection。
             val isNeutral = item.raw.type == null && item.raw.isExcluded
-            val resolvedType = item.type ?: if (isNeutral) TransactionType.EXPENSE else null
+            val isZeroAmount = item.raw.amount.minor <= 0L
+            val resolvedType = item.type ?: if (isNeutral || isZeroAmount) TransactionType.EXPENSE else null
             val selectedCategory = (ruleCategory ?: memoryCategory)
                 ?.takeIf { candidate -> activeCategories.any { it.id == candidate && it.type == resolvedType } }
                 ?: ImportCategoryDefaults.defaultCategoryId(item.raw, resolvedType, activeCategories)
@@ -250,7 +256,8 @@ class SqlDelightImportWorkflow(
                 isExcluded = item.isExcluded || matchedRule?.actionType == RuleActionType.SET_EXCLUDED,
                 isSkipped = matchedRule?.actionType == RuleActionType.EXCLUDE ||
                     duplicateStatus != ImportDuplicateStatus.NONE ||
-                    isNeutral,
+                    isNeutral ||
+                    isZeroAmount,
                 duplicateStatus = duplicateStatus,
             )
         }
@@ -321,7 +328,7 @@ class SqlDelightImportWorkflow(
             return ImportDuplicateStatus.CONFIRMED
         }
         val instant = raw.occurredAt.toEpochMilliseconds()
-        val (start, end) = if (raw.format == ImportFormat.CCB) {
+        val (start, end) = if (raw.format == ImportFormat.CCB || raw.format == ImportFormat.CMB) {
             val startOfDay = raw.occurredAt.toLocalDateTime(AppTimeZone).date
                 .atStartOfDayIn(AppTimeZone)
                 .toEpochMilliseconds()
@@ -343,11 +350,10 @@ class SqlDelightImportWorkflow(
         }
     }
 
-    private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? = when {
-        raw.format == ImportFormat.QINGZI -> activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
-        else -> activeAccounts.firstOrNull { it.name == raw.accountName?.trim() }?.id
+    private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? =
+        activeAccounts.firstOrNull { it.name == raw.accountName?.trim() }?.id
             ?: activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
-    }
+            ?: activeAccounts.firstOrNull()?.id
 
     private fun detectFormat(request: ImportRequest): ImportFormat {
         request.selectedFormat?.let { return it }

@@ -102,7 +102,7 @@ internal fun SyncStatusHubCard(
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.5.dp,
-                        color = systemColors.content,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }

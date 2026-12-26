@@ -238,7 +238,7 @@ internal fun AiPrivacyCard(modifier: Modifier = Modifier) {
             Icon(
                 Icons.Default.Security,
                 contentDescription = null,
-                tint = aiColors.content,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(12.dp))

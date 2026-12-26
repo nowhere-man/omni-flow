@@ -239,13 +239,6 @@ internal fun SearchScreen(
                                         type = item.transaction.type,
                                         timeText = item.transaction.occurredAt.hourMinuteText(),
                                         dimmed = item.transaction.isExcluded,
-                                        onClick = {
-                                            if (selectionState.isActive) {
-                                                selectionState.toggle(item.transaction.id)
-                                            } else {
-                                                onEditTransaction(item.transaction.id)
-                                            }
-                                        },
                                     )
                                 }
                             }

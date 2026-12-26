@@ -4,11 +4,13 @@ import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AppPreferenceKey
+import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.SystemDefaults
 import com.omniflow.core.domain.repository.InitialDataRepository
 import com.omniflow.core.domain.util.UuidGenerator
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.datetime.toLocalDateTime
 
 class SqlDelightInitialDataRepository(
     private val database: OmniFlowDatabase,
@@ -33,7 +35,10 @@ class SqlDelightInitialDataRepository(
             return
         }
 
-        val timestamp = now().toEpochMilliseconds()
+        val currentInstant = now()
+        val timestamp = currentInstant.toEpochMilliseconds()
+        val currentDate = currentInstant.toLocalDateTime(AppTimeZone).date
+        val seedPeriod = "${currentDate.year}-${currentDate.monthNumber.toString().padStart(2, '0')}"
         database.transaction {
             if (database.appPreferenceQueries.preference(AppPreferenceKey.InitialDataSeeded)
                     .executeAsOneOrNull() != null
@@ -91,17 +96,19 @@ class SqlDelightInitialDataRepository(
                     created_at = timestamp,
                     updated_at = timestamp,
                 )
-                // Record current reconciliation snapshot for 2026-10
+                // Record initial reconciliation snapshot for current period
                 val debtMinor = if (availableLimitMinor != null && creditLimitMinor > availableLimitMinor) {
                     creditLimitMinor - availableLimitMinor
                 } else 0L
-                val depositMinor = if (seed.type != AccountType.INVESTMENT) balanceMinor else 0L
-                val investmentMinor = if (seed.type == AccountType.INVESTMENT) balanceMinor else 0L
+                val depositMinor = if (seed.type != AccountType.CREDIT_CARD && seed.type != AccountType.INVESTMENT && balanceMinor > 0L) {
+                    balanceMinor
+                } else 0L
+                val investmentMinor = if (seed.type == AccountType.INVESTMENT && balanceMinor > 0L) balanceMinor else 0L
 
                 database.reconciliationQueries.insertEntry(
                     id = ids.next(),
                     account_id = accountId,
-                    period = "2026-10",
+                    period = seedPeriod,
                     date = timestamp,
                     credit_limit_minor = creditLimitMinor,
                     available_limit_minor = availableLimitMinor,

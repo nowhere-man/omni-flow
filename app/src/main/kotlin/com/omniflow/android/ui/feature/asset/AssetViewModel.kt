@@ -86,12 +86,7 @@ class AssetViewModel(
                             overview.investmentAccounts.size +
                             overview.creditCards.size
 
-                        val baselineSnapshot = if (latestSnapshot?.period == currentPeriod && latestSnapshot.previousNetAssets != null) {
-                            latestSnapshot
-                        } else {
-                            latestSnapshot
-                        }
-                        val deltaFromSnapshot = baselineSnapshot?.let { snap ->
+                        val deltaFromSnapshot = latestSnapshot?.let { snap ->
                             if (snap.period == currentPeriod && snap.previousNetAssets != null) {
                                 overview.summary.netAssets - snap.previousNetAssets!!
                             } else if (snap.period != currentPeriod) {
@@ -100,7 +95,7 @@ class AssetViewModel(
                                 null
                             }
                         }
-                        val baselineLabel = baselineSnapshot?.let { snap ->
+                        val baselineLabel = latestSnapshot?.let { snap ->
                             if (snap.period == currentPeriod && snap.previousNetAssets != null) {
                                 "较上期"
                             } else if (snap.period != currentPeriod) {

@@ -224,8 +224,10 @@ fun OmniFlowApp(
     }
     val view = LocalView.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    LaunchedEffect(moreState.reminders) {
-        ReminderScheduler(context).sync(moreState.reminders)
+    LaunchedEffect(moreState.remindersLoaded, moreState.reminders) {
+        if (moreState.remindersLoaded) {
+            ReminderScheduler(context).sync(moreState.reminders)
+        }
     }
     LaunchedEffect(initialTransactionId) {
         initialTransactionId?.let { (transactionId, _) ->
@@ -385,7 +387,7 @@ fun OmniFlowApp(
                     onCategoryClick = { navigationState.navigate(OmniRoute.CategoryDetail(it)) },
                     onTransactionClick = { id -> navigationState.navigate(OmniRoute.TransactionDetail(id)) },
                     onSummaryClick = { type ->
-                        viewModel.showHomeSummary(type)
+                        viewModel.showSummaryForRange(analyticsState.range, analyticsState.scope, type)
                         navigationState.navigate(OmniRoute.SummaryDetail(type?.name))
                     },
                     onViewStatementTable = analyticsViewModel::loadStatementTable,

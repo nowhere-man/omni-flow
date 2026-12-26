@@ -50,6 +50,16 @@ internal fun CategoryDetailScreen(
 ) {
     LaunchedEffect(state.entityId) { onLoad() }
     val category = moreState.categories.firstOrNull { it.id == state.entityId }
+        ?: state.items.firstOrNull()?.let { sample ->
+            Category(
+                id = state.entityId,
+                ledgerId = sample.ledgerId,
+                parentId = null,
+                name = sample.primaryCategoryName,
+                iconKey = sample.categoryIconKey,
+                type = sample.type,
+            )
+        }
     val subcategories = moreState.categories.filter { it.parentId == state.entityId }
     val recent = state.items.take(10)
 

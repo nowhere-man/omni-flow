@@ -67,7 +67,7 @@ internal fun MiniAppearanceLivePreview(
                     "+ 记一笔",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = if (isDark) Color(0xFF14120E) else Color.White,
                 )
             }
         }

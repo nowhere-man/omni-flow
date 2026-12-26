@@ -71,13 +71,23 @@ class SqlDelightAnalyticsFacade(
                 val diffs = categoryDiffs(currentRows, previousRows, TransactionType.EXPENSE)
                 val rankings = ranking(currentRows, query.rankingType)
                 val breakdowns = categoryBreakdowns(currentRows, query.categoryShareType)
+                val expenseRankings = if (query.rankingType == TransactionType.EXPENSE) {
+                    rankings
+                } else {
+                    ranking(currentRows, TransactionType.EXPENSE)
+                }
+                val expenseBreakdowns = if (query.categoryShareType == TransactionType.EXPENSE) {
+                    breakdowns
+                } else {
+                    categoryBreakdowns(currentRows, TransactionType.EXPENSE)
+                }
                 val insight = FinancialInsightEngine.evaluate(
                     currentSummary = currentSummary,
                     previousSummary = previousSummary,
                     healthSummary = healthSummary,
                     categoryDiffs = diffs,
-                    ranking = rankings,
-                    categoryBreakdowns = breakdowns,
+                    ranking = expenseRankings,
+                    categoryBreakdowns = expenseBreakdowns,
                 )
                 AnalyticsDashboardState(
                     query = query,
@@ -316,6 +326,24 @@ class SqlDelightAnalyticsFacade(
     private fun yearRange(year: Int) = DateRange.ofYear(year, AppTimeZone)
 
     private fun previousRange(range: DateRange): DateRange {
+        val startDate = range.startInclusive.toLocalDateTime(AppTimeZone).date
+        val endDate = range.endExclusive.toLocalDateTime(AppTimeZone).date
+        val isMidnightStart = startDate.atStartOfDayIn(AppTimeZone) == range.startInclusive
+        val isMidnightEnd = endDate.atStartOfDayIn(AppTimeZone) == range.endExclusive
+
+        if (isMidnightStart && isMidnightEnd && startDate.dayOfMonth == 1 && endDate.dayOfMonth == 1) {
+            if (startDate.monthNumber == 1 && endDate.monthNumber == 1 && endDate.year == startDate.year + 1) {
+                return DateRange.ofYear(startDate.year - 1, AppTimeZone)
+            }
+            if (startDate.plus(1, DateTimeUnit.MONTH) == endDate) {
+                val prevMonthStart = startDate.minus(1, DateTimeUnit.MONTH)
+                return DateRange(
+                    startInclusive = prevMonthStart.atStartOfDayIn(AppTimeZone),
+                    endExclusive = range.startInclusive,
+                )
+            }
+        }
+
         val duration = (range.endExclusive.toEpochMilliseconds() - range.startInclusive.toEpochMilliseconds()).coerceAtLeast(0)
         return DateRange(
             Instant.fromEpochMilliseconds(range.startInclusive.toEpochMilliseconds() - duration),

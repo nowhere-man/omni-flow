@@ -46,7 +46,11 @@ object JsonToCsvExporter {
             val id = obj["identifier"]?.jsonPrimitive?.contentOrNull
             val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: ""
             val typeVal = obj["type"]?.jsonPrimitive?.intOrNull ?: 1
-            val typeStr = if (typeVal == 0) "收入" else "支出"
+            val typeStr = when (typeVal) {
+                0 -> "收入"
+                2 -> "转账"
+                else -> "支出"
+            }
             if (id != null) {
                 categories[id] = Pair(name, typeStr)
             }
@@ -74,7 +78,9 @@ object JsonToCsvExporter {
                 formatEpochSeconds(epochSeconds, timeZone)
             } else ""
             val bookName = books[entry["bookID"]?.jsonPrimitive?.contentOrNull] ?: ""
-            val accountName = accounts[entry["accountID"]?.jsonPrimitive?.contentOrNull] ?: ""
+            val sourceAccount = accounts[entry["accountID"]?.jsonPrimitive?.contentOrNull] ?: ""
+            val targetAccount = entry["targetAccountID"]?.jsonPrimitive?.contentOrNull?.let { accounts[it] }
+            val accountName = if (targetAccount != null) "$sourceAccount → $targetAccount" else sourceAccount
             val catInfo = categories[entry["categoryID"]?.jsonPrimitive?.contentOrNull]
             val catName = catInfo?.first ?: ""
             val typeName = catInfo?.second ?: "支出"

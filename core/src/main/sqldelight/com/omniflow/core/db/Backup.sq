@@ -34,6 +34,18 @@ SELECT * FROM app_preference ORDER BY key;
 allBudgetsForBackup:
 SELECT * FROM budget ORDER BY created_at, id;
 
+allReconciliationEntriesForBackup:
+SELECT * FROM reconciliation_entry ORDER BY created_at, id;
+
+allMonthlyReconciliationMetasForBackup:
+SELECT * FROM monthly_reconciliation_meta ORDER BY period;
+
+clearReconciliationEntries:
+DELETE FROM reconciliation_entry;
+
+clearMonthlyReconciliationMetas:
+DELETE FROM monthly_reconciliation_meta;
+
 clearBudgets:
 DELETE FROM budget;
 
@@ -82,11 +94,13 @@ VALUES (:id, :name, :cover_key, :created_at, :updated_at, :deleted_at);
 
 restoreAccount:
 INSERT INTO account(
-    id, name, type, icon_key, card_number, note, balance_minor, include_in_total_assets,
-    created_at, updated_at, deleted_at
+    id, name, type, icon_key, card_number, note, balance_minor,
+    credit_limit_minor, available_limit_minor, profit_loss_minor, owner_role,
+    include_in_total_assets, created_at, updated_at, deleted_at
 ) VALUES (
-    :id, :name, :type, :icon_key, :card_number, :note, :balance_minor, :include_in_total_assets,
-    :created_at, :updated_at, :deleted_at
+    :id, :name, :type, :icon_key, :card_number, :note, :balance_minor,
+    :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role,
+    :include_in_total_assets, :created_at, :updated_at, :deleted_at
 );
 
 restoreAccountBalanceRecord:
@@ -147,3 +161,19 @@ INSERT INTO reminder(
 
 restoreAppPreference:
 INSERT INTO app_preference(key, value, updated_at) VALUES (:key, :value, :updated_at);
+
+restoreReconciliationEntry:
+INSERT INTO reconciliation_entry(
+    id, account_id, period, date, credit_limit_minor, available_limit_minor,
+    debt_minor, deposit_minor, investment_minor, profit_loss_minor, owner_role, created_at
+) VALUES (
+    :id, :account_id, :period, :date, :credit_limit_minor, :available_limit_minor,
+    :debt_minor, :deposit_minor, :investment_minor, :profit_loss_minor, :owner_role, :created_at
+);
+
+restoreMonthlyReconciliationMeta:
+INSERT INTO monthly_reconciliation_meta(
+    period, husband_income_minor, wife_income_minor, notes, created_at, updated_at
+) VALUES (
+    :period, :husband_income_minor, :wife_income_minor, :notes, :created_at, :updated_at
+);

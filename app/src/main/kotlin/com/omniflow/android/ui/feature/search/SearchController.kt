@@ -46,8 +46,11 @@ class SearchController(
                 scope = scope,
                 primaryCategoryId = null,
                 secondaryCategoryId = null,
+                primaryCategoryText = "",
+                secondaryCategoryText = "",
                 tagId = null,
                 tagNames = emptySet(),
+                tagText = "",
             ),
         )
         observeSearchScope(scope, _searchUiState.value.ledgers)
@@ -112,14 +115,16 @@ class SearchController(
 
     fun clearSearch() {
         searchJob?.cancel()
+        val resetQuery = TransactionSearchQuery()
         _searchUiState.value = _searchUiState.value.copy(
-            query = TransactionSearchQuery(),
+            query = resetQuery,
             result = null,
             minimumAmountText = "",
             maximumAmountText = "",
             isLoading = false,
             error = null,
         )
+        observeSearchScope(resetQuery.scope, _searchUiState.value.ledgers)
     }
 
     fun runSearch() {
@@ -147,6 +152,7 @@ class SearchController(
             minimumAmountText = "",
             maximumAmountText = "",
         )
+        observeSearchScope(query.scope, _searchUiState.value.ledgers)
         runQuery(query)
     }
 

@@ -81,6 +81,8 @@ class ReconciliationViewModel(
     )
     val state: StateFlow<ReconciliationUiState> = _state.asStateFlow()
 
+    private var ledgerIncomeRefJob: kotlinx.coroutines.Job? = null
+
     init {
         viewModelScope.launch {
             queryFlow.flatMapLatest { params ->
@@ -121,8 +123,9 @@ class ReconciliationViewModel(
                         recordedPeriods = data.periods.toSet(),
                         scopedAccounts = includedScoped,
                         accountById = allAccounts.associateBy { acc -> acc.id },
-                        annualReport = data.annualResult.getOrNull() ?: it.annualReport,
-                        periodSnapshot = data.periodResult.getOrNull() ?: it.periodSnapshot,
+                        annualReport = data.annualResult.getOrNull(),
+                        periodSnapshot = data.periodResult.getOrNull(),
+                        ledgerIncomeRef = if (it.selectedPeriod != data.params.period) null else it.ledgerIncomeRef,
                         error = errorMsg,
                     )
                 }
@@ -215,9 +218,12 @@ class ReconciliationViewModel(
 
     fun loadLedgerIncomeReference() {
         val period = _state.value.selectedPeriod
-        viewModelScope.launch {
+        ledgerIncomeRefJob?.cancel()
+        ledgerIncomeRefJob = viewModelScope.launch {
             sharedApp.reconciliation.getLedgerIncomeReference(period).onSuccess { ref ->
-                _state.update { it.copy(ledgerIncomeRef = ref) }
+                if (_state.value.selectedPeriod == period) {
+                    _state.update { it.copy(ledgerIncomeRef = ref) }
+                }
             }
         }
     }

@@ -22,7 +22,7 @@ activeLedgerId:
 SELECT id FROM ledger WHERE id = :id AND deleted_at IS NULL;
 
 archiveLedger:
-UPDATE ledger SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id;
+UPDATE ledger SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id AND deleted_at IS NULL;
 
 archiveCategoriesForLedger:
 UPDATE category SET deleted_at = :deleted_at, updated_at = :deleted_at
