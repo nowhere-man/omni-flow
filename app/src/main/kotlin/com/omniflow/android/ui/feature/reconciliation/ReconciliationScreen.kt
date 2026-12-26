@@ -1,30 +1,36 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,41 +40,60 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniTextField
-import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.feature.asset.MonthlyNotesCard
-import com.omniflow.android.ui.incomeColor
-import com.omniflow.android.ui.toDecimal
-import com.omniflow.android.ui.toMoneyOrNull
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.Money
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReconciliationScreen(
     viewModel: ReconciliationViewModel,
     onBack: () -> Unit,
+    onOpenAccounts: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
-    var showIncomeDialog by remember { mutableStateOf(false) }
-    var showNotesDialog by remember { mutableStateOf(false) }
+
+    var showIncomeSheet by remember { mutableStateOf(false) }
+    var showNotesSheet by remember { mutableStateOf(false) }
+    var showPeriodPicker by remember { mutableStateOf(false) }
+    var auditTargetAccounts by remember { mutableStateOf<List<Account>?>(null) }
+    var auditInitialIndex by remember { mutableStateOf(0) }
+
+    LaunchedEffect(state.statusMessage) {
+        if (state.statusMessage != null) {
+            delay(3000)
+            viewModel.clearStatusMessage()
+        }
+    }
 
     OmniSubPageScaffold(
-        title = "家庭对账中心",
+        title = "对账中心",
         onBack = onBack,
+        actions = {
+            IconButton(onClick = viewModel::toggleHideAmount) {
+                Icon(
+                    imageVector = if (state.hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (state.hideAmount) "显示金额" else "隐藏金额",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         modifier = modifier,
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = OmniSpacingTokens.pageHorizontal),
             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // View Mode Tab Row: [ 月度深度分析 | 年度财富台账 ]
+            // 1. Primary Mode Tabs: 月度对账 | 年度总览
             item(key = "view_mode_tabs") {
                 PrimaryTabRow(
                     selectedTabIndex = state.viewMode.ordinal,
@@ -89,293 +114,374 @@ internal fun ReconciliationScreen(
                 }
             }
 
-            // Year Pills Selector
-            item(key = "year_selector") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.availableYears.forEach { yr ->
-                        FilterChip(
-                            selected = state.selectedYear == yr,
-                            onClick = { viewModel.selectYear(yr) },
-                            label = { Text("${yr}年") },
-                        )
+            // 2. Compact Period/Year Stepper + Role Filter Row
+            item(key = "period_and_role_controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Period / Year Stepper Bar
+                    Surface(
+                        shape = OmniShapeTokens.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (state.viewMode == ReconciliationViewMode.MONTHLY) {
+                                        viewModel.shiftMonth(-1)
+                                    } else {
+                                        viewModel.selectYear(state.selectedYear - 1)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Default.ChevronLeft, contentDescription = "上一期")
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clickable {
+                                        if (state.viewMode == ReconciliationViewMode.MONTHLY) {
+                                            showPeriodPicker = true
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = if (state.viewMode == ReconciliationViewMode.MONTHLY) {
+                                        state.selectedPeriod
+                                    } else {
+                                        "${state.selectedYear}年"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (state.viewMode == ReconciliationViewMode.MONTHLY && !state.isCurrentPeriod) {
+                                    Surface(
+                                        shape = OmniShapeTokens.extraSmall,
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "历史账期",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    if (state.viewMode == ReconciliationViewMode.MONTHLY) {
+                                        viewModel.shiftMonth(1)
+                                    } else {
+                                        viewModel.selectYear(state.selectedYear + 1)
+                                    }
+                                },
+                            ) {
+                                Icon(Icons.Default.ChevronRight, contentDescription = "下一期")
+                            }
+                        }
                     }
 
-                    Spacer(Modifier.width(8.dp))
-
-                    // Role filter pills
-                    FilterChip(
-                        selected = state.selectedRole == null,
-                        onClick = { viewModel.selectRole(null) },
-                        label = { Text("家庭合并") },
-                    )
-                    AccountRole.entries.forEach { role ->
-                        FilterChip(
-                            selected = state.selectedRole == role,
-                            onClick = { viewModel.selectRole(role) },
-                            label = { Text(role.label) },
-                        )
-                    }
-                }
-            }
-
-            // Content branch based on View Mode
-            if (state.viewMode == ReconciliationViewMode.MONTHLY) {
-                // Month selector pills (1月 ~ 12月)
-                item(key = "month_pills") {
+                    // Role filter chips
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        (1..12).forEach { m ->
-                            val mStr = m.toString().padStart(2, '0')
-                            val period = "${state.selectedYear}-$mStr"
-                            val isSelected = state.selectedPeriod == period
+                        FilterChip(
+                            selected = state.selectedRole == null,
+                            onClick = { viewModel.selectRole(null) },
+                            label = { Text("家庭合并") },
+                        )
+                        AccountRole.entries.forEach { role ->
                             FilterChip(
-                                selected = isSelected,
-                                onClick = { viewModel.selectPeriod(period) },
-                                label = { Text("${m}月") },
+                                selected = state.selectedRole == role,
+                                onClick = { viewModel.selectRole(role) },
+                                label = { Text(role.label) },
                             )
                         }
                     }
                 }
+            }
 
-                state.periodSnapshot?.let { snapshot ->
-                    // 1. Monthly Scorecard Hero
+            // Brief status banner (e.g. after one-tap snapshot)
+            state.statusMessage?.let { msg ->
+                item(key = "status_banner") {
+                    Surface(
+                        shape = OmniShapeTokens.mediumSmall,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            if (state.viewMode == ReconciliationViewMode.MONTHLY) {
+                val snapshot = state.periodSnapshot
+                val itemsByAccount = snapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
+
+                // 3. Monthly Audit Progress & Quick Action Workbench Card
+                item(key = "audit_progress") {
+                    ReconciliationProgressCard(
+                        period = state.selectedPeriod,
+                        isCurrentPeriod = state.isCurrentPeriod,
+                        confirmedCount = snapshot?.confirmedAccountCount ?: 0,
+                        carriedForwardCount = snapshot?.carriedForwardAccountCount ?: 0,
+                        totalAccountCount = state.scopedAccounts.size,
+                        onSnapshotAll = viewModel::snapshotAllAccounts,
+                        onStartSequentialAudit = {
+                            if (state.scopedAccounts.isNotEmpty()) {
+                                // Start at first unconfirmed account if any
+                                val firstUnconfirmedIdx = state.scopedAccounts.indexOfFirst { acc ->
+                                    val existing = itemsByAccount[acc.id]
+                                    existing == null || existing.isCarriedForward
+                                }.let { if (it >= 0) it else 0 }
+                                auditTargetAccounts = state.scopedAccounts
+                                auditInitialIndex = firstUnconfirmedIdx
+                            }
+                        },
+                    )
+                }
+
+                if (snapshot != null) {
+                    // 4. Monthly Scorecard Hero
                     item(key = "monthly_hero") {
                         MonthlyScorecardHero(
                             snapshot = snapshot,
-                            onEditIncome = { showIncomeDialog = true },
-                        )
-                    }
-
-                    // 2. Notes Card for this month
-                    item(key = "monthly_notes") {
-                        MonthlyNotesCard(
-                            notes = snapshot.meta.notes,
-                            onEditNotes = { showNotesDialog = true },
-                        )
-                    }
-
-                    // 3. Husband vs Wife Breakdown Card
-                    item(key = "role_breakdown") {
-                        RoleBreakdownCard(snapshot = snapshot)
-                    }
-                }
-            } else {
-                // Annual View Mode
-                state.annualReport?.let { report ->
-                    // 1. Wealth Ladder Chart (Smooth Bezier with Gradient)
-                    item(key = "ladder_chart") {
-                        NetWorthLadderChart(points = report.netWorthPoints)
-                    }
-
-                    // 2. Annual Summary Hero Card
-                    item(key = "annual_totals") {
-                        AnnualTotalsCard(report = report, selectedRole = state.selectedRole)
-                    }
-
-                    // 3. Expandable Monthly Ledger Cards (Replaces long tables on mobile)
-                    item(key = "ledger_cards_header") {
-                        Text(
-                            text = "${state.selectedYear}年 各月财富对账台账",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
-
-                    items(report.monthlySnapshots, key = { it.period }) { snapshot ->
-                        ExpandableMonthLedgerCard(
-                            snapshot = snapshot,
-                            onSelect = {
-                                viewModel.selectPeriod(snapshot.period)
-                                viewModel.setViewMode(ReconciliationViewMode.MONTHLY)
+                            selectedRole = state.selectedRole,
+                            hideAmount = state.hideAmount,
+                            onEditIncome = {
+                                viewModel.loadLedgerIncomeReference()
+                                showIncomeSheet = true
                             },
                         )
                     }
+
+                    // 5. Account Snapshot Breakdown List (no longer a black box!)
+                    if (state.scopedAccounts.isNotEmpty()) {
+                        item(key = "accounts_snapshot_header") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "本期账户快照明细",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "点击单行修正",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+
+                        item(key = "accounts_snapshot_group") {
+                            OmniSettingsGroup {
+                                state.scopedAccounts.forEach { acc ->
+                                    item {
+                                        AccountSnapshotRow(
+                                            account = acc,
+                                            item = itemsByAccount[acc.id],
+                                            hideAmount = state.hideAmount,
+                                            onClick = {
+                                                auditTargetAccounts = listOf(acc)
+                                                auditInitialIndex = 0
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "no_accounts_empty") {
+                            OmniEmptyState(
+                                status = "暂无可对账账户",
+                                value = "请先在账户管理中添加计入总资产的账户",
+                                actionLabel = "去管理账户",
+                                onAction = onOpenAccounts,
+                            )
+                        }
+                    }
+
+                    // 6. Role Breakdown Card
+                    item(key = "role_breakdown") {
+                        RoleBreakdownCard(
+                            snapshot = snapshot,
+                            selectedRole = state.selectedRole,
+                            hideAmount = state.hideAmount,
+                        )
+                    }
+
+                    // 7. Monthly Notes Card
+                    item(key = "monthly_notes") {
+                        ReconciliationNotesCard(
+                            notes = snapshot.meta.notes,
+                            onEditNotes = { showNotesSheet = true },
+                        )
+                    }
+                }
+            } else {
+                // ANNUAL VIEW MODE
+                state.annualReport?.let { report ->
+                    // 1. Annual Summary Card
+                    item(key = "annual_summary") {
+                        AnnualSummaryCard(
+                            report = report,
+                            selectedRole = state.selectedRole,
+                            hideAmount = state.hideAmount,
+                        )
+                    }
+
+                    // 2. Interactive Net Worth Trend Chart
+                    item(key = "ladder_chart") {
+                        NetWorthLadderChart(
+                            points = report.netWorthPoints,
+                            hideAmount = state.hideAmount,
+                        )
+                    }
+
+                    // 3. Recorded Monthly Ledger Cards (reverse chronological, hide empty months by default)
+                    val displayedMonths = if (state.showUnrecordedMonthsInAnnual) {
+                        report.monthlySnapshots.reversed()
+                    } else {
+                        report.monthlySnapshots.filter { it.isRecorded }.reversed()
+                    }
+
+                    item(key = "ledger_cards_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${state.selectedYear}年 月度台账",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            TextButton(
+                                onClick = viewModel::toggleShowUnrecordedMonths,
+                                shape = OmniShapeTokens.button,
+                            ) {
+                                Text(
+                                    text = if (state.showUnrecordedMonthsInAnnual) "仅看已对账" else "显示全部月份",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+
+                    if (displayedMonths.isEmpty()) {
+                        item(key = "annual_empty") {
+                            OmniEmptyState(
+                                status = "${state.selectedYear}年暂无对账记录",
+                                value = "切换到「月度对账」完成一键快照或逐项盘点后，即可查看年度台账",
+                                actionLabel = "去本月对账",
+                                onAction = {
+                                    viewModel.selectPeriod(state.currentPeriod)
+                                    viewModel.setViewMode(ReconciliationViewMode.MONTHLY)
+                                },
+                            )
+                        }
+                    } else {
+                        items(displayedMonths, key = { it.period }) { snap ->
+                            ExpandableMonthLedgerCard(
+                                snapshot = snap,
+                                hideAmount = state.hideAmount,
+                                onSelect = {
+                                    viewModel.selectPeriod(snap.period)
+                                    viewModel.setViewMode(ReconciliationViewMode.MONTHLY)
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 
-    // Income Entry Dialog
-    if (showIncomeDialog) {
-        val snap = state.periodSnapshot
-        var husbandIncomeStr by remember { mutableStateOf(snap?.meta?.husbandIncome?.toDecimal().orEmpty()) }
-        var wifeIncomeStr by remember { mutableStateOf(snap?.meta?.wifeIncome?.toDecimal().orEmpty()) }
-
-        AlertDialog(
-            onDismissRequest = { showIncomeDialog = false },
-            title = { Text("录入 ${state.selectedPeriod} 角色收入") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "录入后系统将自动计算当月家庭总收入、储蓄率与倒推支出。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OmniTextField(
-                        value = husbandIncomeStr,
-                        onValueChange = { husbandIncomeStr = it },
-                        label = "${AccountRole.HUSBAND.label} 本月收入（元）",
-                        placeholder = "如 30000.00",
-                    )
-                    OmniTextField(
-                        value = wifeIncomeStr,
-                        onValueChange = { wifeIncomeStr = it },
-                        label = "${AccountRole.WIFE.label} 本月收入（元）",
-                        placeholder = "如 15000.00",
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val h = husbandIncomeStr.toMoneyOrNull() ?: Money.Zero
-                        val w = wifeIncomeStr.toMoneyOrNull() ?: Money.Zero
-                        viewModel.updateMonthlyIncome(h, w)
-                        showIncomeDialog = false
-                    },
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showIncomeDialog = false }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
-
-    // Notes Dialog
-    if (showNotesDialog) {
-        val snap = state.periodSnapshot
-        var notesStr by remember { mutableStateOf(snap?.meta?.notes.orEmpty()) }
-
-        AlertDialog(
-            onDismissRequest = { showNotesDialog = false },
-            title = { Text("编辑 ${state.selectedPeriod} 财务备忘") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "记录当月大额转账、奖金、税收、大宗消费等核心事件。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OmniTextField(
-                        value = notesStr,
-                        onValueChange = { notesStr = it },
-                        label = "备忘详情",
-                        placeholder = "如：家庭内部转账；公积金到账；数码支出...",
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.updateMonthlyNotes(notesStr)
-                        showNotesDialog = false
-                    },
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showNotesDialog = false }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
-}
-
-@Composable
-private fun AnnualTotalsCard(
-    report: com.omniflow.core.domain.model.ReconciliationAnnualReport,
-    selectedRole: AccountRole?,
-) {
-    ElevatedCard(
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${report.year}年 ${selectedRole?.label ?: "家庭合并"}年度收支汇总",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+    // Account Audit Sheet (Single or Sequential Batch)
+    auditTargetAccounts?.let { targets ->
+        val itemsByAccount = state.periodSnapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
+        AccountAuditSheet(
+            period = state.selectedPeriod,
+            isCurrentPeriod = state.isCurrentPeriod,
+            accounts = targets,
+            initialIndex = auditInitialIndex,
+            existingItemsByAccountId = itemsByAccount,
+            onDismiss = { auditTargetAccounts = null },
+            onSaveAccount = { accountId, balance, availableLimit, profitLoss ->
+                viewModel.recordAccountAudit(
+                    accountId = accountId,
+                    balance = balance,
+                    availableLimit = availableLimit,
+                    profitLoss = profitLoss,
                 )
-                if (report.averageSavingsRate > 0) {
-                    Text(
-                        text = "年均储蓄率 ${String.format("%.1f%%", report.averageSavingsRate)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = incomeColor(),
-                    )
-                }
-            }
+            },
+        )
+    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Text(
-                        text = "年度总收入",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = report.totalAnnualIncome.asRmb(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = incomeColor(),
-                    )
-                }
+    // Monthly Income Sheet
+    if (showIncomeSheet) {
+        val snap = state.periodSnapshot
+        MonthlyIncomeSheet(
+            period = state.selectedPeriod,
+            initialHusbandIncome = snap?.meta?.husbandIncome ?: com.omniflow.core.domain.model.Money.Zero,
+            initialWifeIncome = snap?.meta?.wifeIncome ?: com.omniflow.core.domain.model.Money.Zero,
+            ledgerRef = state.ledgerIncomeRef,
+            onDismiss = { showIncomeSheet = false },
+            onSave = { h, w -> viewModel.updateMonthlyIncome(h, w) },
+        )
+    }
 
-                Column {
-                    Text(
-                        text = "年度总支出",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = report.totalAnnualExpense.asRmb(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = expenseColor(),
-                    )
-                }
+    // Monthly Notes Sheet
+    if (showNotesSheet) {
+        MonthlyNotesSheet(
+            period = state.selectedPeriod,
+            initialNotes = state.periodSnapshot?.meta?.notes.orEmpty(),
+            onDismiss = { showNotesSheet = false },
+            onSave = viewModel::updateMonthlyNotes,
+        )
+    }
 
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "年末总净资产",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = report.yearEndNetAssets.asRmb(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
+    // Period Picker Sheet
+    if (showPeriodPicker) {
+        PeriodPickerSheet(
+            selectedYear = state.selectedYear,
+            selectedPeriod = state.selectedPeriod,
+            currentPeriod = state.currentPeriod,
+            recordedPeriods = state.recordedPeriods,
+            onDismiss = { showPeriodPicker = false },
+            onSelectPeriod = viewModel::selectPeriod,
+        )
     }
 }

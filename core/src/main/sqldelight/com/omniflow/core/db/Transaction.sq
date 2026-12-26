@@ -180,3 +180,14 @@ SELECT MIN(occurred_at) AS min_occurred_at
 FROM transaction_record
 WHERE deleted_at IS NULL;
 
+monthlyIncomeByRole:
+SELECT account.owner_role, COALESCE(SUM(transaction_record.amount_minor), 0) AS total_minor
+FROM transaction_record
+JOIN account ON account.id = transaction_record.account_id
+WHERE transaction_record.deleted_at IS NULL
+  AND transaction_record.is_excluded = 0
+  AND transaction_record.type = 'INCOME'
+  AND transaction_record.occurred_at >= :start_inclusive
+  AND transaction_record.occurred_at < :end_exclusive
+GROUP BY account.owner_role;
+

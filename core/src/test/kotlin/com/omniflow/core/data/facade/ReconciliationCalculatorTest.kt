@@ -64,24 +64,161 @@ class ReconciliationCalculatorTest {
 
         // With account entries
         val withEntry = empty.copy(
-            accountEntries = listOf(
-                ReconciliationEntry(
-                    id = "e1",
-                    period = "2026-12",
-                    accountId = "acc-1",
-                    ownerRole = AccountRole.HUSBAND,
-                    date = now(),
-                    deposit = Money(50_000_00),
-                    debt = Money.Zero,
-                    investment = Money.Zero,
-                    profitLoss = Money.Zero,
-                    creditLimit = Money.Zero,
-                    availableLimit = null,
-                    createdAt = now(),
+            accountItems = listOf(
+                com.omniflow.core.domain.model.AccountSnapshotItem(
+                    entry = ReconciliationEntry(
+                        id = "e1",
+                        period = "2026-12",
+                        accountId = "acc-1",
+                        ownerRole = AccountRole.HUSBAND,
+                        date = now(),
+                        deposit = Money(50_000_00),
+                        debt = Money.Zero,
+                        investment = Money.Zero,
+                        profitLoss = Money.Zero,
+                        creditLimit = Money.Zero,
+                        availableLimit = null,
+                        createdAt = now(),
+                    ),
+                    isCarriedForward = false,
+                    previousNetValue = null,
+                    deltaFromPrevious = null,
                 ),
             ),
+            isRecorded = true,
         )
         assertTrue(ReconciliationCalculator.isRecordedSnapshot(withEntry))
+    }
+
+    @Test
+    fun partialMonthReconciliation_carriesForwardUnchangedAccountsAndComputesDelta() {
+        val entries = listOf(
+            // Month 1: 2 accounts (deposit 100k + investment 50k = 150k)
+            ReconciliationEntry(
+                id = "m1-a1",
+                accountId = "acc-deposit",
+                period = "2026-01",
+                date = Instant.fromEpochMilliseconds(1_000),
+                creditLimit = Money.Zero,
+                availableLimit = null,
+                debt = Money.Zero,
+                deposit = Money(100_000_00),
+                investment = Money.Zero,
+                profitLoss = Money.Zero,
+                ownerRole = AccountRole.HUSBAND,
+                createdAt = Instant.fromEpochMilliseconds(1_000),
+            ),
+            ReconciliationEntry(
+                id = "m1-a2",
+                accountId = "acc-invest",
+                period = "2026-01",
+                date = Instant.fromEpochMilliseconds(1_000),
+                creditLimit = Money.Zero,
+                availableLimit = null,
+                debt = Money.Zero,
+                deposit = Money.Zero,
+                investment = Money(50_000_00),
+                profitLoss = Money(2_000_00),
+                ownerRole = AccountRole.WIFE,
+                createdAt = Instant.fromEpochMilliseconds(1_000),
+            ),
+            // Month 2: Only acc-deposit updated to 112k; acc-invest not updated -> should carry forward 50k
+            ReconciliationEntry(
+                id = "m2-a1",
+                accountId = "acc-deposit",
+                period = "2026-02",
+                date = Instant.fromEpochMilliseconds(2_000),
+                creditLimit = Money.Zero,
+                availableLimit = null,
+                debt = Money.Zero,
+                deposit = Money(112_000_00),
+                investment = Money.Zero,
+                profitLoss = Money.Zero,
+                ownerRole = AccountRole.HUSBAND,
+                createdAt = Instant.fromEpochMilliseconds(2_000),
+            ),
+        )
+        val metas = mapOf(
+            "2026-02" to MonthlyReconciliationMeta(
+                period = "2026-02",
+                husbandIncome = Money(20_000_00),
+                wifeIncome = Money(10_000_00),
+                notes = "",
+                updatedAt = now(),
+            ),
+        )
+
+        val allSnapshots = ReconciliationCalculator.computeChronologicalSnapshots(entries, metas, null, now)
+        val feb = allSnapshots.getValue("2026-02")
+
+        // Carry-forward prevents cliff: 112k + 50k = 162k, netSavings = +12k, derivedExpense = 30k - 12k = 18k
+        assertEquals(Money(112_000_00), feb.depositAssets)
+        assertEquals(Money(50_000_00), feb.investmentValue)
+        assertEquals(Money(162_000_00), feb.netAssets)
+        assertEquals(Money(150_000_00), feb.previousNetAssets)
+        assertEquals(Money(12_000_00), feb.netSavings)
+        assertEquals(Money(18_000_00), feb.derivedExpense)
+        assertEquals(1, feb.confirmedAccountCount)
+        assertEquals(1, feb.carriedForwardAccountCount)
+
+        val depositItem = feb.accountItems.first { it.accountId == "acc-deposit" }
+        assertFalse(depositItem.isCarriedForward)
+        assertEquals(Money(12_000_00), depositItem.deltaFromPrevious)
+
+        val investItem = feb.accountItems.first { it.accountId == "acc-invest" }
+        assertTrue(investItem.isCarriedForward)
+        assertEquals(Money.Zero, investItem.deltaFromPrevious)
+
+        // Role-scoped effectiveIncome: WIFE sees 10k, not combined 30k
+        val wifeSnapshots = ReconciliationCalculator.computeChronologicalSnapshots(entries, metas, AccountRole.WIFE, now)
+        val wifeFeb = wifeSnapshots.getValue("2026-02")
+        assertEquals(Money(10_000_00), wifeFeb.effectiveIncome)
+        assertEquals(Money(50_000_00), wifeFeb.investmentValue)
+        assertEquals(Money.Zero, wifeFeb.depositAssets)
+    }
+
+    @Test
+    fun backfillHistoryPeriod_doesNotOverwriteLiveAccountAndSnapshotAllWorks() = runBlocking {
+        val database = createJvmDatabase()
+        val accountRepo = SqlDelightAccountRepository(database = database, now = now)
+        val reconciliationRepo = SqlDelightReconciliationRepository(database, now)
+        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo, database, now = now)
+
+        val acc = Account(
+            id = "acc-live",
+            name = "主力储蓄卡",
+            type = AccountType.DEBIT_CARD,
+            iconKey = "card",
+            cardNumber = null,
+            note = null,
+            balance = Money(80_000_00),
+            creditLimit = Money.Zero,
+            availableLimit = null,
+            profitLoss = Money.Zero,
+            ownerRole = AccountRole.HUSBAND,
+            includeInTotalAssets = true,
+        )
+        accountRepo.create(acc)
+
+        // Backfill past month without touching live balance
+        facade.recordAccountUpdate(
+            accountId = acc.id,
+            period = "2026-01",
+            balance = Money(60_000_00),
+            availableLimit = null,
+            profitLoss = Money.Zero,
+            syncToLiveAccount = false,
+        ).getOrThrow()
+
+        assertEquals(Money(80_000_00), accountRepo.activeAccounts().first().balance)
+
+        // Snapshot all active accounts into 2026-02
+        val count = facade.snapshotAllAccounts("2026-02").getOrThrow()
+        assertEquals(1, count)
+
+        val feb = facade.observePeriodSnapshot("2026-02", null).first().getOrThrow()!!
+        assertEquals(Money(80_000_00), feb.netAssets)
+        assertEquals(Money(20_000_00), feb.netSavings)
     }
 
     @Test

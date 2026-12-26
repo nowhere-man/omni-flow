@@ -93,6 +93,7 @@ class SharedApp(
     val reconciliation: com.omniflow.core.domain.facade.ReconciliationFacade = com.omniflow.core.data.facade.SqlDelightReconciliationFacade(
         reconciliationRepository = reconciliationRepository,
         accountRepository = accounts,
+        database = database,
     )
     val preferences: AppPreferenceFacade = preferenceFacade
     val reminders: ReminderFacade = SqlDelightReminderFacade(database)

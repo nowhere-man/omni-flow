@@ -156,4 +156,158 @@ object AccountAggregator {
             familyLimit = Money(fMinor),
         )
     }
+
+    /**
+     * 计算家庭资产全景视图所需的结构化指标（分类构成、成员对比、分类小计、未计入账户）。
+     */
+    fun buildAssetOverview(
+        allAccounts: List<Account>,
+        role: AccountRole?,
+    ): AssetOverview {
+        val activeAll = allAccounts.filter { it.deletedAt == null }
+        val roleScoped = if (role == null) activeAll else activeAll.filter { it.ownerRole == role }
+        val included = roleScoped.filter { it.includeInTotalAssets }
+        val excluded = roleScoped.filterNot { it.includeInTotalAssets }
+
+        val summary = calculateSummary(included)
+
+        val liquidAccounts = included.filter {
+            it.type == AccountType.DEBIT_CARD || it.type == AccountType.E_WALLET || it.type == AccountType.CASH
+        }
+        val investmentAccounts = included.filter { it.type == AccountType.INVESTMENT }
+        val creditCards = included.filter { it.type == AccountType.CREDIT_CARD }
+
+        val liquidTotal = Money(liquidAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
+        val investmentTotal = Money(investmentAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
+        val investmentProfitLoss = Money(investmentAccounts.sumOf { it.profitLoss.minor })
+        val creditCardDebt = Money(creditCards.sumOf { it.debt.minor })
+        val totalCreditLimit = Money(creditCards.sumOf { it.creditLimit.minor })
+        val totalDebt = summary.liabilities
+
+        // Asset composition breakdown (each positive asset type + liabilities)
+        val totalVolumeMinor = summary.assets.minor + totalDebt.minor
+        val breakdown = buildList {
+            val typeOrder = listOf(
+                AccountType.DEBIT_CARD to "储蓄卡",
+                AccountType.E_WALLET to "电子钱包",
+                AccountType.CASH to "现金",
+                AccountType.INVESTMENT to "理财投资",
+            )
+            for ((type, label) in typeOrder) {
+                val sumMinor = included
+                    .filter { it.type == type && it.balance.minor > 0 }
+                    .sumOf { it.balance.minor }
+                if (sumMinor > 0L) {
+                    val ratio = if (totalVolumeMinor > 0L) sumMinor.toFloat() / totalVolumeMinor.toFloat() else 0f
+                    add(
+                        AssetBreakdownItem(
+                            key = type.name,
+                            label = label,
+                            amount = Money(sumMinor),
+                            ratio = ratio,
+                            isLiability = false,
+                        ),
+                    )
+                }
+            }
+            if (totalDebt.minor > 0L) {
+                val ratio = if (totalVolumeMinor > 0L) totalDebt.minor.toFloat() / totalVolumeMinor.toFloat() else 0f
+                add(
+                    AssetBreakdownItem(
+                        key = "LIABILITY",
+                        label = "负债欠款",
+                        amount = totalDebt,
+                        ratio = ratio,
+                        isLiability = true,
+                    ),
+                )
+            }
+        }
+
+        // Per-role comparison across all included accounts (regardless of active role filter)
+        val allIncluded = activeAll.filter { it.includeInTotalAssets }
+        val rawRoleSummaries = AccountRole.entries.map { r ->
+            val rAccounts = allIncluded.filter { it.ownerRole == r }
+            val rSummary = calculateSummary(rAccounts)
+            r to rSummary
+        }
+        val positiveNetTotal = rawRoleSummaries.sumOf { (_, s) -> s.netAssets.minor.coerceAtLeast(0L) }
+        val roleBreakdowns = rawRoleSummaries.mapNotNull { (r, s) ->
+            if (s.assets.minor == 0L && s.liabilities.minor == 0L) {
+                null
+            } else {
+                val share = if (positiveNetTotal > 0L && s.netAssets.minor > 0L) {
+                    s.netAssets.minor.toFloat() / positiveNetTotal.toFloat()
+                } else 0f
+                RoleAssetBreakdown(
+                    role = r,
+                    assets = s.assets,
+                    liabilities = s.liabilities,
+                    netAssets = s.netAssets,
+                    netShareRatio = share,
+                )
+            }
+        }
+
+        val debtRatio = if (summary.assets.minor > 0L) {
+            (summary.liabilities.minor.toFloat() / summary.assets.minor.toFloat()).coerceAtLeast(0f)
+        } else 0f
+
+        return AssetOverview(
+            summary = summary,
+            debtRatio = debtRatio,
+            liquidAccounts = liquidAccounts,
+            liquidTotal = liquidTotal,
+            investmentAccounts = investmentAccounts,
+            investmentTotal = investmentTotal,
+            investmentProfitLoss = investmentProfitLoss,
+            creditCards = creditCards,
+            creditCardDebt = creditCardDebt,
+            totalCreditLimit = totalCreditLimit,
+            excludedAccounts = excluded,
+            breakdown = breakdown,
+            roleBreakdowns = roleBreakdowns,
+        )
+    }
+}
+
+data class AssetBreakdownItem(
+    val key: String,
+    val label: String,
+    val amount: Money,
+    val ratio: Float,
+    val isLiability: Boolean,
+)
+
+data class RoleAssetBreakdown(
+    val role: AccountRole,
+    val assets: Money,
+    val liabilities: Money,
+    val netAssets: Money,
+    val netShareRatio: Float,
+)
+
+data class AssetOverview(
+    val summary: AccountSummary,
+    val debtRatio: Float,
+    val liquidAccounts: List<Account>,
+    val liquidTotal: Money,
+    val investmentAccounts: List<Account>,
+    val investmentTotal: Money,
+    val investmentProfitLoss: Money,
+    val creditCards: List<Account>,
+    val creditCardDebt: Money,
+    val totalCreditLimit: Money,
+    val excludedAccounts: List<Account>,
+    val breakdown: List<AssetBreakdownItem>,
+    val roleBreakdowns: List<RoleAssetBreakdown>,
+) {
+    val hasActiveAccounts: Boolean
+        get() = liquidAccounts.isNotEmpty() || investmentAccounts.isNotEmpty() || creditCards.isNotEmpty()
+    val availableCreditBuffer: Money
+        get() = Money((totalCreditLimit.minor - creditCardDebt.minor).coerceAtLeast(0L))
+    val creditUtilization: Float
+        get() = if (totalCreditLimit.minor > 0L) {
+            (creditCardDebt.minor.toFloat() / totalCreditLimit.minor.toFloat()).coerceIn(0f, 1f)
+        } else 0f
 }

@@ -9,15 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -25,43 +26,51 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.OmniText
-import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.tokens.BrandIcons
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.accountTypeBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.chartColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.RoleBadge
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
+import com.omniflow.core.domain.model.AssetBreakdownItem
+import com.omniflow.core.domain.model.AssetOverview
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.RoleAssetBreakdown
 
 @Composable
 internal fun AssetHeroCard(
-    summary: AccountSummary,
-    totalCreditLimit: Money,
-    totalDebt: Money,
+    overview: AssetOverview,
     selectedRole: AccountRole?,
-    segmentItems: List<OmniBarSegment>,
-    selectedKey: String?,
-    onSegmentClick: (OmniBarSegment) -> Unit,
+    hideAmount: Boolean,
+    deltaLabel: String?,
+    netWorthDelta: Money?,
+    currentPeriod: String,
+    confirmedCount: Int,
+    totalAccountCount: Int,
+    onOpenReconciliation: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = OmniShapeTokens.card,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
@@ -70,6 +79,7 @@ internal fun AssetHeroCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // Header row: title + snapshot delta badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -80,99 +90,104 @@ internal fun AssetHeroCard(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                // C1 / MD3: RoundedCornerShape(8.dp) instead of CircleShape for badges
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    Text(
-                        text = if (selectedRole == null) "家庭合并视角" else selectedRole.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+
+                if (deltaLabel != null && netWorthDelta != null && !hideAmount) {
+                    val isPositive = netWorthDelta.minor >= 0L
+                    val badgeColor = if (isPositive) incomeColor() else expenseColor()
+                    val sign = if (isPositive) "+" else ""
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeColor.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = "$deltaLabel $sign${AccountAggregator.formatAmount(netWorthDelta, false)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
                 }
             }
 
+            // Hero Net Worth Amount
             Text(
-                text = summary.netAssets.asRmb(),
+                text = AccountAggregator.formatAmount(overview.summary.netAssets, hideAmount),
                 style = OmniText.amountHero,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
 
-            if (segmentItems.isNotEmpty()) {
-                OmniSegmentBar(
-                    segments = segmentItems,
-                    selectedKey = selectedKey,
-                    onSegmentClick = onSegmentClick,
-                )
-            }
-
-            // Sub-metrics row
+            // 3 Core Metrics: Total Assets, Total Liabilities, Debt Ratio / Credit Buffer
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "总资产储备",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "总资产",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = summary.assets.asRmb(),
+                        text = AccountAggregator.formatAmount(overview.summary.assets, hideAmount),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = incomeColor(),
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
-                        text = "当前负债欠款",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "总负债",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = summary.liabilities.asRmb(),
+                        text = AccountAggregator.formatAmount(overview.summary.liabilities, hideAmount),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (summary.liabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                        color = if (overview.summary.liabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
                     )
                 }
 
-                if (totalCreditLimit.minor > 0) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "可用授信缓冲",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val availBuffer = Money((totalCreditLimit.minor - totalDebt.minor).coerceAtLeast(0L))
-                        Text(
-                            text = availBuffer.asRmb(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = if (overview.totalCreditLimit.minor > 0) "可用授信" else "资产负债率",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = if (overview.totalCreditLimit.minor > 0) {
+                            AccountAggregator.formatAmount(overview.availableCreditBuffer, hideAmount)
+                        } else {
+                            String.format("%.1f%%", overview.debtRatio * 100f)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
 
-            // Credit utilization bar if credit cards exist
-            if (totalCreditLimit.minor > 0) {
-                val usageRatio = (totalDebt.minor.toFloat() / totalCreditLimit.minor.toFloat()).coerceIn(0f, 1f)
+            // Credit utilization bar when credit cards exist
+            if (overview.totalCreditLimit.minor > 0) {
+                val usageRatio = overview.creditUtilization
                 val usageColor by animateColorAsState(
                     targetValue = when {
                         usageRatio > 0.7f -> expenseColor()
                         usageRatio > 0.4f -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.primary
                     },
-                    label = "usage_color",
+                    label = "credit_usage_color",
                 )
-
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -184,7 +199,11 @@ internal fun AssetHeroCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "${(usageRatio * 100).toInt()}% (已用 ${totalDebt.asRmb()} / 额度 ${totalCreditLimit.asRmb()})",
+                            text = if (hideAmount) {
+                                "${(usageRatio * 100).toInt()}%"
+                            } else {
+                                "${(usageRatio * 100).toInt()}% (${AccountAggregator.formatAmount(overview.creditCardDebt, false)} / ${AccountAggregator.formatAmount(overview.totalCreditLimit, false)})"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = usageColor,
@@ -194,10 +213,66 @@ internal fun AssetHeroCard(
                         progress = { usageRatio },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(6.dp)
                             .clip(RoundedCornerShape(3.dp)),
                         color = usageColor,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         strokeCap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // Direct CTA to Reconciliation Workbench
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenReconciliation),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "$currentPeriod 月度对账",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                text = when {
+                                    totalAccountCount == 0 -> "前往对账中心管理月度快照"
+                                    confirmedCount >= totalAccountCount -> "本月 $totalAccountCount 个账户已全部核对"
+                                    confirmedCount > 0 -> "已核对 $confirmedCount / $totalAccountCount 个账户，点击继续盘点"
+                                    else -> "本月尚未盘点，点击一键快照或逐项核对"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "进入对账中心",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -206,12 +281,299 @@ internal fun AssetHeroCard(
 }
 
 /**
- * C5: 资产页账户行 — 遵循 Google 账号分组卡片标准 (OmniSettingsGroup 内嵌行)
+ * 多色交互式资产构成与图例卡片：
+ * 每一资产大类使用 ChartPalette 独立配色，负债使用 expenseColor()，点击分段或图例均可联动高亮。
  */
+@Composable
+internal fun AssetStructureCard(
+    breakdown: List<AssetBreakdownItem>,
+    selectedKey: String?,
+    hideAmount: Boolean,
+    onSelectKey: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = chartColors()
+    val expColor = expenseColor()
+
+    val colorMap = remember(breakdown, palette, expColor) {
+        val map = mutableMapOf<String, Color>()
+        var assetIdx = 0
+        breakdown.forEach { item ->
+            map[item.key] = if (item.isLiability) {
+                expColor
+            } else {
+                val color = when (item.key) {
+                    AccountType.DEBIT_CARD.name -> palette[3] // 薄雾蓝
+                    AccountType.E_WALLET.name -> palette[5]   // 薄荷青
+                    AccountType.CASH.name -> palette[2]       // 鼠尾草绿
+                    AccountType.INVESTMENT.name -> palette[1] // 沙金
+                    else -> palette[assetIdx % palette.size]
+                }
+                assetIdx++
+                color
+            }
+        }
+        map
+    }
+
+    val segments = remember(breakdown, colorMap) {
+        breakdown.map { item ->
+            OmniBarSegment(
+                key = item.key,
+                weight = item.amount.minor.toFloat(),
+                color = colorMap[item.key] ?: palette.first(),
+                label = item.label,
+            )
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = OmniShapeTokens.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "资产负债构成",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "点击可高亮查看",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            OmniSegmentBar(
+                segments = segments,
+                selectedKey = selectedKey,
+                onSegmentClick = { onSelectKey(it.key) },
+                height = 16.dp,
+                gap = 3.dp,
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                breakdown.forEach { item ->
+                    val isSelected = selectedKey == item.key
+                    val dotColor = colorMap[item.key] ?: palette.first()
+                    val rowBg by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        } else {
+                            Color.Transparent
+                        },
+                        label = "legend_row_bg",
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(rowBg)
+                            .clickable { onSelectKey(item.key) }
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor),
+                            )
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = String.format("%.1f%%", item.ratio * 100f),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = AccountAggregator.formatAmount(item.amount, hideAmount),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (item.isLiability) expColor else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 家庭成员资产对比卡：在家庭合并视角下直观呈现丈夫 / 妻子 / 家庭公用三方分布，点击即可切换至该成员视角。
+ */
+@Composable
+internal fun FamilyMemberComparisonCard(
+    roleBreakdowns: List<RoleAssetBreakdown>,
+    hideAmount: Boolean,
+    onSelectRole: (AccountRole) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = OmniShapeTokens.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "成员资产分布",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "点击切换视角",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            roleBreakdowns.forEach { member ->
+                val accentColor = when (member.role) {
+                    AccountRole.HUSBAND -> MaterialTheme.colorScheme.primary
+                    AccountRole.WIFE -> MaterialTheme.colorScheme.tertiary
+                    AccountRole.FAMILY -> MaterialTheme.colorScheme.secondary
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectRole(member.role) }
+                        .padding(vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RoleBadge(role = member.role)
+                            Text(
+                                text = "净资产 ${AccountAggregator.formatAmount(member.netAssets, hideAmount)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = "${(member.netShareRatio * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor,
+                        )
+                    }
+
+                    LinearProgressIndicator(
+                        progress = { member.netShareRatio.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = accentColor,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "资产 ${AccountAggregator.formatAmount(member.assets, hideAmount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "负债 ${AccountAggregator.formatAmount(member.liabilities, hideAmount)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (member.liabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AssetSectionHeader(
+    title: String,
+    subtitle: String,
+    subtotalText: String,
+    subtotalColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = subtotalText,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = subtotalColor,
+        )
+    }
+}
+
 @Composable
 internal fun AssetAccountRow(
     account: Account,
-    onQuickEdit: (Account) -> Unit,
+    hideAmount: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isCredit = account.type == AccountType.CREDIT_CARD
@@ -223,12 +585,11 @@ internal fun AssetAccountRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable { onQuickEdit(account) }
+            .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: Brand Logo + Name + Role Badge
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -275,7 +636,7 @@ internal fun AssetAccountRow(
                 }
                 if (isCredit && account.creditLimit.minor > 0) {
                     Text(
-                        text = "授信: ${account.creditLimit.asRmb()}",
+                        text = "授信 ${AccountAggregator.formatAmount(account.creditLimit, hideAmount)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -283,45 +644,41 @@ internal fun AssetAccountRow(
             }
         }
 
-        // Right: Values and Quick Edit Trigger
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(horizontalAlignment = Alignment.End) {
                 if (isCredit) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (debt.minor > 0) {
+                            "欠款 ${AccountAggregator.formatAmount(debt, hideAmount)}"
+                        } else {
+                            "无欠款"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (debt.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                    )
+                    val avail = account.availableLimit ?: account.creditLimit
+                    if (avail.minor > 0) {
                         Text(
-                            text = "可用: ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = account.availableLimit?.asRmb() ?: account.balance.asRmb(),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    if (debt.minor > 0) {
-                        Text(
-                            text = "欠款 ${debt.asRmb()}",
+                            text = "可用 ${AccountAggregator.formatAmount(avail, hideAmount)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = expenseColor(),
-                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else if (isInvest) {
                     Text(
-                        text = account.balance.asRmb(),
+                        text = AccountAggregator.formatAmount(account.balance, hideAmount),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    if (account.profitLoss.minor != 0L) {
+                    if (account.profitLoss.minor != 0L && !hideAmount) {
                         val isGain = account.profitLoss.minor > 0
                         Text(
-                            text = "${if (isGain) "+" else ""}${account.profitLoss.asRmb()}",
+                            text = "${if (isGain) "+" else ""}${AccountAggregator.formatAmount(account.profitLoss, false)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isGain) incomeColor() else expenseColor(),
                             fontWeight = FontWeight.Medium,
@@ -329,7 +686,7 @@ internal fun AssetAccountRow(
                     }
                 } else {
                     Text(
-                        text = account.balance.asRmb(),
+                        text = AccountAggregator.formatAmount(account.balance, hideAmount),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -339,12 +696,10 @@ internal fun AssetAccountRow(
 
             Icon(
                 imageVector = Icons.Default.ChevronRight,
-                contentDescription = "快速对账",
+                contentDescription = "查看账户",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 modifier = Modifier.size(18.dp),
             )
         }
     }
 }
-
-

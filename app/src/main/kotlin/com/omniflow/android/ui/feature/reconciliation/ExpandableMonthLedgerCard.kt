@@ -8,13 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,25 +25,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
+import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 
 /**
- * 移动端年度财富台账卡片（替代传统宽表格）
+ * 年度月度台账卡片（使用有效角色口径 effectiveIncome，展示净资产与环比变化）
  */
 @Composable
 internal fun ExpandableMonthLedgerCard(
     snapshot: PeriodReconciliationSnapshot,
+    hideAmount: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
+    Surface(
+        shape = OmniShapeTokens.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -67,16 +69,27 @@ internal fun ExpandableMonthLedgerCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (snapshot.meta.notes.isNotBlank()) {
-                        // C1: 胶囊误用修正：CircleShape -> RoundedCornerShape(6.dp)
+                    if (!snapshot.isRecorded) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = OmniShapeTokens.extraSmall,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = "未对账",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    } else if (snapshot.meta.notes.isNotBlank()) {
+                        Surface(
+                            shape = OmniShapeTokens.extraSmall,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                         ) {
                             Text(
                                 text = "有备忘",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -88,9 +101,9 @@ internal fun ExpandableMonthLedgerCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "净资产: ${snapshot.netAssets.asRmb()}",
+                        text = AccountAggregator.formatAmount(snapshot.netAssets, hideAmount),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Icon(
@@ -102,78 +115,74 @@ internal fun ExpandableMonthLedgerCard(
                 }
             }
 
-            // Summary row: Income, Expense, Net Savings
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "收入: ${snapshot.meta.totalIncome.asRmb()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = incomeColor(),
-                )
-                Text(
-                    text = "支出: ${snapshot.derivedExpense.asRmb()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = expenseColor(),
-                )
-                Text(
-                    text = "净存: ${snapshot.netSavings.asRmb()}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+            if (snapshot.isRecorded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "收入 ${AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = incomeColor(),
+                    )
+                    Text(
+                        text = "支出 ${AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = expenseColor(),
+                    )
+                    val netSavingsText = if (hideAmount) {
+                        "净存 ••••••"
+                    } else {
+                        val sign = if (snapshot.netSavings.minor > 0) "+" else ""
+                        "净存 $sign${AccountAggregator.formatAmount(snapshot.netSavings, false)}"
+                    }
+                    Text(
+                        text = netSavingsText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor(),
+                    )
+                }
             }
 
             AnimatedVisibility(visible = expanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
                     if (snapshot.meta.notes.isNotBlank()) {
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OmniShapeTokens.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = "备忘: ${snapshot.meta.notes}",
+                                text = "备忘：${snapshot.meta.notes}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(8.dp),
+                                modifier = Modifier.padding(10.dp),
                             )
                         }
                     }
 
-                    // Role details
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    if (snapshot.isRecorded) {
                         Text(
-                            text = "${AccountRole.HUSBAND.label}存款: ${snapshot.husbandSummary.totalAssets.asRmb()} (欠款 ${snapshot.husbandSummary.totalLiabilities.asRmb()})",
+                            text = "${AccountRole.HUSBAND.label}：净值 ${AccountAggregator.formatAmount(snapshot.husbandSummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.husbandSummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.husbandSummary.totalLiabilities, hideAmount)}）",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
                         Text(
-                            text = "${AccountRole.WIFE.label}存款: ${snapshot.wifeSummary.totalAssets.asRmb()} (欠款 ${snapshot.wifeSummary.totalLiabilities.asRmb()})",
+                            text = "${AccountRole.WIFE.label}：净值 ${AccountAggregator.formatAmount(snapshot.wifeSummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.wifeSummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.wifeSummary.totalLiabilities, hideAmount)}）",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    if (snapshot.familySummary.totalAssets.minor > 0 || snapshot.familySummary.totalLiabilities.minor > 0) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
+                        if (snapshot.familySummary.totalAssets.minor > 0 || snapshot.familySummary.totalLiabilities.minor > 0) {
                             Text(
-                                text = "${AccountRole.FAMILY.label}存款: ${snapshot.familySummary.totalAssets.asRmb()} (欠款 ${snapshot.familySummary.totalLiabilities.asRmb()})",
+                                text = "${AccountRole.FAMILY.label}：净值 ${AccountAggregator.formatAmount(snapshot.familySummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.familySummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.familySummary.totalLiabilities, hideAmount)}）",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -181,14 +190,14 @@ internal fun ExpandableMonthLedgerCard(
                     }
 
                     Text(
-                        text = "查看该月深度看板 →",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (snapshot.isRecorded) "进入该月对账明细 →" else "补录该月对账 →",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .align(Alignment.End)
                             .clickable(onClick = onSelect)
-                            .padding(top = 4.dp),
+                            .padding(vertical = 2.dp),
                     )
                 }
             }

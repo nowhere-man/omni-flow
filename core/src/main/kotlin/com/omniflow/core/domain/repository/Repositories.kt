@@ -56,9 +56,11 @@ interface ReconciliationRepository {
     suspend fun entriesForPeriod(period: String): List<ReconciliationEntry>
     suspend fun allDistinctPeriods(): List<String>
     suspend fun allEntries(): List<ReconciliationEntry>
+    fun observeAllEntries(): kotlinx.coroutines.flow.Flow<List<ReconciliationEntry>>
     suspend fun upsertMeta(meta: MonthlyReconciliationMeta)
     suspend fun metaForPeriod(period: String): MonthlyReconciliationMeta?
     suspend fun allMetas(): List<MonthlyReconciliationMeta>
+    fun observeAllMetas(): kotlinx.coroutines.flow.Flow<List<MonthlyReconciliationMeta>>
 }
 
 interface TransactionRepository {

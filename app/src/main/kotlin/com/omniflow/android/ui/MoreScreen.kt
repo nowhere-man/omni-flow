@@ -61,7 +61,7 @@ enum class MorePage(val label: String, val icon: ImageVector) {
     DATA("数据与同步", Icons.Default.CloudSync),
     LEDGERS("账本管理", Icons.Default.AccountBalance),
     ACCOUNTS("账户管理", Icons.Default.Wallet),
-    ASSETS("资产管理", Icons.Default.Savings),
+    ASSETS("家庭资产", Icons.Default.Savings),
     RECONCILIATION("对账中心", Icons.Default.Assessment),
     IMPORT("导入账单", Icons.Default.FileUpload),
     AI("智能分类", Icons.Default.AutoAwesome),
@@ -112,8 +112,17 @@ internal fun MoreScreen(
             MorePage.EXPORT -> ExportPage(state, viewModel, onBack = onBack)
             MorePage.LEDGERS -> LedgerListScreen(ledgerViewModel, onOpenLedger = onOpenLedger, onBack = onBack)
             MorePage.ACCOUNTS -> AccountListScreen(accountViewModel, onOpenAccount = onOpenAccount, onBack = onBack)
-            MorePage.ASSETS -> AssetScreen(assetViewModel, onBack = onBack, onPage = onPage)
-            MorePage.RECONCILIATION -> ReconciliationScreen(reconciliationViewModel, onBack = onBack)
+            MorePage.ASSETS -> AssetScreen(
+                viewModel = assetViewModel,
+                onBack = onBack,
+                onPage = onPage,
+                onOpenAccount = onOpenAccount,
+            )
+            MorePage.RECONCILIATION -> ReconciliationScreen(
+                viewModel = reconciliationViewModel,
+                onBack = onBack,
+                onOpenAccounts = { onPage(MorePage.ACCOUNTS) },
+            )
             MorePage.CATEGORIES -> CategoryScreen(state, viewModel, onBack = onBack, onOpenCategory = onOpenCategory)
             MorePage.TAGS -> TagScreen(state, viewModel, onBack = onBack)
             MorePage.REMINDERS -> ReminderScreen(

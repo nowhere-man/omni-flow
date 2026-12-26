@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.asset
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,31 +10,34 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.MorePage
-import com.omniflow.android.ui.OmniTextField
-import com.omniflow.android.ui.designsystem.components.OmniBarSegment
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 
 @Composable
@@ -40,105 +45,52 @@ internal fun AssetScreen(
     viewModel: AssetViewModel,
     onBack: () -> Unit,
     onPage: (MorePage) -> Unit,
+    onOpenAccount: (AccountId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
-    val incColor = incomeColor()
-    val expColor = expenseColor()
-
-    val segmentItems = remember(state.segments, incColor, expColor) {
-        state.segments.map { s ->
-            OmniBarSegment(
-                key = s.key,
-                weight = s.weight,
-                color = if (s.isLiability) expColor else incColor,
-                label = s.label,
-            )
-        }
-    }
 
     AssetScreenContent(
         state = state,
-        segmentItems = segmentItems,
-        onSelectRole = { viewModel.selectRole(it) },
-        onSegmentClick = { viewModel.selectSegment(it.key) },
-        onQuickEdit = { viewModel.setEditingAccount(it) },
-        onOpenEditNotes = { viewModel.setShowEditNotesDialog(true) },
+        onSelectRole = viewModel::selectRole,
+        onToggleBreakdown = viewModel::toggleBreakdownSelection,
+        onToggleHideAmount = viewModel::toggleHideAmount,
+        onToggleExcluded = viewModel::toggleExcludedExpanded,
+        onOpenReconciliation = { onPage(MorePage.RECONCILIATION) },
+        onOpenAccounts = { onPage(MorePage.ACCOUNTS) },
+        onOpenAccount = onOpenAccount,
         onBack = onBack,
-        onPage = onPage,
         modifier = modifier,
     )
-
-    // Quick Edit Bottom Sheet
-    state.editingAccount?.let { account ->
-        QuickEditAccountSheet(
-            account = account,
-            onDismiss = { viewModel.setEditingAccount(null) },
-            onConfirm = { balance, availableLimit, profitLoss ->
-                viewModel.quickUpdateAccount(
-                    accountId = account.id,
-                    balance = balance,
-                    availableLimit = availableLimit,
-                    profitLoss = profitLoss,
-                )
-            },
-        )
-    }
-
-    // Monthly Notes Dialog
-    if (state.showEditNotesDialog) {
-        var tempNotes by remember(state.monthlyNotes) { mutableStateOf(state.monthlyNotes) }
-        AlertDialog(
-            onDismissRequest = { viewModel.setShowEditNotesDialog(false) },
-            title = { Text("记录本月对账重大收支与备忘") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "备忘将同步在对账中心按月展示（如：家庭内部转账、公积金收入、大额数码支出等）。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OmniTextField(
-                        value = tempNotes,
-                        onValueChange = { tempNotes = it },
-                        label = "备忘详情",
-                        placeholder = "输入重大财务事项...",
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.updateMonthlyNotes(tempNotes)
-                    },
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.setShowEditNotesDialog(false) }) {
-                    Text("取消")
-                }
-            },
-        )
-    }
 }
 
 @Composable
 internal fun AssetScreenContent(
     state: AssetUiState,
-    segmentItems: List<OmniBarSegment>,
     onSelectRole: (AccountRole?) -> Unit,
-    onSegmentClick: (OmniBarSegment) -> Unit,
-    onQuickEdit: (com.omniflow.core.domain.model.Account) -> Unit,
-    onOpenEditNotes: () -> Unit,
+    onToggleBreakdown: (String) -> Unit,
+    onToggleHideAmount: () -> Unit,
+    onToggleExcluded: () -> Unit,
+    onOpenReconciliation: () -> Unit,
+    onOpenAccounts: () -> Unit,
+    onOpenAccount: (AccountId) -> Unit,
     onBack: () -> Unit,
-    onPage: (MorePage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val overview = state.overview
+
     OmniSubPageScaffold(
-        title = "资产管理",
+        title = "家庭资产",
         onBack = onBack,
+        actions = {
+            IconButton(onClick = onToggleHideAmount) {
+                Icon(
+                    imageVector = if (state.hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (state.hideAmount) "显示金额" else "隐藏金额",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         modifier = modifier,
     ) {
         LazyColumn(
@@ -148,7 +100,7 @@ internal fun AssetScreenContent(
             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Role switcher row
+            // 1. Role Filter Chips
             item(key = "role_switcher") {
                 Row(
                     modifier = Modifier
@@ -171,105 +123,73 @@ internal fun AssetScreenContent(
                 }
             }
 
-            if (state.activeAccounts.isEmpty()) {
-                item {
+            if (!overview.hasActiveAccounts) {
+                item(key = "empty_state") {
                     OmniEmptyState(
                         status = "暂无资产数据",
-                        value = "添加账户后，在此查看资产构成与负债分布",
+                        value = "添加账户并开启「计入总资产」后，即可查看家庭资产全景与结构分布",
                         actionLabel = "去管理账户",
-                        onAction = { onPage(MorePage.ACCOUNTS) },
+                        onAction = onOpenAccounts,
                         modifier = Modifier.padding(top = 40.dp),
                     )
                 }
             } else {
-                // Hero Card
+                // 2. Net Worth Cockpit Hero + Direct Reconciliation CTA
                 item(key = "asset_hero") {
                     AssetHeroCard(
-                        summary = state.summary,
-                        totalCreditLimit = state.totalCreditLimit,
-                        totalDebt = state.totalDebt,
+                        overview = overview,
                         selectedRole = state.selectedRole,
-                        segmentItems = segmentItems,
-                        selectedKey = state.selectedSegmentKey,
-                        onSegmentClick = onSegmentClick,
+                        hideAmount = state.hideAmount,
+                        deltaLabel = state.latestSnapshotPeriod,
+                        netWorthDelta = state.netWorthDeltaFromLastSnapshot,
+                        currentPeriod = state.currentPeriod,
+                        confirmedCount = state.currentPeriodConfirmedCount,
+                        totalAccountCount = state.totalIncludedAccountCount,
+                        onOpenReconciliation = onOpenReconciliation,
                     )
                 }
 
-                // Monthly Notes Card
-                item(key = "monthly_notes") {
-                    MonthlyNotesCard(
-                        notes = state.monthlyNotes,
-                        onEditNotes = onOpenEditNotes,
-                    )
-                }
-
-                // Section 1: Credit Cards (Grouped via OmniSettingsGroup)
-                if (state.creditCards.isNotEmpty()) {
-                    item(key = "credit_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "信用卡与可用额度",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "点击快速对账",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-
-                    item(key = "credit_group") {
-                        OmniSettingsGroup {
-                            state.creditCards.forEach { card ->
-                                item {
-                                    AssetAccountRow(
-                                        account = card,
-                                        onQuickEdit = onQuickEdit,
-                                    )
-                                }
-                            }
-                        }
+                // 3. Multi-color Interactive Asset Structure & Legend Card
+                if (overview.breakdown.isNotEmpty()) {
+                    item(key = "asset_structure") {
+                        AssetStructureCard(
+                            breakdown = overview.breakdown,
+                            selectedKey = state.selectedBreakdownKey,
+                            hideAmount = state.hideAmount,
+                            onSelectKey = onToggleBreakdown,
+                        )
                     }
                 }
 
-                // Section 2: Savings & Cash (Grouped via OmniSettingsGroup)
-                if (state.savingsAndWallets.isNotEmpty()) {
-                    item(key = "savings_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "活期存款与电子钱包",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "点击修改余额",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                // 4. Family Member Comparison Card (shown in combined household view)
+                if (state.selectedRole == null && overview.roleBreakdowns.size > 1) {
+                    item(key = "member_comparison") {
+                        FamilyMemberComparisonCard(
+                            roleBreakdowns = overview.roleBreakdowns,
+                            hideAmount = state.hideAmount,
+                            onSelectRole = onSelectRole,
+                        )
                     }
+                }
 
-                    item(key = "savings_group") {
+                // 5. Liquid Assets Section with Subtotal
+                if (overview.liquidAccounts.isNotEmpty()) {
+                    item(key = "liquid_header") {
+                        AssetSectionHeader(
+                            title = "流动资金",
+                            subtitle = "${overview.liquidAccounts.size} 个账户",
+                            subtotalText = AccountAggregator.formatAmount(overview.liquidTotal, state.hideAmount),
+                            subtotalColor = incomeColor(),
+                        )
+                    }
+                    item(key = "liquid_group") {
                         OmniSettingsGroup {
-                            state.savingsAndWallets.forEach { acc ->
+                            overview.liquidAccounts.forEach { acc ->
                                 item {
                                     AssetAccountRow(
                                         account = acc,
-                                        onQuickEdit = onQuickEdit,
+                                        hideAmount = state.hideAmount,
+                                        onClick = { onOpenAccount(acc.id) },
                                     )
                                 }
                             }
@@ -277,37 +197,101 @@ internal fun AssetScreenContent(
                     }
                 }
 
-                // Section 3: Investments (Grouped via OmniSettingsGroup)
-                if (state.investments.isNotEmpty()) {
+                // 6. Investments Section with Market Value & Total P&L
+                if (overview.investmentAccounts.isNotEmpty()) {
                     item(key = "invest_header") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "证券投资与理财",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "点击更新市值",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                        val pl = overview.investmentProfitLoss
+                        val plSuffix = if (pl.minor != 0L && !state.hideAmount) {
+                            val sign = if (pl.minor > 0) "+" else ""
+                            " · 盈亏 $sign${AccountAggregator.formatAmount(pl, false)}"
+                        } else ""
+                        AssetSectionHeader(
+                            title = "理财与投资",
+                            subtitle = "${overview.investmentAccounts.size} 个账户$plSuffix",
+                            subtotalText = AccountAggregator.formatAmount(overview.investmentTotal, state.hideAmount),
+                            subtotalColor = MaterialTheme.colorScheme.primary,
+                        )
                     }
-
                     item(key = "invest_group") {
                         OmniSettingsGroup {
-                            state.investments.forEach { inv ->
+                            overview.investmentAccounts.forEach { inv ->
                                 item {
                                     AssetAccountRow(
                                         account = inv,
-                                        onQuickEdit = onQuickEdit,
+                                        hideAmount = state.hideAmount,
+                                        onClick = { onOpenAccount(inv.id) },
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 7. Credit Cards & Liabilities Section with Debt Subtotal & Credit Bar
+                if (overview.creditCards.isNotEmpty()) {
+                    item(key = "credit_header") {
+                        AssetSectionHeader(
+                            title = "信用卡与负债",
+                            subtitle = "${overview.creditCards.size} 张卡 · 授信 ${AccountAggregator.formatAmount(overview.totalCreditLimit, state.hideAmount)}",
+                            subtotalText = if (overview.creditCardDebt.minor > 0) {
+                                "欠款 ${AccountAggregator.formatAmount(overview.creditCardDebt, state.hideAmount)}"
+                            } else {
+                                "无欠款"
+                            },
+                            subtotalColor = if (overview.creditCardDebt.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    item(key = "credit_group") {
+                        OmniSettingsGroup {
+                            overview.creditCards.forEach { card ->
+                                item {
+                                    AssetAccountRow(
+                                        account = card,
+                                        hideAmount = state.hideAmount,
+                                        onClick = { onOpenAccount(card.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 8. Excluded Accounts Collapsible Section (no longer silently dropped)
+                if (overview.excludedAccounts.isNotEmpty()) {
+                    item(key = "excluded_section") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onToggleExcluded)
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "未计入总资产的账户 (${overview.excludedAccounts.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Icon(
+                                    imageVector = if (state.excludedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            AnimatedVisibility(visible = state.excludedExpanded) {
+                                OmniSettingsGroup {
+                                    overview.excludedAccounts.forEach { acc ->
+                                        item {
+                                            AssetAccountRow(
+                                                account = acc,
+                                                hideAmount = state.hideAmount,
+                                                onClick = { onOpenAccount(acc.id) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

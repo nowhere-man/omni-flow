@@ -1,0 +1,587 @@
+package com.omniflow.android.ui.feature.reconciliation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.feature.account.RoleBadge
+import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.toDecimal
+import com.omniflow.android.ui.toMoneyOrNull
+import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AccountId
+import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.AccountSnapshotItem
+import com.omniflow.core.domain.model.AccountType
+import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
+
+/**
+ * 单账户核对 / 连续批量盘点 BottomSheet（使用统一 OmniSheetScaffold）
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AccountAuditSheet(
+    period: String,
+    isCurrentPeriod: Boolean,
+    accounts: List<Account>,
+    initialIndex: Int,
+    existingItemsByAccountId: Map<AccountId, AccountSnapshotItem>,
+    onDismiss: () -> Unit,
+    onSaveAccount: (accountId: AccountId, balance: Money, availableLimit: Money?, profitLoss: Money) -> Unit,
+) {
+    if (accounts.isEmpty()) return
+
+    val isBatchMode = accounts.size > 1
+    var currentIndex by remember(accounts, initialIndex) {
+        mutableIntStateOf(initialIndex.coerceIn(0, accounts.lastIndex))
+    }
+    val account = accounts[currentIndex]
+    val existing = existingItemsByAccountId[account.id]
+    val isCredit = account.type == AccountType.CREDIT_CARD
+    val isInvest = account.type == AccountType.INVESTMENT
+
+    // Pre-fill from existing snapshot entry if present, otherwise from live account
+    val initialAvail = existing?.entry?.availableLimit ?: account.availableLimit ?: account.creditLimit
+    val initialBal = when {
+        existing == null -> account.balance
+        isInvest -> existing.entry.investment
+        else -> existing.entry.deposit
+    }
+    val initialPl = existing?.entry?.profitLoss ?: account.profitLoss
+
+    var availText by remember(account.id, currentIndex) { mutableStateOf(initialAvail.toDecimal()) }
+    var balanceText by remember(account.id, currentIndex) { mutableStateOf(initialBal.toDecimal()) }
+    var plText by remember(account.id, currentIndex) { mutableStateOf(initialPl.toDecimal()) }
+
+    val isLast = currentIndex >= accounts.lastIndex
+
+    OmniSheetScaffold(
+        title = if (isBatchMode) "逐项核对 ($period)" else "核对账户 ($period)",
+        onDismiss = onDismiss,
+        trailingAction = {
+            if (isBatchMode) {
+                Surface(
+                    shape = OmniShapeTokens.small,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Text(
+                        text = "${currentIndex + 1} / ${accounts.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        },
+    ) {
+        if (isBatchMode) {
+            LinearProgressIndicator(
+                progress = { (currentIndex + 1).toFloat() / accounts.size.toFloat() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(OmniShapeTokens.extraSmall),
+                strokeCap = StrokeCap.Round,
+            )
+        }
+
+        // Account info header
+        Surface(
+            shape = OmniShapeTokens.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = account.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    RoleBadge(role = account.ownerRole)
+                }
+                Text(
+                    text = if (isCurrentPeriod) {
+                        "保存后同步更新当前账户余额并写入 $period 快照"
+                    } else {
+                        "补录历史账期：仅更新 $period 快照，不影响当前实时余额"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                existing?.previousNetValue?.let { prev ->
+                    Text(
+                        text = "上期快照净值：${prev.asRmb()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
+        if (isCredit) {
+            Text(
+                text = "授信总额度：${account.creditLimit.asRmb()}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            OutlinedTextField(
+                value = availText,
+                onValueChange = { availText = it },
+                label = { Text("当前可用额度（元）") },
+                placeholder = { Text("如 10000.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val avail = availText.toMoneyOrNull()
+            if (avail != null) {
+                val debtMinor = (account.creditLimit.minor - avail.minor).coerceAtLeast(0L)
+                Text(
+                    text = "自动计算本期欠款：${Money(debtMinor).asRmb()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (debtMinor > 0) expenseColor() else incomeColor(),
+                )
+            }
+        } else if (isInvest) {
+            OutlinedTextField(
+                value = balanceText,
+                onValueChange = { balanceText = it },
+                label = { Text("当前持仓总市值（元）") },
+                placeholder = { Text("0.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = plText,
+                onValueChange = { plText = it },
+                label = { Text("累计盈亏（元，可选）") },
+                placeholder = { Text("0.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            OutlinedTextField(
+                value = balanceText,
+                onValueChange = { balanceText = it },
+                label = { Text("期末余额（元）") },
+                placeholder = { Text("0.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Real-time delta preview against previous period
+        val previewNet: Money? = if (isCredit) {
+            availText.toMoneyOrNull()?.let { avail ->
+                Money(-((account.creditLimit.minor - avail.minor).coerceAtLeast(0L)))
+            }
+        } else {
+            balanceText.toMoneyOrNull()
+        }
+        val prevNet = existing?.previousNetValue
+        if (previewNet != null && prevNet != null) {
+            val delta = previewNet - prevNet
+            val isPos = delta.minor >= 0L
+            Text(
+                text = "较上期变动：${if (isPos) "+" else ""}${delta.asRmb()}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isPos) incomeColor() else expenseColor(),
+            )
+        }
+
+        // Custom footer action bar supporting sequential "保存并下一项"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isBatchMode && !isLast) {
+                TextButton(
+                    onClick = { currentIndex++ },
+                    shape = OmniShapeTokens.button,
+                ) {
+                    Text("跳过")
+                }
+                Spacer(Modifier.width(8.dp))
+            } else {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = OmniShapeTokens.button,
+                ) {
+                    Text("取消")
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+
+            Button(
+                onClick = {
+                    val (bal, avail, pl) = if (isCredit) {
+                        val a = availText.toMoneyOrNull() ?: account.creditLimit
+                        val debtMinor = (account.creditLimit.minor - a.minor).coerceAtLeast(0L)
+                        Triple(Money(-debtMinor), a, Money.Zero)
+                    } else if (isInvest) {
+                        Triple(
+                            balanceText.toMoneyOrNull() ?: Money.Zero,
+                            null,
+                            plText.toMoneyOrNull() ?: Money.Zero,
+                        )
+                    } else {
+                        Triple(balanceText.toMoneyOrNull() ?: Money.Zero, null, Money.Zero)
+                    }
+                    onSaveAccount(account.id, bal, avail, pl)
+                    if (isBatchMode && !isLast) {
+                        currentIndex++
+                    } else {
+                        onDismiss()
+                    }
+                },
+                shape = OmniShapeTokens.button,
+            ) {
+                Text(
+                    when {
+                        isBatchMode && !isLast -> "保存并下一项"
+                        isBatchMode -> "保存并完成"
+                        else -> "确认保存"
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 月度收入录入 BottomSheet（附带当月记账流水收入参考一键填入）
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MonthlyIncomeSheet(
+    period: String,
+    initialHusbandIncome: Money,
+    initialWifeIncome: Money,
+    ledgerRef: MonthlyLedgerIncomeReference?,
+    onDismiss: () -> Unit,
+    onSave: (husbandIncome: Money, wifeIncome: Money) -> Unit,
+) {
+    var husbandStr by remember(period, initialHusbandIncome) { mutableStateOf(initialHusbandIncome.toDecimal()) }
+    var wifeStr by remember(period, initialWifeIncome) { mutableStateOf(initialWifeIncome.toDecimal()) }
+
+    OmniSheetScaffold(
+        title = "录入 $period 收入",
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(
+                husbandStr.toMoneyOrNull() ?: Money.Zero,
+                wifeStr.toMoneyOrNull() ?: Money.Zero,
+            )
+            onDismiss()
+        },
+        saveText = "保存收入",
+    ) {
+        Text(
+            text = "录入当月税后实际到手收入后，系统将自动计算储蓄率与倒推实际支出。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (ledgerRef != null && ledgerRef.totalIncome.minor > 0L) {
+            Surface(
+                shape = OmniShapeTokens.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column {
+                            Text(
+                                text = "记账流水参考：${ledgerRef.totalIncome.asRmb()}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = "${AccountRole.HUSBAND.label} ${ledgerRef.husbandIncome.asRmb()} · ${AccountRole.WIFE.label} ${ledgerRef.wifeIncome.asRmb()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            husbandStr = ledgerRef.husbandIncome.toDecimal()
+                            wifeStr = ledgerRef.wifeIncome.toDecimal()
+                        },
+                        shape = OmniShapeTokens.button,
+                    ) {
+                        Text("填入")
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = husbandStr,
+            onValueChange = { husbandStr = it },
+            label = { Text("${AccountRole.HUSBAND.label} 本月收入（元）") },
+            placeholder = { Text("0.00") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = OmniShapeTokens.textField,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        OutlinedTextField(
+            value = wifeStr,
+            onValueChange = { wifeStr = it },
+            label = { Text("${AccountRole.WIFE.label} 本月收入（元）") },
+            placeholder = { Text("0.00") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = OmniShapeTokens.textField,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 月度备忘多行编辑 BottomSheet
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun MonthlyNotesSheet(
+    period: String,
+    initialNotes: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var notesStr by remember(period, initialNotes) { mutableStateOf(initialNotes) }
+
+    OmniSheetScaffold(
+        title = "$period 财务备忘",
+        onDismiss = onDismiss,
+        onSave = {
+            onSave(notesStr.trim())
+            onDismiss()
+        },
+        saveText = "保存备忘",
+    ) {
+        Text(
+            text = "记录当月大额转账、年终奖、税费、大宗消费等核心事件，便于年度复盘。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedTextField(
+            value = notesStr,
+            onValueChange = { notesStr = it },
+            label = { Text("备忘内容") },
+            placeholder = { Text("例如：年终奖到账；更换家电支出；家庭内部转账...") },
+            minLines = 3,
+            maxLines = 6,
+            shape = OmniShapeTokens.textField,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 月份/年份选择器 BottomSheet（3×4 网格，直观标示已对账月份绿点）
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PeriodPickerSheet(
+    selectedYear: Int,
+    selectedPeriod: String,
+    currentPeriod: String,
+    recordedPeriods: Set<String>,
+    onDismiss: () -> Unit,
+    onSelectPeriod: (String) -> Unit,
+) {
+    var displayYear by remember(selectedYear) { mutableIntStateOf(selectedYear) }
+
+    OmniSheetScaffold(
+        title = "选择对账月份",
+        onDismiss = onDismiss,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { displayYear-- }) {
+                Icon(Icons.Default.ChevronLeft, contentDescription = "上一年")
+            }
+            Text(
+                text = "${displayYear}年",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            IconButton(onClick = { displayYear++ }) {
+                Icon(Icons.Default.ChevronRight, contentDescription = "下一年")
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..2).forEach { rowIdx ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (1..4).forEach { colIdx ->
+                        val month = rowIdx * 4 + colIdx
+                        val period = "$displayYear-${month.toString().padStart(2, '0')}"
+                        val isSelected = period == selectedPeriod
+                        val isRecorded = period in recordedPeriods
+                        val isCurrent = period == currentPeriod
+
+                        val bgColor = when {
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                        val textColor = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            isCurrent -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+
+                        Surface(
+                            shape = OmniShapeTokens.mediumSmall,
+                            color = bgColor,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable {
+                                    onSelectPeriod(period)
+                                    onDismiss()
+                                },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Text(
+                                        text = "${month}月",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected || isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        color = textColor,
+                                    )
+                                    if (isRecorded) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) MaterialTheme.colorScheme.onPrimary else incomeColor(),
+                                                ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(incomeColor()),
+            )
+            Text(
+                text = "圆点表示已有对账记录，可任意选择历史月份进行补录或复盘",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}

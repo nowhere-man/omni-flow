@@ -3,6 +3,7 @@ package com.omniflow.core.domain.facade
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
 import kotlinx.coroutines.flow.Flow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface ReconciliationFacade {
     fun observeAnnualReport(year: Int, role: AccountRole?): Flow<Result<ReconciliationAnnualReport>>
     fun observePeriodSnapshot(period: String, role: AccountRole?): Flow<Result<PeriodReconciliationSnapshot?>>
+    fun observeLatestSnapshot(role: AccountRole?): Flow<Result<PeriodReconciliationSnapshot?>>
     fun observeAllPeriods(): Flow<List<String>>
 
     suspend fun recordAccountUpdate(
@@ -18,7 +20,12 @@ interface ReconciliationFacade {
         balance: Money,
         availableLimit: Money?,
         profitLoss: Money,
+        syncToLiveAccount: Boolean = true,
     ): Result<Unit>
+
+    suspend fun snapshotAllAccounts(period: String): Result<Int>
+
+    suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference>
 
     suspend fun updateMonthlyMeta(
         period: String,

@@ -107,6 +107,8 @@ class SqlDelightReconciliationFacadeTest {
 
         // Exact numerical assertions: (20k + 15k) * 12 = 420,000.00
         assertEquals(Money(420_000_00), report.totalAnnualIncome)
+        assertEquals(Money(240_000_00), report.husbandAnnualIncome)
+        assertEquals(Money(180_000_00), report.wifeAnnualIncome)
         // Total credit limit = 100,000.00
         assertEquals(Money(100_000_00), report.totalCreditLimit)
         // Year end net assets = 50,000 - 20,000 = 30,000.00
