@@ -1,5 +1,7 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.data.local.databaseResult
+import com.omniflow.core.data.local.forEachTaggedRow
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.CsvExportFacade
 import com.omniflow.core.domain.model.AppTimeZone
@@ -15,106 +17,49 @@ class SqlDelightCsvExportFacade(
     private val database: OmniFlowDatabase,
     private val timeZone: TimeZone = AppTimeZone,
 ) : CsvExportFacade {
-    override suspend fun export(request: CsvExportRequest): Result<CsvExportResult> = runCatching {
+    override suspend fun export(request: CsvExportRequest): Result<CsvExportResult> = databaseResult {
         val singleLedgerFilter = request.ledgerIds.singleOrNull()
         val transactions = database.transactionQueries.csvExportTransactions(
-            start_inclusive = request.dateRange?.startInclusive?.toEpochMilliseconds(),
-            end_exclusive = request.dateRange?.endExclusive?.toEpochMilliseconds(),
+            start_inclusive = request.dateRange?.startInclusive?.toEpochMilliseconds() ?: Long.MIN_VALUE,
+            end_exclusive = request.dateRange?.endExclusive?.toEpochMilliseconds() ?: Long.MAX_VALUE,
             type_filter = request.type?.name,
             ledger_filter = singleLedgerFilter,
-        ).executeAsList()
-            .let { rows ->
-                if (request.ledgerIds.size > 1) rows.filter { it.ledger_id in request.ledgerIds } else rows
-            }
-
-        val queries = database.backupQueries
-        val transactionIds = transactions.mapTo(mutableSetOf()) { it.id }
-        val ledgersById = queries.allLedgersForBackup().executeAsList().associate { it.id to it.name }
-        val accountsById = queries.allAccountsForBackup().executeAsList().associate { it.id to it.name }
-        val categoriesById = queries.allCategoriesForBackup().executeAsList().associate { it.id to it.name }
-        val tagsById = queries.allTagsForBackup().executeAsList().associate { it.id to it.name }
-        val tagsByTransaction = queries.allTransactionTagsForBackup().executeAsList()
-            .filter { it.transaction_id in transactionIds }
-            .groupBy { it.transaction_id }
-
-        val sb = StringBuilder()
-        sb.append('\uFEFF')
-        sb.append("时间,账本,收支类型,分类,账户,金额,标签,备注\n")
-
+        )
         var totalExpenseMinor = 0L
         var totalIncomeMinor = 0L
-        val previewRows = ArrayList<CsvExportPreviewRow>(transactions.size)
-
-        for (row in transactions) {
-            val type = when (row.type) {
-                TransactionType.INCOME.name -> TransactionType.INCOME
-                else -> TransactionType.EXPENSE
-            }
+        val previewRows = mutableListOf<CsvExportPreviewRow>()
+        database.forEachTaggedRow(transactions, { it.id }) { row, tags ->
+            if (request.ledgerIds.size > 1 && row.ledger_id !in request.ledgerIds) return@forEachTaggedRow
+            val type = TransactionType.valueOf(row.type)
             if (type == TransactionType.INCOME) {
                 totalIncomeMinor += row.amount_minor
             } else {
                 totalExpenseMinor += row.amount_minor
             }
 
-            val timeText = formatEpochMillis(row.occurred_at, timeZone)
-            val ledgerName = ledgersById[row.ledger_id].orEmpty()
-            val typeLabel = if (type == TransactionType.INCOME) "收入" else "支出"
-            val categoryName = categoriesById[row.category_id].orEmpty()
-            val accountName = accountsById[row.account_id].orEmpty()
-            val amountText = formatAmount(row.amount_minor)
-            val tagsText = tagsByTransaction[row.id].orEmpty()
-                .mapNotNull { tagsById[it.tag_id] }
-                .joinToString(";")
-            val note = row.note.orEmpty()
-
-            sb.append(escapeCsv(timeText)).append(',')
-            sb.append(escapeCsv(ledgerName)).append(',')
-            sb.append(escapeCsv(typeLabel)).append(',')
-            sb.append(escapeCsv(categoryName)).append(',')
-            sb.append(escapeCsv(accountName)).append(',')
-            sb.append(escapeCsv(amountText)).append(',')
-            sb.append(escapeCsv(tagsText)).append(',')
-            sb.append(escapeCsv(note)).append('\n')
-
             previewRows.add(
                 CsvExportPreviewRow(
                     id = row.id,
-                    occurredAtText = timeText,
-                    ledgerName = ledgerName,
+                    occurredAtText = formatEpochMillis(row.occurred_at, timeZone),
+                    ledgerName = row.ledger_name,
                     type = type,
-                    categoryName = categoryName,
-                    accountName = accountName,
+                    categoryName = row.category_name,
+                    accountName = row.account_name,
                     amountMinor = row.amount_minor,
-                    tags = tagsText,
-                    note = note,
+                    tags = tags.joinToString(";") { it.name },
+                    note = row.note.orEmpty(),
                 ),
             )
         }
 
         CsvExportResult(
-            csvContent = sb.toString(),
-            exportedCount = transactions.size,
             totalExpenseMinor = totalExpenseMinor,
             totalIncomeMinor = totalIncomeMinor,
             previewRows = previewRows,
         )
     }
 
-    internal companion object {
-        fun escapeCsv(value: String): String {
-            return if (value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')) {
-                "\"" + value.replace("\"", "\"\"") + "\""
-            } else {
-                value
-            }
-        }
-
-        private fun formatAmount(minor: Long): String {
-            val absolute = kotlin.math.abs(minor)
-            val sign = if (minor < 0) "-" else ""
-            return "$sign${absolute / 100}.${(absolute % 100).toString().padStart(2, '0')}"
-        }
-
+    private companion object {
         private fun formatEpochMillis(epochMillis: Long, timeZone: TimeZone): String {
             val local = Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(timeZone)
             val month = local.monthNumber.toString().padStart(2, '0')

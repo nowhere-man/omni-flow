@@ -15,7 +15,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class SearchController(
@@ -28,10 +27,16 @@ class SearchController(
     private var searchJob: Job? = null
     private var searchCategoriesJob: Job? = null
     private var searchTagsJob: Job? = null
+    private var observedScope: LedgerScope? = null
+
+    init {
+        observeSearchScope(LedgerScope.All)
+    }
 
     fun onLedgersUpdated(ledgers: List<Ledger>) {
+        val selected = _searchUiState.value.query.scope as? LedgerScope.Single
+        if (selected != null && ledgers.none { it.id == selected.ledgerId }) clearSearch()
         _searchUiState.value = _searchUiState.value.copy(ledgers = ledgers)
-        observeSearchScope(_searchUiState.value.query.scope, ledgers)
     }
 
     fun onAccountsUpdated(accounts: List<Account>) {
@@ -53,7 +58,7 @@ class SearchController(
                 tagText = "",
             ),
         )
-        observeSearchScope(scope, _searchUiState.value.ledgers)
+        observeSearchScope(scope)
     }
 
     fun setSearchType(type: TransactionType?) = updateDraft(_searchUiState.value.query.copy(type = type))
@@ -124,7 +129,7 @@ class SearchController(
             isLoading = false,
             error = null,
         )
-        observeSearchScope(resetQuery.scope, _searchUiState.value.ledgers)
+        observeSearchScope(resetQuery.scope)
     }
 
     fun runSearch() {
@@ -152,7 +157,7 @@ class SearchController(
             minimumAmountText = "",
             maximumAmountText = "",
         )
-        observeSearchScope(query.scope, _searchUiState.value.ledgers)
+        observeSearchScope(query.scope)
         runQuery(query)
     }
 
@@ -176,30 +181,22 @@ class SearchController(
         }
     }
 
-    private fun observeSearchScope(scope: LedgerScope, ledgers: List<Ledger>) {
+    private fun observeSearchScope(scope: LedgerScope) {
+        if (observedScope == scope) return
+        observedScope = scope
         searchCategoriesJob?.cancel()
         searchTagsJob?.cancel()
-        val targetLedgerIds = when (scope) {
-            is LedgerScope.Single -> listOf(scope.ledgerId)
-            LedgerScope.All -> ledgers.map { it.id }
-        }
-        if (targetLedgerIds.isEmpty()) {
-            _searchUiState.value = _searchUiState.value.copy(categories = emptyList(), tags = emptyList())
-            return
-        }
+        val ledgerId = (scope as? LedgerScope.Single)?.ledgerId
         searchCategoriesJob = this.scope.launch {
-            combine(targetLedgerIds.map { sharedApp.management.observeCategories(it) }) { results ->
-                results.flatMap { it.getOrDefault(emptyList()) }
-                    .distinctBy { (it.parentId ?: "") + ":" + it.name + ":" + it.type }
-            }.collect { merged ->
-                _searchUiState.value = _searchUiState.value.copy(categories = merged)
+            sharedApp.management.observeCategories(ledgerId).collect { result ->
+                val categories = result.getOrDefault(emptyList()).distinctBy { Triple(it.parentId, it.name, it.type) }
+                _searchUiState.value = _searchUiState.value.copy(categories = categories)
             }
         }
         searchTagsJob = this.scope.launch {
-            combine(targetLedgerIds.map { sharedApp.management.observeTags(it) }) { results ->
-                results.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.name }
-            }.collect { merged ->
-                _searchUiState.value = _searchUiState.value.copy(tags = merged)
+            sharedApp.management.observeTags(ledgerId).collect { result ->
+                val tags = result.getOrDefault(emptyList()).distinctBy { it.name }
+                _searchUiState.value = _searchUiState.value.copy(tags = tags)
             }
         }
     }

@@ -105,15 +105,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.feature.batch.BatchActionBar
-import com.omniflow.android.ui.feature.batch.BatchAccountPickerDialog
-import com.omniflow.android.ui.feature.batch.BatchDeleteConfirmDialog
-import com.omniflow.android.ui.feature.batch.BatchLedgerPickerDialog
+import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
 import com.omniflow.android.ui.feature.home.CalendarMonth
 import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
 import com.omniflow.android.ui.feature.home.TransactionItems
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.BatchOperationResult
 import com.omniflow.core.domain.model.Category
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.widthIn
@@ -124,9 +121,11 @@ import com.omniflow.core.domain.model.AppearanceMode
 import com.omniflow.core.domain.model.calendarAmountText
 import com.omniflow.core.domain.model.hourMinuteText
 import com.omniflow.core.domain.model.DayTransactionGroup
+import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.ThemeColor
+import com.omniflow.core.domain.model.TransactionDetailQuery
 import com.omniflow.core.domain.model.TransactionDetailState
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.TransactionListItem
@@ -187,12 +186,11 @@ fun OmniFlowApp(
         factory = AccountViewModelFactory(viewModel.sharedApp),
     ),
     ledgerViewModel: LedgerViewModel = viewModel(
-        factory = LedgerViewModelFactory(viewModel.sharedApp),
+        factory = LedgerViewModelFactory(viewModel.sharedApp, LocalContext.current.applicationContext),
     ),
 ) {
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
     val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
-    val rangeDetailState by viewModel.rangeDetailUiState.collectAsStateWithLifecycle()
     val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
     val transactionState by viewModel.transactionUiState.collectAsStateWithLifecycle()
     val transactionRecordDetailState by viewModel.transactionRecordDetailUiState.collectAsStateWithLifecycle()
@@ -214,13 +212,11 @@ fun OmniFlowApp(
         AppearanceMode.DARK -> true
     }
     val context = LocalContext.current
-    val showBatchResultToast: (BatchOperationResult, String) -> Unit = { result, actionName ->
-        val msg = if (result.skippedCount > 0) {
-            "已成功$actionName ${result.processedCount} 笔（跳过 ${result.skippedCount} 笔）"
-        } else {
-            "已成功$actionName ${result.processedCount} 笔"
-        }
-        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+    val batchCallbacks = remember(viewModel, context) {
+        viewModel.batchCallbacks { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+    val openRangeDetail: (TransactionDetailQuery) -> Unit = { query ->
+        navigationState.navigate(OmniRoute.RangeDetail(query))
     }
     val view = LocalView.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -334,15 +330,8 @@ fun OmniFlowApp(
                     onPreviousMonth = viewModel::previousMonth,
                     onNextMonth = viewModel::nextMonth,
                     onLedgerSelected = viewModel::selectLedger,
-                    onDateSelected = { date ->
-                        viewModel.showDate(date)
-                        navigationState.navigate(OmniRoute.DateDetail(date.toString()))
-                    },
+                    onOpenDetail = openRangeDetail,
                     onMonthSelected = viewModel::selectHomeMonth,
-                    onSummary = { type ->
-                        viewModel.showHomeSummary(type)
-                        navigationState.navigate(OmniRoute.SummaryDetail(type?.name))
-                    },
                     onToggleDisplayMode = viewModel::toggleDisplayMode,
                     onEdit = { transactionId ->
                         navigationState.navigate(OmniRoute.TransactionDetail(transactionId))
@@ -351,18 +340,7 @@ fun OmniFlowApp(
                         navigationState.navigate(OmniRoute.More)
                         navigationState.navigate(OmniRoute.MoreLedgers)
                     },
-                    onBatchDelete = { ids ->
-                        viewModel.batchDeleteTransactions(ids) { showBatchResultToast(it, "删除") }
-                    },
-                    onBatchChangeCategory = { ids, categoryId ->
-                        viewModel.batchUpdateTransactionCategory(ids, categoryId) { showBatchResultToast(it, "修改分类") }
-                    },
-                    onBatchChangeAccount = { ids, accountId ->
-                        viewModel.batchUpdateTransactionAccount(ids, accountId) { showBatchResultToast(it, "修改账户") }
-                    },
-                    onBatchChangeLedger = { ids, ledgerId ->
-                        viewModel.batchUpdateTransactionLedger(ids, ledgerId) { showBatchResultToast(it, "修改账本") }
-                    },
+                    batchCallbacks = batchCallbacks,
                     weekStartDay = moreState.preferences.weekStartDay,
                     modifier = Modifier.padding(padding),
                 )
@@ -377,10 +355,7 @@ fun OmniFlowApp(
                     onRankingTypeChange = analyticsViewModel::setRankingType,
                     onCategoryClick = { navigationState.navigate(OmniRoute.CategoryDetail(it)) },
                     onTransactionClick = { id -> navigationState.navigate(OmniRoute.TransactionDetail(id)) },
-                    onSummaryClick = { type ->
-                        viewModel.showSummaryForRange(analyticsState.range, analyticsState.scope, type)
-                        navigationState.navigate(OmniRoute.SummaryDetail(type?.name))
-                    },
+                    onSummaryClick = openRangeDetail,
                     onViewStatementTable = analyticsViewModel::loadStatementTable,
                     onDismissStatementTable = analyticsViewModel::dismissStatementTable,
                     onRetry = analyticsViewModel::retry,
@@ -402,18 +377,7 @@ fun OmniFlowApp(
                     onEditTransaction = { transactionId ->
                         navigationState.navigate(OmniRoute.TransactionDetail(transactionId))
                     },
-                    onBatchDelete = { ids ->
-                        viewModel.batchDeleteTransactions(ids) { showBatchResultToast(it, "删除") }
-                    },
-                    onBatchChangeCategory = { ids, categoryId ->
-                        viewModel.batchUpdateTransactionCategory(ids, categoryId) { showBatchResultToast(it, "修改分类") }
-                    },
-                    onBatchChangeAccount = { ids, accountId ->
-                        viewModel.batchUpdateTransactionAccount(ids, accountId) { showBatchResultToast(it, "修改账户") }
-                    },
-                    onBatchChangeLedger = { ids, ledgerId ->
-                        viewModel.batchUpdateTransactionLedger(ids, ledgerId) { showBatchResultToast(it, "修改账本") }
-                    },
+                    batchCallbacks = batchCallbacks,
                     modifier = Modifier.padding(padding),
                 )
                 OmniRoute.More,
@@ -468,10 +432,11 @@ fun OmniFlowApp(
                     modifier = Modifier.padding(padding),
                 )
                 is OmniRoute.CategoryDetail -> CategoryDetailScreen(
+                    categoryId = key.id,
                     state = entityDetailState,
                     moreState = moreState,
                     onBack = { navigationState.goBack() },
-                    onLoad = { viewModel.showEntityDetail(EntityDetailKind.CATEGORY, key.id) },
+                    onLoad = { viewModel.showCategoryDetail(key.id) },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
                     onSeeAll = {
                         viewModel.openSearchFor(EntityDetailKind.CATEGORY, key.id)
@@ -497,36 +462,16 @@ fun OmniFlowApp(
                         },
                     )
                 }
-                is OmniRoute.DateDetail -> {
-                    LaunchedEffect(key.date) { viewModel.showDate(LocalDate.parse(key.date)) }
+                is OmniRoute.RangeDetail -> {
+                    val detail by remember(viewModel, key) {
+                        viewModel.sharedApp.home.observeTransactionDetails(key.query)
+                    }.collectAsStateWithLifecycle(initialValue = null)
                     DateDetailSheet(
-                        state = rangeDetailState.detail,
-                        isLoading = rangeDetailState.isLoading,
-                        error = rangeDetailState.error,
+                        state = detail?.getOrNull(),
+                        isLoading = detail == null,
+                        error = detail?.exceptionOrNull()?.message,
                         sheetHeight = detailSheetHeight,
-                        onDismiss = {
-                            viewModel.dismissDate()
-                            navigationState.goBack()
-                        },
-                        onEdit = { id ->
-                            navigationState.goBack()
-                            navigationState.navigate(OmniRoute.TransactionDetail(id))
-                        },
-                    )
-                }
-                is OmniRoute.SummaryDetail -> {
-                    LaunchedEffect(key.type) {
-                        viewModel.showHomeSummary(key.type?.let(TransactionType::valueOf))
-                    }
-                    DateDetailSheet(
-                        state = rangeDetailState.detail,
-                        isLoading = rangeDetailState.isLoading,
-                        error = rangeDetailState.error,
-                        sheetHeight = detailSheetHeight,
-                        onDismiss = {
-                            viewModel.dismissDate()
-                            navigationState.goBack()
-                        },
+                        onDismiss = { navigationState.goBack() },
                         onEdit = { id ->
                             navigationState.goBack()
                             navigationState.navigate(OmniRoute.TransactionDetail(id))
@@ -622,8 +567,7 @@ private fun AnimatedContentTransitionScope<*>.popTransition(): ContentTransform 
  */
 private fun sheetMetadata(key: NavKey): Map<String, Any> = when (key) {
     is OmniRoute.TransactionDetail,
-    is OmniRoute.DateDetail,
-    is OmniRoute.SummaryDetail,
+    is OmniRoute.RangeDetail,
     -> NavDisplay.transitionSpec { fadeIn(tween(80)) togetherWith fadeOut(tween(80)) } +
         NavDisplay.popTransitionSpec { fadeIn(tween(80)) togetherWith fadeOut(tween(80)) }
     else -> emptyMap()
@@ -686,28 +630,21 @@ private fun HomeScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onLedgerSelected: (LedgerScope) -> Unit,
-    onDateSelected: (LocalDate) -> Unit,
+    onOpenDetail: (TransactionDetailQuery) -> Unit,
     onMonthSelected: (LocalDate) -> Unit,
-    onSummary: (TransactionType?) -> Unit,
     onToggleDisplayMode: () -> Unit,
     onEdit: (String) -> Unit,
     onManageLedgers: () -> Unit,
-    onBatchDelete: (List<String>) -> Unit,
-    onBatchChangeCategory: (List<String>, String) -> Unit,
-    onBatchChangeAccount: (List<String>, String) -> Unit,
-    onBatchChangeLedger: (List<String>, String) -> Unit,
+    batchCallbacks: BatchCallbacks,
     weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     modifier: Modifier = Modifier,
 ) {
     val home = state.home
-    val selectionState = rememberBatchSelectionState()
-    val allTransactionIds = home?.groups?.flatMap { it.items }?.map { it.id }.orEmpty()
-    val isAllSelected = selectionState.count == allTransactionIds.size && allTransactionIds.isNotEmpty()
-
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showAccountPicker by remember { mutableStateOf(false) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
-    var showLedgerPicker by remember { mutableStateOf(false) }
+    val selectionState = rememberBatchSelectionState(home.takeUnless { state.isLoading }) { result ->
+        buildSet {
+            result.groups.forEach { group -> group.items.mapTo(this) { it.id } }
+        }
+    }
 
     Box(modifier.fillMaxSize()) {
         when {
@@ -736,9 +673,9 @@ private fun HomeScreen(
                     SummaryCardRow(
                         expense = home.summary.expenseTotal,
                         income = home.summary.incomeTotal,
-                        onExpense = { onSummary(TransactionType.EXPENSE) },
-                        onIncome = { onSummary(TransactionType.INCOME) },
-                        onNet = { onSummary(null) },
+                        onExpense = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.EXPENSE)) },
+                        onIncome = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.INCOME)) },
+                        onNet = { onOpenDetail(TransactionDetailQuery(home.scope, home.month)) },
                     )
                 }
                 item {
@@ -746,7 +683,7 @@ private fun HomeScreen(
                         CalendarMonth(
                             month = home.month.startInclusive.toLocalDateTime(AppTimeZone).date,
                             summaries = home.calendar,
-                            onDateSelected = onDateSelected,
+                            onDateSelected = { day -> onOpenDetail(TransactionDetailQuery(home.scope, DateRange.ofDay(day))) },
                             weekStartDay = weekStartDay,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
@@ -790,76 +727,13 @@ private fun HomeScreen(
             }
         }
 
-        if (selectionState.isActive) {
-            BatchActionBar(
-                selectedCount = selectionState.count,
-                totalCount = allTransactionIds.size,
-                isAllSelected = isAllSelected,
-                onSelectAllToggle = {
-                    if (isAllSelected) selectionState.deselectAll() else selectionState.selectAll(allTransactionIds)
-                },
-                onBatchDelete = { showDeleteConfirm = true },
-                onBatchChangeCategory = { showCategoryPicker = true },
-                onBatchChangeAccount = { showAccountPicker = true },
-                onBatchChangeLedger = { showLedgerPicker = true },
-                onExit = { selectionState.clear() },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-
-    if (showDeleteConfirm) {
-        BatchDeleteConfirmDialog(
-            count = selectionState.count,
-            onConfirm = {
-                val ids = selectionState.selectedIds.toList()
-                showDeleteConfirm = false
-                selectionState.clear()
-                onBatchDelete(ids)
-            },
-            onDismiss = { showDeleteConfirm = false },
-        )
-    }
-
-    if (showAccountPicker) {
-        BatchAccountPickerDialog(
+        BatchActionBar(
+            selection = selectionState,
             accounts = accounts,
-            onSelect = { accountId ->
-                val ids = selectionState.selectedIds.toList()
-                showAccountPicker = false
-                selectionState.clear()
-                onBatchChangeAccount(ids, accountId)
-            },
-            onDismiss = { showAccountPicker = false },
-        )
-    }
-
-    if (showLedgerPicker) {
-        BatchLedgerPickerDialog(
-            ledgers = state.ledgers,
-            onSelect = { ledgerId ->
-                val ids = selectionState.selectedIds.toList()
-                showLedgerPicker = false
-                selectionState.clear()
-                onBatchChangeLedger(ids, ledgerId)
-            },
-            onDismiss = { showLedgerPicker = false },
-        )
-    }
-
-    if (showCategoryPicker) {
-        CategoryPickerSheet(
-            title = "批量修改分类",
             categories = categories,
-            selectedCategoryId = null,
-            initialType = TransactionType.EXPENSE,
-            onDismiss = { showCategoryPicker = false },
-            onSelected = { categoryId, _ ->
-                val ids = selectionState.selectedIds.toList()
-                showCategoryPicker = false
-                selectionState.clear()
-                onBatchChangeCategory(ids, categoryId)
-            },
+            ledgers = state.ledgers,
+            callbacks = batchCallbacks,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

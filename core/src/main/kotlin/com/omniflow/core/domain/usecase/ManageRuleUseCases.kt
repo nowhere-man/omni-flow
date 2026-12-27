@@ -19,5 +19,5 @@ class ReorderRulesUseCase(private val rules: RuleRepository) {
 }
 
 class DeleteRuleUseCase(private val rules: RuleRepository) {
-    suspend operator fun invoke(ruleId: RuleId): Result<Unit> = runCatching { rules.archive(ruleId) }
+    suspend operator fun invoke(ruleId: RuleId): Result<Unit> = runCatching { rules.delete(ruleId) }
 }

@@ -3,12 +3,11 @@ CREATE TABLE ledger (
     name TEXT NOT NULL,
     cover_key TEXT,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 activeLedgers:
-SELECT * FROM ledger WHERE deleted_at IS NULL ORDER BY name;
+SELECT * FROM ledger ORDER BY name;
 
 insertLedger:
 INSERT INTO ledger(id, name, cover_key, created_at, updated_at)
@@ -16,26 +15,28 @@ VALUES (:id, :name, :cover_key, :created_at, :updated_at);
 
 updateLedger:
 UPDATE ledger SET name = :name, cover_key = :cover_key, updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
 activeLedgerId:
-SELECT id FROM ledger WHERE id = :id AND deleted_at IS NULL;
+SELECT id FROM ledger WHERE id = :id;
 
-archiveLedger:
-UPDATE ledger SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id AND deleted_at IS NULL;
+deleteLedger:
+DELETE FROM ledger WHERE id = :id;
 
-archiveCategoriesForLedger:
-UPDATE category SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL;
+deleteCategoriesForLedger:
+DELETE FROM category WHERE ledger_id = :ledger_id;
 
-archiveTagsForLedger:
-UPDATE tag SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL;
+deleteTagsForLedger:
+DELETE FROM tag WHERE ledger_id = :ledger_id;
 
-archiveRulesForLedger:
-UPDATE rule SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL;
+deleteRulesForLedger:
+DELETE FROM rule WHERE ledger_id = :ledger_id;
 
-archiveTransactionsForLedger:
-UPDATE transaction_record SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL;
+deleteTransactionsForLedger:
+DELETE FROM transaction_record WHERE ledger_id = :ledger_id;
+
+deleteLinksForLedger:
+DELETE FROM transaction_tag WHERE transaction_id IN (SELECT id FROM transaction_record WHERE ledger_id = :ledger_id);
+
+deleteMemoriesForLedger:
+DELETE FROM category_memory WHERE ledger_id = :ledger_id;

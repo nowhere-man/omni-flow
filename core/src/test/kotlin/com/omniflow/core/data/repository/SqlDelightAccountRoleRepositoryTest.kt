@@ -39,7 +39,12 @@ class SqlDelightAccountRoleRepositoryTest {
             ),
         )
 
+        val incomes = mapOf(custom.id to Money(20), AccountRole.DEFAULT_FAMILY_ID to Money(30))
+        db.reconciliationQueries.upsertMeta("2026-02", encodeRoleIncomes(incomes), "note", 1, 1)
         roleRepo.delete(custom.id, fallbackRoleId = AccountRole.DEFAULT_FAMILY_ID)
+        val meta = db.reconciliationQueries.allMetas().executeAsOne()
+        assertEquals("note", meta.notes)
+        assertEquals(mapOf(AccountRole.DEFAULT_FAMILY_ID to Money(50)), decodeRoleIncomes(meta.role_incomes_json))
         assertTrue(roleRepo.activeRoles().none { it.id == custom.id })
         val reassigned = accountRepo.activeAccounts().first { it.id == "acc-parent" }
         assertEquals(AccountRole.DEFAULT_FAMILY_ID, reassigned.ownerRole)

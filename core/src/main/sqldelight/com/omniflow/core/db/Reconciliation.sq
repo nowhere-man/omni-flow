@@ -13,23 +13,19 @@ CREATE TABLE reconciliation_entry (
     created_at INTEGER NOT NULL
 );
 
-CREATE INDEX idx_reconciliation_entry_period ON reconciliation_entry(period);
 CREATE INDEX idx_reconciliation_entry_account_id ON reconciliation_entry(account_id);
-CREATE INDEX idx_reconciliation_entry_period_account ON reconciliation_entry(period, account_id);
+CREATE UNIQUE INDEX idx_reconciliation_entry_period_account ON reconciliation_entry(period, account_id);
 
 CREATE TABLE monthly_reconciliation_meta (
     period TEXT NOT NULL PRIMARY KEY,
-    role_incomes_json TEXT NOT NULL DEFAULT '',
+    role_incomes_json TEXT NOT NULL DEFAULT '{}',
     notes TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
 
-deleteEntriesForPeriodAccount:
-DELETE FROM reconciliation_entry WHERE period = :period AND account_id = :account_id;
-
 insertEntry:
-INSERT INTO reconciliation_entry(
+INSERT OR REPLACE INTO reconciliation_entry(
     id, account_id, period, date, credit_limit_minor, available_limit_minor,
     debt_minor, deposit_minor, investment_minor, profit_loss_minor, owner_role, created_at
 ) VALUES (

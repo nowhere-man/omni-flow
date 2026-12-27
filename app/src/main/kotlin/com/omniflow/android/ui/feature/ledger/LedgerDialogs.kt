@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +40,7 @@ import com.omniflow.core.domain.model.LedgerCoverSpec
 internal fun LedgerSheet(
     ledger: Ledger?,
     onDismiss: () -> Unit,
-    onSave: (name: String, cover: String?) -> Unit,
+    onSave: (name: String, cover: String, draft: Bitmap?) -> Unit,
     modifier: Modifier = Modifier,
     isDefault: Boolean = false,
     onSetDefault: (() -> Unit)? = null,
@@ -49,12 +50,13 @@ internal fun LedgerSheet(
     var coverKey by remember(ledger) {
         mutableStateOf(ledger?.coverKey ?: LedgerCoverSpec.fallback(ledger?.id.orEmpty()).encode())
     }
+    var draft by remember(ledger) { mutableStateOf<Bitmap?>(null) }
     var showCoverStudio by remember { mutableStateOf(false) }
 
     OmniSheetScaffold(
         title = if (ledger == null) "新建账本" else "编辑账本",
         onDismiss = onDismiss,
-        onSave = { onSave(name.trim(), coverKey) },
+        onSave = { onSave(name.trim(), coverKey, draft) },
         saveEnabled = name.isNotBlank(),
         saveText = "保存",
         cancelText = "取消",
@@ -69,6 +71,7 @@ internal fun LedgerSheet(
                 LedgerCoverPreview(
                     name = name.ifBlank { "新账本" },
                     coverKey = coverKey,
+                    draft = draft,
                     ledgerId = ledger?.id.orEmpty(),
                 )
             }
@@ -134,7 +137,11 @@ internal fun LedgerSheet(
             initialCoverKey = coverKey,
             ledgerName = name,
             onDismiss = { showCoverStudio = false },
-            onSaveCover = { coverKey = it },
+            initialBitmap = draft,
+            onSaveCover = { key, bitmap ->
+                coverKey = key
+                draft = bitmap
+            },
             ledgerId = ledger?.id.orEmpty(),
         )
     }
@@ -156,7 +163,7 @@ internal fun ConfirmDeleteLedgerDialog(
         onCancel = onDismiss,
     ) {
         Text(
-            text = "确认删除账本“${ledger.name}”？\n\n该账本下的交易、分类、标签和规则都会一并删除，本地封面图片也将被清理，且操作无法撤销。",
+            text = "确认删除账本“${ledger.name}”？\n\n将冲回该账本流水对账户余额的影响，并删除流水、分类、标签、规则、预算、分类记忆和本地封面图片。此操作无法撤销。",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

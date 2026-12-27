@@ -2,12 +2,15 @@ package com.omniflow.core.data.facade
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.omniflow.core.data.local.databaseResult
+import com.omniflow.core.data.local.transactionRows
 import com.omniflow.core.db.OmniFlowDatabase
-import com.omniflow.core.db.TransactionRowsInRange
 import com.omniflow.core.db.TransactionTagsInRange
+import com.omniflow.core.db.Transaction_detail
 import com.omniflow.core.domain.facade.AnalyticsFacade
 import com.omniflow.core.domain.model.AnalyticsDashboardState
 import com.omniflow.core.domain.model.AnalyticsQuery
+import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.CategoryBreakdownItem
 import com.omniflow.core.domain.model.CategoryDiffItem
 import com.omniflow.core.domain.model.CategoryShareItem
@@ -19,7 +22,6 @@ import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.StatementMonth
 import com.omniflow.core.domain.model.StatementTable
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.TagAnalysisItem
 import com.omniflow.core.domain.model.TimeGranularity
 import com.omniflow.core.domain.model.TransactionRankingItem
@@ -29,12 +31,12 @@ import com.omniflow.core.domain.rule.FinancialInsightEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
@@ -47,20 +49,23 @@ class SqlDelightAnalyticsFacade(
         val year = query.range.startInclusive.toLocalDateTime(AppTimeZone).year
         val previousRange = previousRange(query.range)
         val trendRange = query.trendRange ?: query.range
-        val trendFlow = if (trendRange == query.range) {
-            kotlinx.coroutines.flow.flowOf(emptyList())
-        } else {
-            observeRows(query.scope, trendRange)
-        }
+        val annualRange = yearRange(year)
+        val ranges = listOf(query.range, previousRange, annualRange, trendRange)
+        val window = DateRange(ranges.minOf { it.startInclusive }, ranges.maxOf { it.endExclusive })
         return combine(
-            observeRows(query.scope, query.range),
-            observeRows(query.scope, previousRange),
-            observeRows(query.scope, yearRange(year)),
+            observeRows(query.scope, window),
             observeTags(query.scope, query.range),
-            trendFlow,
-        ) { currentRows, previousRows, yearRows, tagRows, trendRows ->
+        ) { rows, tagRows ->
             runCatching {
-                val actualTrendRows = if (trendRange == query.range) currentRows else trendRows
+                fun rowsIn(range: DateRange): List<Transaction_detail> {
+                    if (range == window) return rows
+                    val start = range.startInclusive.toEpochMilliseconds()
+                    val end = range.endExclusive.toEpochMilliseconds()
+                    return rows.filter { it.occurred_at >= start && it.occurred_at < end }
+                }
+                val currentRows = rowsIn(query.range)
+                val previousRows = rowsIn(previousRange)
+                val actualTrendRows = if (trendRange == query.range) currentRows else rowsIn(trendRange)
                 val currentSummary = summary(currentRows)
                 val previousSummary = summary(previousRows)
                 val healthSummary = FinancialHealthSummary(
@@ -97,16 +102,16 @@ class SqlDelightAnalyticsFacade(
                     ranking = rankings,
                     categoryBreakdowns = breakdowns,
                     tagAnalysis = tagAnalysis(currentRows, tagRows, query.tagAnalysisType),
-                    yearStatement = statement(yearRows, year),
+                    yearStatement = statement(if (query.range == annualRange) currentRows else rowsIn(annualRange), year),
                     healthSummary = healthSummary,
                     categoryDiffs = diffs,
                     insight = insight,
                 )
             }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
-    override suspend fun statementTable(scope: LedgerScope, year: Int): Result<StatementTable> = runCatching {
+    override suspend fun statementTable(scope: LedgerScope, year: Int): Result<StatementTable> = databaseResult {
         statement(rows(scope, yearRange(year)), year)
     }
 
@@ -114,12 +119,12 @@ class SqlDelightAnalyticsFacade(
         scope: LedgerScope,
         range: DateRange,
         granularity: TimeGranularity,
-    ): Result<ChartData> = runCatching {
+    ): Result<ChartData> = databaseResult {
         chartData(rows(scope, range), range, granularity)
     }
 
     private fun chartData(
-        rows: List<TransactionRowsInRange>,
+        rows: List<Transaction_detail>,
         range: DateRange,
         granularity: TimeGranularity,
     ): ChartData {
@@ -134,19 +139,11 @@ class SqlDelightAnalyticsFacade(
         return ChartData(range, granularity, points)
     }
 
-    private fun observeRows(scope: LedgerScope, range: DateRange): Flow<List<TransactionRowsInRange>> =
-        database.transactionQueries.transactionRowsInRange(
-            start_inclusive = range.startInclusive.toEpochMilliseconds(),
-            end_exclusive = range.endExclusive.toEpochMilliseconds(),
-            ledger_filter = scope.ledgerIdOrNull(),
-        ).asFlow().mapToList(Dispatchers.Default)
+    private fun observeRows(scope: LedgerScope, range: DateRange): Flow<List<Transaction_detail>> =
+        database.transactionRows(scope, range).asFlow().mapToList(Dispatchers.Default)
 
-    private fun rows(scope: LedgerScope, range: DateRange): List<TransactionRowsInRange> =
-        database.transactionQueries.transactionRowsInRange(
-            start_inclusive = range.startInclusive.toEpochMilliseconds(),
-            end_exclusive = range.endExclusive.toEpochMilliseconds(),
-            ledger_filter = scope.ledgerIdOrNull(),
-        ).executeAsList()
+    private fun rows(scope: LedgerScope, range: DateRange): List<Transaction_detail> =
+        database.transactionRows(scope, range).executeAsList()
 
     private fun observeTags(scope: LedgerScope, range: DateRange): Flow<List<TransactionTagsInRange>> =
         database.transactionQueries.transactionTagsInRange(
@@ -155,7 +152,7 @@ class SqlDelightAnalyticsFacade(
             ledger_filter = scope.ledgerIdOrNull(),
         ).asFlow().mapToList(Dispatchers.Default)
 
-    private fun summary(rows: List<TransactionRowsInRange>): TransactionSummary = rows.asSequence()
+    private fun summary(rows: List<Transaction_detail>): TransactionSummary = rows.asSequence()
         .filterNot { it.is_excluded != 0L }
         .fold(TransactionSummary(Money.Zero, Money.Zero)) { total, row ->
             when (TransactionType.valueOf(row.type)) {
@@ -164,7 +161,7 @@ class SqlDelightAnalyticsFacade(
             }
         }
 
-    private fun ranking(rows: List<TransactionRowsInRange>, type: TransactionType): List<TransactionRankingItem> = rows
+    private fun ranking(rows: List<Transaction_detail>, type: TransactionType): List<TransactionRankingItem> = rows
         .asSequence()
         .filterNot { it.is_excluded != 0L }
         .filter { TransactionType.valueOf(it.type) == type }
@@ -192,7 +189,7 @@ class SqlDelightAnalyticsFacade(
         .toList()
 
     private fun tagAnalysis(
-        rows: List<TransactionRowsInRange>,
+        rows: List<Transaction_detail>,
         tagRows: List<TransactionTagsInRange>,
         type: TransactionType,
     ): List<TagAnalysisItem> {
@@ -203,7 +200,6 @@ class SqlDelightAnalyticsFacade(
             .filter { TransactionType.valueOf(it.type) == type }
             .forEach { row ->
                 val tags = tagsByTransaction[row.id]
-                    ?.distinctBy(TransactionTagsInRange::tag_id)
                     ?.map { TagKey(it.tag_id, it.tag_name) }
                     .orEmpty()
                     .ifEmpty { listOf(TagKey(UNTAGGED_ID, "无标签")) }
@@ -219,7 +215,7 @@ class SqlDelightAnalyticsFacade(
     }
 
     internal fun categoryBreakdowns(
-        rows: List<TransactionRowsInRange>,
+        rows: List<Transaction_detail>,
         type: TransactionType,
     ): List<CategoryBreakdownItem> {
         val filtered = rows.filterNot { it.is_excluded != 0L }
@@ -261,8 +257,8 @@ class SqlDelightAnalyticsFacade(
     }
 
     private fun categoryDiffs(
-        currentRows: List<TransactionRowsInRange>,
-        previousRows: List<TransactionRowsInRange>,
+        currentRows: List<Transaction_detail>,
+        previousRows: List<Transaction_detail>,
         type: TransactionType = TransactionType.EXPENSE,
     ): List<CategoryDiffItem> {
         val currentByPrimary = currentRows.asSequence()
@@ -309,14 +305,13 @@ class SqlDelightAnalyticsFacade(
         .sortedByDescending { it.absoluteDiffAmount }
     }
 
-    private fun statement(rows: List<TransactionRowsInRange>, year: Int): StatementTable {
-        val entries = rows.filterNot { it.is_excluded != 0L }
+    private fun statement(rows: List<Transaction_detail>, year: Int): StatementTable {
+        val entries = rows.filter { it.is_excluded == 0L }
         val now = Clock.System.now().toLocalDateTime(AppTimeZone)
         val lastMonth = if (year == now.year) now.monthNumber else 12
+        val byMonth = entries.groupBy { Instant.fromEpochMilliseconds(it.occurred_at).toLocalDateTime(AppTimeZone).monthNumber }
         val months = (1..lastMonth).map { month ->
-            val totals = summary(entries.filter {
-                Instant.fromEpochMilliseconds(it.occurred_at).toLocalDateTime(AppTimeZone).monthNumber == month
-            })
+            val totals = summary(byMonth[month].orEmpty())
             StatementMonth(month, totals.expenseTotal, totals.incomeTotal)
         }
         return StatementTable(year, months, summary(entries))

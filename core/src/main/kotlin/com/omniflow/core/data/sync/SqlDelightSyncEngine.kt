@@ -1,6 +1,6 @@
 package com.omniflow.core.data.sync
 
-import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.Query
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.AppPreferenceFacade
 import com.omniflow.core.domain.facade.SyncFacade
@@ -11,6 +11,7 @@ import com.omniflow.core.domain.model.SyncResult
 import com.omniflow.core.domain.model.SyncState
 import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.util.UuidGenerator
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,16 +20,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import kotlin.coroutines.cancellation.CancellationException
 
 class SqlDelightSyncEngine(
     private val database: OmniFlowDatabase,
@@ -37,48 +35,40 @@ class SqlDelightSyncEngine(
     private val adapters: Map<SyncTarget, SyncAdapter>,
     private val ids: UuidGenerator = UuidGenerator(),
     private val now: () -> Instant = { Clock.System.now() },
+    private val debounceMillis: Long = 60_000L,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : SyncFacade {
     private val mutex = Mutex()
-    private val _state = MutableStateFlow(
-        SyncState(lastBackupAt = database.syncMetaQueries.syncMeta(LAST_BACKUP_AT).executeAsOneOrNull()
-            ?.toLongOrNull()
-            ?.let(Instant::fromEpochMilliseconds)),
-    )
+    private val _state = MutableStateFlow(SyncState())
     private var scheduledBackup: Job? = null
+
     @Volatile
     private var suppressAutoBackup: Boolean = false
-    @Volatile
-    private var hasSyncTarget: Boolean = false
 
     init {
-        scope.launch {
-            preferences.observe().collect { result ->
-                result.onSuccess { prefs ->
-                    hasSyncTarget = prefs.syncTarget != null
-                }
-            }
+        scope.launch(Dispatchers.IO) {
+            val previous = database.syncMetaQueries.syncMeta(LAST_BACKUP_AT).executeAsOneOrNull()
+                ?.toLongOrNull()?.let(Instant::fromEpochMilliseconds)
+            _state.update { state -> state.copy(lastBackupAt = state.lastBackupAt ?: previous) }
         }
-        scope.launch {
-            merge(
-                database.backupQueries.allLedgersForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allAccountsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allCategoriesForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allTagsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allTransactionTagsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allTransactionsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allRulesForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allCategoryMemoriesForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allBudgetsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allRemindersForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allAppPreferencesForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allReconciliationEntriesForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allMonthlyReconciliationMetasForBackup().asFlow().drop(1).map { Unit },
-            ).collect {
-                if (!suppressAutoBackup && hasSyncTarget) {
-                    scheduleBackup()
-                }
-            }
+        val listener = Query.Listener {
+            if (!suppressAutoBackup) scheduleBackup()
+        }
+        with(database.backupQueries) {
+            allLedgersForBackup().addListener(listener)
+            allAccountsForBackup().addListener(listener)
+            allCategoriesForBackup().addListener(listener)
+            allTagsForBackup().addListener(listener)
+            allTransactionTagsForBackup().addListener(listener)
+            allTransactionsForBackup().addListener(listener)
+            allRulesForBackup().addListener(listener)
+            allCategoryMemoriesForBackup().addListener(listener)
+            allBudgetsForBackup().addListener(listener)
+            allRemindersForBackup().addListener(listener)
+            allAppPreferencesForBackup().addListener(listener)
+            allReconciliationEntriesForBackup().addListener(listener)
+            allMonthlyReconciliationMetasForBackup().addListener(listener)
+            allAccountRolesForBackup().addListener(listener)
         }
     }
 
@@ -97,11 +87,18 @@ class SqlDelightSyncEngine(
     }
 
     override suspend fun syncNow(): Result<SyncResult> = mutex.withLock {
-        scheduledBackup?.cancel()
-        scheduledBackup = null
+        cancelScheduledBackup()
+        val (retention, adapter) = runCatchingCancellable { adapterAndRetention() }
+            .getOrElse {
+                _state.value = _state.value.copy(phase = SyncPhase.ERROR, progress = null, errorMessage = it.message)
+                return@withLock Result.failure(it)
+            }
+        backup(retention, adapter)
+    }
+
+    private suspend fun backup(retention: Int, adapter: SyncAdapter): Result<SyncResult> {
         _state.value = _state.value.copy(phase = SyncPhase.RUNNING, progress = 0f, errorMessage = null)
-        runCatchingCancellable {
-            val (retention, adapter) = adapterAndRetention()
+        return runCatchingCancellable {
             val timestamp = now()
             val backup = backupStore.create(deviceId(), ids.next(), timestamp.toEpochMilliseconds())
             _state.value = _state.value.copy(progress = 0.5f)
@@ -127,8 +124,7 @@ class SqlDelightSyncEngine(
     }
 
     override suspend fun restore(meta: RemoteBackupMeta): Result<Unit> = mutex.withLock {
-        scheduledBackup?.cancel()
-        scheduledBackup = null
+        cancelScheduledBackup()
         _state.value = _state.value.copy(phase = SyncPhase.RUNNING, progress = 0f, errorMessage = null)
         runCatchingCancellable {
             val (_, adapter) = adapterAndRetention()
@@ -138,8 +134,7 @@ class SqlDelightSyncEngine(
             try {
                 backupStore.restore(backup)
             } finally {
-                scheduledBackup?.cancel()
-                scheduledBackup = null
+                cancelScheduledBackup()
                 suppressAutoBackup = false
             }
             _state.value = _state.value.copy(phase = SyncPhase.SUCCESS, progress = 1f, errorMessage = null)
@@ -152,12 +147,27 @@ class SqlDelightSyncEngine(
         }
     }
 
-    override fun scheduleBackup() {
+    @Synchronized
+    private fun cancelScheduledBackup() {
+        scheduledBackup?.cancel()
+        scheduledBackup = null
+    }
+
+    @Synchronized
+    private fun scheduleBackup() {
+        if (adapters.isEmpty()) return
         scheduledBackup?.cancel()
         scheduledBackup = scope.launch {
-            delay(AUTO_BACKUP_DEBOUNCE_MILLIS)
-            val current = preferences.observe().first().getOrNull()
-            if (current?.syncTarget != null && adapters.containsKey(current.syncTarget)) syncNow()
+            delay(debounceMillis)
+            val current = preferences.observe().first().getOrNull() ?: return@launch
+            val adapter = adapters[current.syncTarget] ?: return@launch
+            mutex.withLock {
+                synchronized(this@SqlDelightSyncEngine) {
+                    if (scheduledBackup !== coroutineContext[Job]) return@launch
+                    scheduledBackup = null
+                }
+                backup(current.backupRetention, adapter)
+            }
         }
     }
 
@@ -186,6 +196,5 @@ class SqlDelightSyncEngine(
     private companion object {
         const val DEVICE_ID = "device_id"
         const val LAST_BACKUP_AT = "last_backup_at"
-        const val AUTO_BACKUP_DEBOUNCE_MILLIS = 60_000L
     }
 }

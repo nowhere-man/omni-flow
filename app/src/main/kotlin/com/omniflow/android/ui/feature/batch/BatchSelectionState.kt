@@ -7,45 +7,44 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
+internal enum class BatchDialog { DELETE, CATEGORY, ACCOUNT, LEDGER }
+
 @Stable
-class BatchSelectionState(
-    initialSelected: Set<String> = emptySet(),
-) {
-    var selectedIds by mutableStateOf(initialSelected)
-        private set
+class BatchSelectionState(private val ids: () -> Set<String>) {
+    private var allIds = emptySet<String>()
+    internal var dialog by mutableStateOf<BatchDialog?>(null)
+    private var selectedIds by mutableStateOf<Set<String>?>(null)
 
-    var isActive by mutableStateOf(initialSelected.isNotEmpty())
-        private set
+    val isActive: Boolean get() = selectedIds != null
+    val count: Int get() = selectedIds.orEmpty().size
+    val isAllSelected: Boolean get() = count > 0 && selectedIds == allIds
 
-    val count: Int get() = selectedIds.size
-
-    fun isSelected(id: String): Boolean = id in selectedIds
+    fun isSelected(id: String): Boolean = id in selectedIds.orEmpty()
 
     fun startSelection(id: String) {
-        isActive = true
-        selectedIds = setOf(id)
+        if (!isActive) allIds = ids()
+        if (id in allIds) selectedIds = setOf(id)
     }
 
     fun toggle(id: String) {
-        val updated = if (id in selectedIds) selectedIds - id else selectedIds + id
-        selectedIds = updated
+        val selected = selectedIds ?: return
+        if (id in allIds) selectedIds = if (id in selected) selected - id else selected + id
     }
 
-    fun selectAll(allIds: Collection<String>) {
-        selectedIds = allIds.toSet()
+    fun toggleAll() {
+        selectedIds = if (isAllSelected) emptySet() else allIds
     }
 
-    fun deselectAll() {
-        selectedIds = emptySet()
-    }
+    fun takeSelected(): List<String> = selectedIds.orEmpty().toList().also { clear() }
 
     fun clear() {
-        selectedIds = emptySet()
-        isActive = false
+        dialog = null
+        allIds = emptySet()
+        selectedIds = null
     }
 }
 
+// 选择和弹窗只属于当前结果，换账本、月份或搜索结果时一同重置。
 @Composable
-fun rememberBatchSelectionState(): BatchSelectionState {
-    return remember { BatchSelectionState() }
-}
+internal fun <T : Any> rememberBatchSelectionState(source: T?, ids: (T) -> Set<String>): BatchSelectionState =
+    remember(source) { BatchSelectionState { source?.let(ids).orEmpty() } }

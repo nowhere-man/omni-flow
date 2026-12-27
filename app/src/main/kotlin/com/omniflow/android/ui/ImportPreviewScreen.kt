@@ -215,7 +215,7 @@ private fun ImportSummary(preview: ImportPreviewState, state: MoreUiState, viewM
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "将导入 ${preview.importableItems.size} 笔",
+                    "将导入 ${preview.importableCount} 笔",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -236,7 +236,9 @@ private fun ImportSummary(preview: ImportPreviewState, state: MoreUiState, viewM
             preview.suggestionError?.let { failure ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(failure, Modifier.weight(1f), style = OmniText.caption, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = viewModel::resuggestImport) { Text("重试", style = OmniText.caption) }
+                    TextButton(onClick = viewModel::resuggestImport, enabled = !state.isImporting) {
+                        Text("重试", style = OmniText.caption)
+                    }
                 }
             }
             Text(
@@ -311,8 +313,8 @@ private fun ImportActionBar(preview: ImportPreviewState, state: MoreUiState, vie
                 TextButton(onClick = viewModel::cancelImport) { Text("取消") }
                 Button(
                     onClick = viewModel::commitImport,
-                    enabled = preview.isReadyToCommit && !state.isImporting && preview.importableItems.isNotEmpty(),
-                ) { Text("确认入账 ${preview.importableItems.size} 笔") }
+                    enabled = preview.isReadyToCommit && !state.isImporting && preview.importableCount > 0,
+                ) { Text("确认入账 ${preview.importableCount} 笔") }
             }
         }
     }

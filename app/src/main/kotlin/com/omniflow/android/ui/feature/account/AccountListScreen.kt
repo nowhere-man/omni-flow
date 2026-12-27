@@ -50,7 +50,7 @@ internal fun AccountListScreen(
     var showRoleManageSheet by remember { mutableStateOf(false) }
     var excludedExpanded by remember { mutableStateOf(false) }
 
-    val activeAccounts = state.filteredAccounts.filter { it.deletedAt == null }
+    val activeAccounts = state.filteredAccounts
     val includedAccounts = activeAccounts.filter { it.includeInTotalAssets }
     val excludedAccounts = activeAccounts.filterNot { it.includeInTotalAssets }
 

@@ -7,13 +7,12 @@ CREATE TABLE category (
     type TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 activeCategoriesForLedger:
 SELECT * FROM category
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL
+WHERE ledger_id = :ledger_id
 ORDER BY parent_id, type, sort_order, created_at, id;
 
 insertCategory:
@@ -21,37 +20,41 @@ INSERT INTO category(id, ledger_id, parent_id, name, icon_key, type, sort_order,
 VALUES (
     :id, :ledger_id, :parent_id, :name, :icon_key, :type,
     (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM category
-     WHERE ledger_id = :ledger_id AND parent_id IS :parent_id AND type = :type AND deleted_at IS NULL),
+     WHERE ledger_id = :ledger_id AND parent_id IS :parent_id AND type = :type),
     :created_at, :updated_at
 );
 
 activeCategoryTypeForLedger:
 SELECT type FROM category
-WHERE id = :id AND ledger_id = :ledger_id AND deleted_at IS NULL;
+WHERE id = :id AND ledger_id = :ledger_id;
 
 activePrimaryCategoryTypeForLedger:
 SELECT type FROM category
-WHERE id = :id AND ledger_id = :ledger_id AND parent_id IS NULL AND deleted_at IS NULL;
-
-activeCategoryId:
-SELECT id FROM category WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id AND ledger_id = :ledger_id AND parent_id IS NULL;
 
 activeCategory:
-SELECT * FROM category WHERE id = :id AND deleted_at IS NULL;
+SELECT * FROM category WHERE id = :id;
 
 activeChildCategoryId:
-SELECT id FROM category WHERE parent_id = :parent_id AND deleted_at IS NULL LIMIT 1;
+SELECT id FROM category WHERE parent_id = :parent_id LIMIT 1;
 
 updateCategory:
 UPDATE category
 SET name = :name, icon_key = :icon_key, updated_at = :updated_at
-WHERE id = :id AND ledger_id = :ledger_id AND type = :type AND deleted_at IS NULL;
+WHERE id = :id AND ledger_id = :ledger_id AND type = :type;
 
 updatePrimaryCategorySortOrder:
 UPDATE category
 SET sort_order = :sort_order, updated_at = :updated_at
-WHERE id = :id AND ledger_id = :ledger_id AND parent_id IS NULL AND type = :type AND deleted_at IS NULL;
+WHERE id = :id AND ledger_id = :ledger_id AND parent_id IS NULL AND type = :type;
 
-archiveCategory:
-UPDATE category SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE id = :id AND deleted_at IS NULL;
+deleteCategory:
+DELETE FROM category WHERE id = :id;
+
+CREATE INDEX category_ledger_parent ON category(ledger_id, parent_id, type, sort_order);
+
+categoriesForSearch:
+SELECT * FROM category ORDER BY parent_id, type, sort_order, created_at, id;
+
+categoriesByIds:
+SELECT id, name, type, icon_key, ledger_id FROM category WHERE id IN :ids;

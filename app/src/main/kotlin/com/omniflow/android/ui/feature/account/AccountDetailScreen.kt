@@ -15,15 +15,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.TransactionRow
-import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
@@ -73,8 +67,9 @@ internal fun AccountDetailScreen(
     onSeeAll: (AccountId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(accountId) {
+    androidx.compose.runtime.DisposableEffect(accountId) {
         viewModel.loadAccountDetail(accountId)
+        onDispose { viewModel.closeAccountDetail() }
     }
 
     val state by viewModel.detailState.collectAsState()
@@ -117,6 +112,7 @@ internal fun AccountDetailScreen(
                         .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             item {
                 AccountOverviewCard(
                     account = account,
@@ -150,7 +146,7 @@ internal fun AccountDetailScreen(
                     )
                 }
             } else {
-                val recent = state.transactions.take(15)
+                val recent = state.transactions
                 item {
                     Surface(
                         shape = RoundedCornerShape(24.dp),
@@ -158,11 +154,10 @@ internal fun AccountDetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp)) {
-                            recent.forEachIndexed { index, item ->
-                                val tx = item.transaction
+                            recent.forEachIndexed { index, tx ->
                                 TransactionRow(
                                     iconKey = tx.categoryIconKey,
-                                    title = item.primaryCategoryName,
+                                    title = tx.primaryCategoryName,
                                     subtitle = tx.note,
                                     amount = tx.amount,
                                     type = tx.type,
@@ -211,8 +206,8 @@ internal fun AccountDetailScreen(
             roles = state.roles,
             onDismiss = { showEditSheet = false },
             onDelete = { id ->
+                showEditSheet = false
                 viewModel.deleteAccount(id) {
-                    showEditSheet = false
                     onBack()
                 }
             },

@@ -23,7 +23,6 @@ class SqlDelightCategoryRepository(
                 name = it.name,
                 iconKey = it.icon_key,
                 type = TransactionType.valueOf(it.type),
-                deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
             )
         }
 
@@ -44,17 +43,15 @@ class SqlDelightCategoryRepository(
 
     override suspend fun update(category: Category) {
         validateCategory(category)
-        require(database.categoryQueries.activeCategoryId(category.id).executeAsOneOrNull() != null) {
-            "分类不存在或已删除"
-        }
-        database.categoryQueries.updateCategory(
+        val changed = database.categoryQueries.updateCategory(
             name = category.name.trim(),
             icon_key = category.iconKey?.trim()?.takeIf(String::isNotEmpty),
             updated_at = now().toEpochMilliseconds(),
             id = category.id,
             ledger_id = category.ledgerId,
             type = category.type.name,
-        )
+        ).value
+        require(changed == 1L) { "分类不存在或已删除" }
     }
 
     override suspend fun reorderPrimary(
@@ -62,15 +59,15 @@ class SqlDelightCategoryRepository(
         type: TransactionType,
         categoryIds: List<CategoryId>,
     ) {
-        val activeIds = activeCategories(ledgerId)
-            .filter { it.parentId == null && it.type == type }
-            .map(Category::id)
-        require(categoryIds.size == activeIds.size && categoryIds.toSet() == activeIds.toSet()) {
+        val active = database.categoryQueries.activeCategoriesForLedger(ledgerId).executeAsList()
+            .filter { it.parent_id == null && it.type == type.name }.associate { it.id to it.sort_order }
+        require(categoryIds.size == active.size && categoryIds.toSet() == active.keys) {
             "分类顺序与当前一级分类不一致"
         }
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
             categoryIds.forEachIndexed { index, id ->
+                if (active[id] == index.toLong()) return@forEachIndexed
                 database.categoryQueries.updatePrimaryCategorySortOrder(
                     sort_order = index.toLong(),
                     updated_at = timestamp,
@@ -82,19 +79,18 @@ class SqlDelightCategoryRepository(
         }
     }
 
-    override suspend fun archive(categoryId: CategoryId) {
-        require(database.categoryQueries.activeCategoryId(categoryId).executeAsOneOrNull() != null) {
-            "分类不存在或已删除"
-        }
-        require(database.categoryQueries.activeChildCategoryId(categoryId).executeAsOneOrNull() == null) {
-            "一级分类下仍有二级分类"
-        }
-        val timestamp = now().toEpochMilliseconds()
+    override suspend fun delete(categoryId: CategoryId) {
         database.transaction {
-            database.ruleQueries.archiveRulesForCategory(timestamp, categoryId)
+            require(database.categoryQueries.activeChildCategoryId(categoryId).executeAsOneOrNull() == null) {
+                "请先删除二级分类"
+            }
+            require(database.transactionQueries.transactionForCategory(categoryId).executeAsOneOrNull() == null) {
+                "该分类仍有流水，请先迁移流水"
+            }
+            database.ruleQueries.deleteRulesForCategory(categoryId)
             database.categoryMemoryQueries.deleteCategoryMemoriesForCategory(categoryId)
-            database.budgetQueries.archiveBudgetsForCategory(deleted_at = timestamp, updated_at = timestamp, category_id = categoryId)
-            database.categoryQueries.archiveCategory(timestamp, categoryId)
+            database.budgetQueries.deleteBudgetsForCategory(categoryId)
+            database.categoryQueries.deleteCategory(categoryId)
         }
     }
 

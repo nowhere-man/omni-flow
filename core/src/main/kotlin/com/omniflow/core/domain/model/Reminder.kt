@@ -1,6 +1,5 @@
 package com.omniflow.core.domain.model
 
-import kotlinx.datetime.Instant
 
 typealias ReminderId = String
 
@@ -47,7 +46,6 @@ data class Reminder(
     val amount: Money?,
     val schedule: ReminderSchedule,
     val paused: Boolean = false,
-    val deletedAt: Instant? = null,
 ) {
     init {
         require(name.isNotBlank()) { "提醒名称不能为空" }

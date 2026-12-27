@@ -1,28 +1,29 @@
 package com.omniflow.android.ui.feature.ledger
 
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.DayTransactionGroup
 import com.omniflow.core.domain.model.Ledger
+import com.omniflow.core.domain.model.LedgerAggregator
 import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.LedgerOverview
-import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.TransactionSearchQuery
-import com.omniflow.core.domain.model.groupByDay
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
+import kotlinx.coroutines.withContext
 
 data class LedgerListUiState(
     val ledgers: List<Ledger> = emptyList(),
     val defaultLedgerId: LedgerId? = null,
-    val ledgerStats: Map<LedgerId, LedgerOverview> = emptyMap(),
     val isLoading: Boolean = false,
     val error: String? = null,
 )
@@ -38,7 +39,9 @@ data class LedgerDetailUiState(
 
 class LedgerViewModel(
     private val sharedApp: SharedApp,
+    context: Context,
 ) : ViewModel() {
+    private val covers = LedgerCovers(File(context.filesDir, "ledger_covers"))
 
     private val _listState = MutableStateFlow(LedgerListUiState())
     val listState: StateFlow<LedgerListUiState> = _listState.asStateFlow()
@@ -48,7 +51,6 @@ class LedgerViewModel(
 
     private var currentDetailLedgerId: LedgerId? = null
     private var detailJob: kotlinx.coroutines.Job? = null
-    private var statsJob: kotlinx.coroutines.Job? = null
 
     init {
         observeLedgers()
@@ -59,8 +61,9 @@ class LedgerViewModel(
             sharedApp.management.observeLedgers().collect { result ->
                 result.fold(
                     onSuccess = { ledgers ->
+                        val keys = ledgers.mapNotNullTo(mutableSetOf()) { it.coverKey }
+                        withContext(Dispatchers.IO) { covers.reconcile(keys) }
                         _listState.update { it.copy(ledgers = ledgers) }
-                        loadLedgerStats(ledgers.map { it.id })
                         currentDetailLedgerId?.let { activeId ->
                             val updated = ledgers.find { it.id == activeId }
                             _detailState.update { it.copy(ledger = updated) }
@@ -79,77 +82,52 @@ class LedgerViewModel(
         }
     }
 
-    private fun loadLedgerStats(ledgerIds: List<LedgerId>) {
-        statsJob?.cancel()
-        statsJob = viewModelScope.launch {
-            val stats = ledgerIds.associateWith { id ->
-                val search = sharedApp.search(TransactionSearchQuery(scope = LedgerScope.Single(id))).getOrNull()
-                val summary = search?.summary
-                val expense = summary?.expenseTotal ?: Money.Zero
-                val income = summary?.incomeTotal ?: Money.Zero
-                val count = search?.items?.size ?: 0
-                LedgerOverview(
-                    transactionCount = count,
-                    totalIncome = income,
-                    totalExpense = expense,
-                )
-            }
-            _listState.update { it.copy(ledgerStats = stats) }
-        }
-    }
-
     fun loadLedgerDetail(ledgerId: LedgerId) {
         currentDetailLedgerId = ledgerId
         detailJob?.cancel()
         detailJob = viewModelScope.launch {
             _detailState.update { it.copy(isLoading = true, error = null) }
-            val ledger = _listState.value.ledgers.find { it.id == ledgerId }
-            val isDefault = _listState.value.defaultLedgerId == ledgerId
-            val search = sharedApp.search(TransactionSearchQuery(scope = LedgerScope.Single(ledgerId))).getOrNull()
+            val result = sharedApp.management.ledgerGroups(ledgerId)
             if (currentDetailLedgerId != ledgerId) return@launch
-            val summary = search?.summary
-            val expense = summary?.expenseTotal ?: Money.Zero
-            val income = summary?.incomeTotal ?: Money.Zero
-            val items = search?.items.orEmpty().map { it.transaction }
-
+            val groups = result.getOrNull().orEmpty()
+            val overview = LedgerAggregator.calculateOverview(groups)
             _detailState.update {
                 it.copy(
-                    ledger = ledger,
-                    isDefault = isDefault,
-                    overview = LedgerOverview(transactionCount = items.size, totalIncome = income, totalExpense = expense),
-                    groups = items.groupByDay(),
+                    ledger = _listState.value.ledgers.find { ledger -> ledger.id == ledgerId },
+                    isDefault = _listState.value.defaultLedgerId == ledgerId,
+                    overview = overview,
+                    groups = groups,
                     isLoading = false,
-                    error = null,
+                    error = result.exceptionOrNull()?.message,
                 )
             }
         }
     }
 
-    fun createLedger(name: String, coverKey: String?) {
-        viewModelScope.launch {
-            val ledger = Ledger(
-                id = "ledger-${Clock.System.now().toEpochMilliseconds()}",
-                name = name,
-                coverKey = coverKey,
-            )
-            sharedApp.createLedger(ledger).onFailure { err ->
-                _listState.update { it.copy(error = err.message) }
-            }
-        }
+    fun closeLedgerDetail() {
+        detailJob?.cancel()
+        currentDetailLedgerId = null
+        _detailState.value = LedgerDetailUiState()
     }
 
-    fun updateLedger(id: LedgerId, name: String, coverKey: String?) {
-        viewModelScope.launch {
-            val ledger = Ledger(id = id, name = name, coverKey = coverKey)
-            sharedApp.updateLedger(ledger).fold(
-                onSuccess = { loadLedgerDetail(id) },
-                onFailure = { err -> _listState.update { it.copy(error = err.message) } },
-            )
+    fun clearError() {
+        _listState.update { it.copy(error = null) }
+    }
+
+    fun saveLedger(original: Ledger?, name: String, cover: String, draft: Bitmap?) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val key = draft?.let(covers::save) ?: cover
+                val ledger = Ledger(original?.id ?: java.util.UUID.randomUUID().toString(), name, key)
+                val result = if (original == null) sharedApp.createLedger(ledger) else sharedApp.updateLedger(ledger)
+                if (result.isFailure && draft != null) covers.delete(key)
+                result.getOrThrow()
+            }.onFailure { err -> _listState.update { it.copy(error = err.message) } }
         }
     }
 
     fun setDefaultLedger(id: LedgerId) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             sharedApp.setDefaultLedger(id).fold(
                 onSuccess = {
                     _listState.update { it.copy(defaultLedgerId = id) }
@@ -162,21 +140,21 @@ class LedgerViewModel(
         }
     }
 
-    fun deleteLedger(id: LedgerId, onSuccess: () -> Unit = {}) {
-        viewModelScope.launch {
-            sharedApp.deleteLedger(id).fold(
-                onSuccess = { onSuccess() },
-                onFailure = { err -> _listState.update { it.copy(error = err.message) } },
-            )
+    fun deleteLedger(id: LedgerId) {
+        viewModelScope.launch(Dispatchers.IO) {
+            sharedApp.deleteLedger(id).onFailure { err ->
+                _listState.update { it.copy(error = err.message) }
+            }
         }
     }
 }
 
 class LedgerViewModelFactory(
     private val sharedApp: SharedApp,
+    private val context: Context,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return LedgerViewModel(sharedApp) as T
+        return LedgerViewModel(sharedApp, context) as T
     }
 }

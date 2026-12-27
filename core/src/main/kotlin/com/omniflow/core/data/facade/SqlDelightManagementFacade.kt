@@ -3,14 +3,13 @@ package com.omniflow.core.data.facade
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
+import com.omniflow.core.data.local.databaseResult
+import com.omniflow.core.data.local.toListItem
+import com.omniflow.core.data.repository.toDomainAccount
 import com.omniflow.core.db.OmniFlowDatabase
-import com.omniflow.core.domain.facade.LedgerSummaryStat
 import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.AccountSummary
-import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AppPreferenceKey
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.Ledger
@@ -20,19 +19,61 @@ import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.Tag
+import com.omniflow.core.domain.model.TransactionActivity
+import com.omniflow.core.domain.model.TransactionSummary
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.groupByDay
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.datetime.Instant
 
 class SqlDelightManagementFacade(
     private val database: OmniFlowDatabase,
 ) : ManagementFacade {
-    override fun observeLedgers(): Flow<Result<List<Ledger>>> = database.ledgerQueries.activeLedgers()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    private fun <T> Flow<T>.shared() =
+        shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+
+    override fun observeAccountActivity(id: String, limit: Int) = with(database.transactionQueries) {
+        totalsForAccount(id).asFlow().map { query ->
+            databaseResult {
+                val totals = query.executeAsOne()
+                TransactionActivity(
+                    totals.tx_count.toInt(), TransactionSummary(Money(totals.expense), Money(totals.income)),
+                    rowsForAccount(id, limit.toLong()).executeAsList().map { it.toListItem() },
+                )
+            }
+        }
+    }
+
+    override suspend fun categoryActivity(id: String, limit: Int) = databaseResult {
+        with(database.transactionQueries) {
+            val totals = totalsForCategory(id).executeAsOne()
+            TransactionActivity(
+                totals.tx_count.toInt(), TransactionSummary(Money(totals.expense), Money(totals.income)),
+                rowsForCategory(id, limit.toLong()).executeAsList().map { it.toListItem() },
+            )
+        }
+    }
+
+    override suspend fun ledgerGroups(id: LedgerId) = databaseResult {
+        database.transactionQueries.rowsForLedger(id, Long.MIN_VALUE, Long.MAX_VALUE)
+            .executeAsList().map { it.toListItem() }.groupByDay()
+    }
+
+    override fun observeLedgers(): Flow<Result<List<Ledger>>> = ledgers
+
+    private val ledgers = database.ledgerQueries.activeLedgers()
         .asFlow()
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching { rows.map { Ledger(it.id, it.name, it.cover_key) } } }
+        .shared()
 
     override fun observeDefaultLedgerId(): Flow<Result<LedgerId?>> = database.appPreferenceQueries
         .preference(AppPreferenceKey.DefaultLedgerId)
@@ -40,30 +81,19 @@ class SqlDelightManagementFacade(
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching { rows.singleOrNull() } }
 
-    override fun observeAccounts(): Flow<Result<List<Account>>> = database.accountQueries.activeAccounts()
+    override fun observeAccounts(): Flow<Result<List<Account>>> = accounts
+
+    private val accounts = database.accountQueries.activeAccounts()
         .asFlow()
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching {
-            rows.map {
-                Account(
-                    id = it.id,
-                    name = it.name,
-                    type = AccountType.valueOf(it.type),
-                    iconKey = it.icon_key,
-                    cardNumber = it.card_number,
-                    note = it.note,
-                    balance = Money(it.balance_minor),
-                    creditLimit = Money(it.credit_limit_minor),
-                    availableLimit = it.available_limit_minor?.let(::Money),
-                    profitLoss = Money(it.profit_loss_minor),
-                    ownerRole = AccountRole.normalizeId(it.owner_role),
-                    includeInTotalAssets = it.include_in_total_assets != 0L,
-                    deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
-                )
-            }
+            rows.map { it.toDomainAccount() }
         } }
+        .shared()
 
-    override fun observeAccountRoles(): Flow<Result<List<AccountRole>>> = database.accountRoleQueries.activeRoles()
+    override fun observeAccountRoles(): Flow<Result<List<AccountRole>>> = accountRoles
+
+    private val accountRoles = database.accountRoleQueries.activeRoles()
         .asFlow()
         .mapToList(Dispatchers.Default)
         .map { rows ->
@@ -75,14 +105,11 @@ class SqlDelightManagementFacade(
                 }
             }
         }
+        .shared()
 
-    override fun observeAccountSummary(): Flow<Result<AccountSummary>> = observeAccounts()
-        .map { result ->
-            result.map { accounts -> AccountAggregator.calculateSummary(accounts) }
-        }
-
-    override fun observeCategories(ledgerId: LedgerId): Flow<Result<List<Category>>> = database.categoryQueries
-        .activeCategoriesForLedger(ledgerId)
+    override fun observeCategories(ledgerId: LedgerId?): Flow<Result<List<Category>>> = with(database.categoryQueries) {
+        if (ledgerId == null) categoriesForSearch() else activeCategoriesForLedger(ledgerId)
+    }
         .asFlow()
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching {
@@ -94,13 +121,13 @@ class SqlDelightManagementFacade(
                     name = it.name,
                     iconKey = it.icon_key,
                     type = TransactionType.valueOf(it.type),
-                    deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
                 )
             }
         } }
 
-    override fun observeTags(ledgerId: LedgerId): Flow<Result<List<Tag>>> = database.tagQueries
-        .activeTagsForLedger(ledgerId)
+    override fun observeTags(ledgerId: LedgerId?): Flow<Result<List<Tag>>> = with(database.tagQueries) {
+        if (ledgerId == null) tagsForSearch() else activeTagsForLedger(ledgerId)
+    }
         .asFlow()
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching {
@@ -109,7 +136,6 @@ class SqlDelightManagementFacade(
                     id = it.id,
                     ledgerId = it.ledger_id,
                     name = it.name,
-                    deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
                 )
             }
         } }
@@ -129,7 +155,6 @@ class SqlDelightManagementFacade(
                     actionType = RuleActionType.valueOf(it.action_type),
                     actionValue = it.action_value,
                     priority = it.priority.toInt(),
-                    deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
                 )
             }
         } }
@@ -139,14 +164,4 @@ class SqlDelightManagementFacade(
         .asFlow()
         .mapToOneOrNull(Dispatchers.Default)
         .map { it?.min_occurred_at?.let(Instant::fromEpochMilliseconds) }
-
-    override suspend fun ledgerStats(): Result<Map<LedgerId, LedgerSummaryStat>> = runCatching {
-        database.transactionQueries.ledgerStatsSummary().executeAsList().associate { row ->
-            row.ledger_id to LedgerSummaryStat(
-                count = row.tx_count.toInt(),
-                expense = Money(row.expense_minor),
-                income = Money(row.income_minor),
-            )
-        }
-    }
 }

@@ -11,16 +11,15 @@ CREATE TABLE transaction_record (
     external_source TEXT,
     external_id TEXT,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 CREATE INDEX transaction_record_ledger_occurred_at ON transaction_record(ledger_id, occurred_at);
 CREATE INDEX transaction_record_occurred_at ON transaction_record(occurred_at);
-CREATE INDEX transaction_record_account_id ON transaction_record(account_id);
+CREATE INDEX transaction_record_account_id ON transaction_record(account_id, occurred_at);
 CREATE INDEX transaction_record_category_id ON transaction_record(category_id);
 CREATE UNIQUE INDEX transaction_record_external_order ON transaction_record(external_source, external_id)
-WHERE external_source IS NOT NULL AND external_id IS NOT NULL AND deleted_at IS NULL;
+WHERE external_source IS NOT NULL AND external_id IS NOT NULL;
 
 insertTransaction:
 INSERT INTO transaction_record(
@@ -34,9 +33,9 @@ INSERT INTO transaction_record(
 activeTransaction:
 SELECT
     id, ledger_id, account_id, category_id, amount_minor, type, occurred_at, note,
-    is_excluded, external_source, external_id, deleted_at
+    is_excluded, external_source, external_id
 FROM transaction_record
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
 updateTransaction:
 UPDATE transaction_record
@@ -51,24 +50,18 @@ SET ledger_id = :ledger_id,
     external_source = :external_source,
     external_id = :external_id,
     updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
-archiveTransaction:
-UPDATE transaction_record SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE id = :id AND deleted_at IS NULL;
+deleteTransaction:
+DELETE FROM transaction_record WHERE id = :id;
 
-activeTransactionByExternalId:
-SELECT id FROM transaction_record
-WHERE external_source = :external_source AND external_id = :external_id AND deleted_at IS NULL
-LIMIT 1;
+existingExternalIds:
+SELECT external_id FROM transaction_record WHERE external_source = :source AND external_id IN :ids;
 
-possibleDuplicates:
-SELECT note FROM transaction_record
-WHERE ledger_id = :ledger_id
-  AND amount_minor = :amount_minor
-  AND occurred_at >= :occurred_at_start
-  AND occurred_at < :occurred_at_end
-  AND deleted_at IS NULL;
+duplicateCandidates:
+SELECT occurred_at, amount_minor, note FROM transaction_record
+WHERE ledger_id = :ledger_id AND occurred_at >= :start AND occurred_at < :end_time
+ORDER BY occurred_at;
 
 accountBalanceDeltasForLedger:
 SELECT
@@ -81,41 +74,15 @@ SELECT
         END
     ), 0) AS balance_delta
 FROM transaction_record
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL
+WHERE ledger_id = :ledger_id
 GROUP BY account_id;
 
 transactionsForLedger:
 SELECT * FROM transaction_record
-WHERE ledger_id = :ledger_id AND deleted_at IS NULL
+WHERE ledger_id = :ledger_id
 ORDER BY occurred_at DESC;
 
-transactionsInRange:
-SELECT
-    transaction_record.id,
-    transaction_record.ledger_id,
-    ledger.name AS ledger_name,
-    transaction_record.account_id,
-    account.name AS account_name,
-    transaction_record.category_id,
-    category.name AS category_name,
-    category.icon_key AS category_icon_key,
-    transaction_record.amount_minor,
-    transaction_record.type,
-    transaction_record.occurred_at,
-    transaction_record.note,
-    transaction_record.is_excluded,
-    transaction_record.external_source
-FROM transaction_record
-JOIN ledger ON ledger.id = transaction_record.ledger_id
-JOIN account ON account.id = transaction_record.account_id
-JOIN category ON category.id = transaction_record.category_id
-WHERE transaction_record.deleted_at IS NULL
-  AND transaction_record.occurred_at >= :start_inclusive
-  AND transaction_record.occurred_at < :end_exclusive
-  AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter)
-ORDER BY transaction_record.occurred_at DESC;
-
-transactionRowsInRange:
+CREATE VIEW transaction_detail AS
 SELECT
     transaction_record.id,
     transaction_record.ledger_id,
@@ -138,111 +105,104 @@ FROM transaction_record
 JOIN ledger ON ledger.id = transaction_record.ledger_id
 JOIN account ON account.id = transaction_record.account_id
 JOIN category ON category.id = transaction_record.category_id
-LEFT JOIN category AS parent_category ON parent_category.id = category.parent_id
-WHERE transaction_record.deleted_at IS NULL
-  AND transaction_record.occurred_at >= :start_inclusive
-  AND transaction_record.occurred_at < :end_exclusive
-  AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter)
-ORDER BY transaction_record.occurred_at DESC;
+LEFT JOIN category AS parent_category ON parent_category.id = category.parent_id;
+
+transactionRowsInRange:
+SELECT * FROM transaction_detail
+WHERE occurred_at >= :start_inclusive AND occurred_at < :end_exclusive
+ORDER BY occurred_at DESC;
+
+rowsForAccount:
+SELECT * FROM transaction_detail WHERE account_id = :account_id ORDER BY occurred_at DESC LIMIT :row_limit;
+
+rowsForCategory:
+SELECT * FROM transaction_detail
+WHERE category_id IN (SELECT id FROM category WHERE parent_id = :id OR id = :id)
+ORDER BY occurred_at DESC LIMIT :row_limit;
+
+rowsForLedger:
+SELECT * FROM transaction_detail
+WHERE ledger_id = :ledger_id AND occurred_at >= :start_inclusive AND occurred_at < :end_exclusive
+ORDER BY occurred_at DESC;
 
 transactionTagsInRange:
 SELECT transaction_tag.transaction_id, tag.id AS tag_id, tag.name AS tag_name
 FROM transaction_tag
 JOIN transaction_record ON transaction_record.id = transaction_tag.transaction_id
 JOIN tag ON tag.id = transaction_tag.tag_id
-WHERE transaction_record.deleted_at IS NULL
-  AND tag.deleted_at IS NULL
-  AND transaction_record.occurred_at >= :start_inclusive
+WHERE transaction_record.occurred_at >= :start_inclusive
   AND transaction_record.occurred_at < :end_exclusive
   AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter);
 
 searchTransactionRows:
-SELECT
-    transaction_record.id,
-    transaction_record.ledger_id,
-    ledger.name AS ledger_name,
-    transaction_record.account_id,
-    account.name AS account_name,
-    transaction_record.category_id,
-    category.name AS category_name,
-    category.icon_key AS category_icon_key,
-    COALESCE(parent_category.id, category.id) AS primary_category_id,
-    COALESCE(parent_category.name, category.name) AS primary_category_name,
-    COALESCE(parent_category.icon_key, category.icon_key) AS primary_category_icon_key,
-    transaction_record.amount_minor,
-    transaction_record.type,
-    transaction_record.occurred_at,
-    transaction_record.note,
-    transaction_record.is_excluded,
-    transaction_record.external_source
-FROM transaction_record
-JOIN ledger ON ledger.id = transaction_record.ledger_id
-JOIN account ON account.id = transaction_record.account_id
-JOIN category ON category.id = transaction_record.category_id
-LEFT JOIN category AS parent_category ON parent_category.id = category.parent_id
-WHERE transaction_record.deleted_at IS NULL
-  AND transaction_record.occurred_at >= :start_inclusive
-  AND transaction_record.occurred_at < :end_exclusive
-  AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter)
-  AND (:type_filter IS NULL OR transaction_record.type = :type_filter)
-  AND (:account_filter IS NULL OR transaction_record.account_id = :account_filter)
-  AND (:min_amount IS NULL OR transaction_record.amount_minor >= :min_amount)
-  AND (:max_amount IS NULL OR transaction_record.amount_minor <= :max_amount)
-  AND (:primary_category_filter IS NULL OR COALESCE(parent_category.id, category.id) = :primary_category_filter)
-  AND (:secondary_category_filter IS NULL OR transaction_record.category_id = :secondary_category_filter)
-ORDER BY transaction_record.occurred_at DESC;
-
-ledgerStatsSummary:
-SELECT
-    ledger_id,
-    COUNT(*) AS tx_count,
-    COALESCE(SUM(CASE WHEN type = 'EXPENSE' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS expense_minor,
-    COALESCE(SUM(CASE WHEN type = 'INCOME' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS income_minor
-FROM transaction_record
-WHERE deleted_at IS NULL
-GROUP BY ledger_id;
+SELECT * FROM transaction_detail
+WHERE occurred_at >= :start_inclusive
+  AND occurred_at < :end_exclusive
+  AND (:ledger_filter IS NULL OR ledger_id = :ledger_filter)
+  AND (:type_filter IS NULL OR type = :type_filter)
+  AND (:account_filter IS NULL OR account_id = :account_filter)
+  AND (:min_amount IS NULL OR amount_minor >= :min_amount)
+  AND (:max_amount IS NULL OR amount_minor <= :max_amount)
+  AND (:primary_category_filter IS NULL OR primary_category_id = :primary_category_filter)
+  AND (:secondary_category_filter IS NULL OR category_id = :secondary_category_filter)
+ORDER BY occurred_at DESC;
 
 csvExportTransactions:
-SELECT
-    id,
-    ledger_id,
-    account_id,
-    category_id,
-    amount_minor,
-    type,
-    occurred_at,
-    note
-FROM transaction_record
-WHERE deleted_at IS NULL
-  AND (:start_inclusive IS NULL OR occurred_at >= :start_inclusive)
-  AND (:end_exclusive IS NULL OR occurred_at < :end_exclusive)
+SELECT id, ledger_id, ledger_name, account_name, category_name, amount_minor, type, occurred_at, note
+FROM transaction_detail
+WHERE occurred_at >= :start_inclusive AND occurred_at < :end_exclusive
   AND (:type_filter IS NULL OR type = :type_filter)
   AND (:ledger_filter IS NULL OR ledger_id = :ledger_filter)
 ORDER BY occurred_at DESC;
 
-summaryInRange:
-SELECT
-    COALESCE(SUM(CASE WHEN type = 'EXPENSE' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS expense_minor,
-    COALESCE(SUM(CASE WHEN type = 'INCOME' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS income_minor
-FROM transaction_record
-WHERE deleted_at IS NULL
-  AND occurred_at >= :start_inclusive
-  AND occurred_at < :end_exclusive
-  AND (:ledger_filter IS NULL OR ledger_id = :ledger_filter);
-
 earliestTransactionOccurredAt:
 SELECT MIN(occurred_at) AS min_occurred_at
-FROM transaction_record
-WHERE deleted_at IS NULL;
+FROM transaction_record;
 
 monthlyIncomeByRole:
 SELECT account.owner_role, COALESCE(SUM(transaction_record.amount_minor), 0) AS total_minor
 FROM transaction_record
 JOIN account ON account.id = transaction_record.account_id
-WHERE transaction_record.deleted_at IS NULL
-  AND transaction_record.is_excluded = 0
+WHERE transaction_record.is_excluded = 0
   AND transaction_record.type = 'INCOME'
   AND transaction_record.occurred_at >= :start_inclusive
   AND transaction_record.occurred_at < :end_exclusive
 GROUP BY account.owner_role;
 
+transactionForAccount:
+SELECT id FROM transaction_record WHERE account_id = :account_id LIMIT 1;
+
+transactionForCategory:
+SELECT id FROM transaction_record WHERE category_id = :category_id LIMIT 1;
+
+batchRows:
+SELECT id, ledger_id, account_id, category_id, type, amount_minor FROM transaction_record WHERE id IN :ids;
+
+deleteTransactions:
+DELETE FROM transaction_record WHERE id IN :ids;
+
+changeAccount:
+UPDATE transaction_record SET account_id = :account_id, updated_at = :updated_at WHERE id IN :ids;
+
+changeCategory:
+UPDATE transaction_record SET category_id = :category_id, updated_at = :updated_at WHERE id IN :ids;
+
+moveTransactions:
+UPDATE transaction_record SET ledger_id = :ledger_id, category_id = :category_id, updated_at = :updated_at WHERE id IN :ids;
+
+totalsForAccount:
+SELECT COUNT(*) AS tx_count,
+    COALESCE(SUM(CASE WHEN is_excluded = 0 AND type = 'EXPENSE' THEN amount_minor ELSE 0 END), 0) AS expense,
+    COALESCE(SUM(CASE WHEN is_excluded = 0 AND type = 'INCOME' THEN amount_minor ELSE 0 END), 0) AS income
+FROM transaction_record WHERE account_id = :account_id;
+
+totalsForCategory:
+SELECT COUNT(*) AS tx_count,
+    COALESCE(SUM(CASE WHEN is_excluded = 0 AND type = 'EXPENSE' THEN amount_minor ELSE 0 END), 0) AS expense,
+    COALESCE(SUM(CASE WHEN is_excluded = 0 AND type = 'INCOME' THEN amount_minor ELSE 0 END), 0) AS income
+FROM transaction_record WHERE category_id IN (SELECT id FROM category WHERE parent_id = :id OR id = :id);
+
+recordDetail:
+SELECT transaction_detail.*, transaction_record.external_id
+FROM transaction_detail JOIN transaction_record ON transaction_record.id = transaction_detail.id
+WHERE transaction_detail.id = :id;

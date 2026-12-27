@@ -1,5 +1,7 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.domain.model.ReconciliationCalculator
+
 import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.data.repository.SqlDelightAccountRepository
 import com.omniflow.core.data.repository.SqlDelightReconciliationRepository
@@ -181,7 +183,7 @@ class ReconciliationCalculatorTest {
         val database = createJvmDatabase()
         val accountRepo = SqlDelightAccountRepository(database = database, now = now)
         val reconciliationRepo = SqlDelightReconciliationRepository(database, now)
-        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo, database, now = now)
+        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo, database, SqlDelightManagementFacade(database), now = now)
 
         val acc = Account(
             id = "acc-live",
@@ -221,7 +223,7 @@ class ReconciliationCalculatorTest {
             syncToLiveAccount = true,
         ).getOrThrow()
 
-        val feb = facade.observePeriodSnapshot("2026-02", null).first().getOrThrow()!!
+        val feb = facade.observeHistory(null).first().getOrThrow().period("2026-02")
         assertEquals(Money(80_000_00), feb.netAssets)
         assertEquals(Money(20_000_00), feb.netSavings)
     }
@@ -231,7 +233,7 @@ class ReconciliationCalculatorTest {
         val database = createJvmDatabase()
         val accountRepo = SqlDelightAccountRepository(database = database, now = now)
         val reconciliationRepo = SqlDelightReconciliationRepository(database, now)
-        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo)
+        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo, database, SqlDelightManagementFacade(database))
 
         val acc = Account(
             id = "acc-test-1",
@@ -270,7 +272,7 @@ class ReconciliationCalculatorTest {
         // 2026-12: Only meta added, no account entries and no income
         facade.updateMonthlyMeta("2026-12", emptyMap(), "")
 
-        val report = facade.observeAnnualReport(2026, null).first().getOrThrow()
+        val report = facade.observeHistory(null).first().getOrThrow().annualReport(2026)
 
         // 11月有真实对账，其净资产为 100,000.00
         assertEquals(Money(100_000_00), report.monthlySnapshots[10].netAssets)

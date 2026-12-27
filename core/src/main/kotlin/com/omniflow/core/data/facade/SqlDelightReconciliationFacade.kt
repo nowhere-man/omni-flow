@@ -1,106 +1,63 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.data.local.databaseResult
 import com.omniflow.core.db.OmniFlowDatabase
+import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.facade.ReconciliationFacade
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AppTimeZone
+import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
-import com.omniflow.core.domain.model.ReconciliationAnnualReport
+import com.omniflow.core.domain.model.ReconciliationCalculator
 import com.omniflow.core.domain.model.ReconciliationEntry
+import com.omniflow.core.domain.model.ReconciliationHistory
 import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.repository.AccountRepository
-import com.omniflow.core.domain.repository.AccountRoleRepository
 import com.omniflow.core.domain.repository.ReconciliationRepository
 import com.omniflow.core.domain.util.UuidGenerator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.atStartOfDayIn
 
 class SqlDelightReconciliationFacade(
     private val reconciliationRepository: ReconciliationRepository,
     private val accountRepository: AccountRepository,
-    private val database: OmniFlowDatabase? = null,
-    private val accountRoleRepository: AccountRoleRepository? = null,
+    private val database: OmniFlowDatabase,
+    private val management: ManagementFacade,
     private val ids: UuidGenerator = UuidGenerator(),
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReconciliationFacade {
 
-    private fun observeRoles(): Flow<List<AccountRole>> =
-        accountRoleRepository?.observeActiveRoles() ?: flowOf(AccountRole.DefaultRoles)
-
-    private fun observeChronologicalSnapshots(roleId: RoleId?): Flow<Result<Pair<List<AccountRole>, Map<String, PeriodReconciliationSnapshot>>>> =
+    override fun observeHistory(roleId: RoleId?): Flow<Result<ReconciliationHistory>> =
         combine(
             reconciliationRepository.observeAllEntries(),
             reconciliationRepository.observeAllMetas(),
-            observeRoles(),
-        ) { allEntries, allMetas, roles ->
-            runCatching {
-                val activeIds = accountRepository.activeAccounts()
-                    .asSequence()
-                    .filter { it.deletedAt == null }
-                    .map { it.id }
-                    .toSet()
+            management.observeAccountRoles(),
+        ) { allEntries, allMetas, roleResult ->
+            roleResult.mapCatching { roles ->
                 val snapshots = ReconciliationCalculator.computeChronologicalSnapshots(
                     allEntries = allEntries,
                     allMetas = allMetas.associateBy { it.period },
                     roleId = roleId,
                     now = now,
-                    activeAccountIds = activeIds,
                     roles = roles,
                 )
-                roles to snapshots
+                ReconciliationHistory(roles, snapshots, roleId, now)
             }
-        }
-
-    override fun observeAnnualReport(year: Int, roleId: RoleId?): Flow<Result<ReconciliationAnnualReport>> =
-        observeChronologicalSnapshots(roleId).map { result ->
-            result.map { (roles, snapshots) ->
-                ReconciliationCalculator.buildAnnualReport(
-                    year = year,
-                    roleId = roleId,
-                    periodSnapshots = snapshots,
-                    now = now,
-                    roles = roles,
-                )
-            }
-        }
-
-    override fun observePeriodSnapshot(period: String, roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>> =
-        observeChronologicalSnapshots(roleId).map { result ->
-            result.map { (roles, snapshots) ->
-                snapshots[period] ?: ReconciliationCalculator.emptySnapshot(period, now, roles)
-            }
-        }
+        }.flowOn(Dispatchers.Default)
 
     override fun observeLatestSnapshot(roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>> =
-        observeChronologicalSnapshots(roleId).map { result ->
-            result.map { (_, snapshots) ->
-                snapshots.values
-                    .filter(ReconciliationCalculator::isRecordedSnapshot)
-                    .maxByOrNull { it.period }
-            }
-        }
-
-    override fun observeAllPeriods(): Flow<List<String>> =
-        combine(
-            reconciliationRepository.observeAllEntries(),
-            reconciliationRepository.observeAllMetas(),
-        ) { entries, metas ->
-            (entries.map { it.period } + metas.filter { it.totalIncome.minor > 0L }.map { it.period })
-                .distinct()
-                .sortedDescending()
-        }
+        observeHistory(roleId).map { result -> result.map { it.latest() } }
 
     override suspend fun recordAccountUpdate(
         accountId: AccountId,
@@ -109,75 +66,27 @@ class SqlDelightReconciliationFacade(
         availableLimit: Money?,
         profitLoss: Money,
         syncToLiveAccount: Boolean,
-    ): Result<Unit> = runCatching {
-        val account = accountRepository.activeAccounts().find { it.id == accountId }
-            ?: error("账户不存在")
-
-        val updatedAccount = account.copy(
-            balance = balance,
-            availableLimit = availableLimit,
-            profitLoss = profitLoss,
-        )
-        val entry = buildEntryForAccount(updatedAccount, period)
-        val db = database
-        if (db != null) {
-            db.transaction {
-                if (syncToLiveAccount) {
-                    db.accountQueries.quickUpdateAccountFinance(
-                        balance_minor = balance.minor,
-                        available_limit_minor = availableLimit?.minor,
-                        profit_loss_minor = profitLoss.minor,
-                        updated_at = entry.createdAt.toEpochMilliseconds(),
-                        id = accountId,
-                    )
-                }
-                db.reconciliationQueries.deleteEntriesForPeriodAccount(
-                    period = entry.period,
-                    account_id = entry.accountId,
-                )
-                db.reconciliationQueries.insertEntry(
-                    id = entry.id,
-                    account_id = entry.accountId,
-                    period = entry.period,
-                    date = entry.date.toEpochMilliseconds(),
-                    credit_limit_minor = entry.creditLimit.minor,
-                    available_limit_minor = entry.availableLimit?.minor,
-                    debt_minor = entry.debt.minor,
-                    deposit_minor = entry.deposit.minor,
-                    investment_minor = entry.investment.minor,
-                    profit_loss_minor = entry.profitLoss.minor,
-                    owner_role = entry.ownerRole,
-                    created_at = entry.createdAt.toEpochMilliseconds(),
-                )
-            }
-        } else {
+    ): Result<Unit> = databaseResult {
+        database.transaction {
+            val account = accountRepository.account(accountId) ?: error("账户不存在")
+            val updated = account.copy(balance = balance, availableLimit = availableLimit, profitLoss = profitLoss)
             if (syncToLiveAccount) {
-                accountRepository.quickUpdateFinance(
-                    accountId = accountId,
-                    balance = balance,
-                    availableLimit = availableLimit,
-                    profitLoss = profitLoss,
-                )
+                accountRepository.quickUpdateFinance(accountId, balance, availableLimit, profitLoss)
             }
-            reconciliationRepository.recordEntry(entry)
+            reconciliationRepository.recordEntry(buildEntryForAccount(updated, period))
         }
     }
 
-    override suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference> = runCatching {
-        val db = database ?: return@runCatching MonthlyLedgerIncomeReference(
-            period = period,
-            roleIncomes = emptyMap(),
-        )
+    override suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference> = databaseResult {
         val parts = period.split("-")
         val year = parts.getOrNull(0)?.toIntOrNull() ?: error("无效账期: $period")
         val month = parts.getOrNull(1)?.toIntOrNull() ?: error("无效账期: $period")
-        val startDate = LocalDate(year, month, 1)
-        val nextMonthDate = if (month == 12) LocalDate(year + 1, 1, 1) else LocalDate(year, month + 1, 1)
-        val startMs = startDate.atStartOfDayIn(AppTimeZone).toEpochMilliseconds()
-        val endMs = nextMonthDate.atStartOfDayIn(AppTimeZone).toEpochMilliseconds()
+        val monthRange = DateRange.ofMonth(year, month, AppTimeZone)
+        val startMs = monthRange.startInclusive.toEpochMilliseconds()
+        val endMs = monthRange.endExclusive.toEpochMilliseconds()
 
         val totals = mutableMapOf<RoleId, Long>()
-        db.transactionQueries.monthlyIncomeByRole(startMs, endMs).executeAsList().forEach { row ->
+        database.transactionQueries.monthlyIncomeByRole(startMs, endMs).executeAsList().forEach { row ->
             val rId = AccountRole.normalizeId(row.owner_role)
             totals[rId] = (totals[rId] ?: 0L) + row.total_minor
         }

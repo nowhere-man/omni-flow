@@ -2,7 +2,6 @@ package com.omniflow.core.data.repository
 
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.model.AppPreferenceKey
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.SystemDefaults
@@ -10,19 +9,12 @@ import com.omniflow.core.domain.repository.LedgerRepository
 import com.omniflow.core.domain.util.UuidGenerator
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.toLocalDateTime
 
 class SqlDelightLedgerRepository(
     private val database: OmniFlowDatabase,
     private val ids: UuidGenerator = UuidGenerator(),
     private val now: () -> Instant = { Clock.System.now() },
 ) : LedgerRepository {
-    override suspend fun activeLedgers(): List<Ledger> = database.ledgerQueries.activeLedgers()
-        .executeAsList()
-        .map { Ledger(id = it.id, name = it.name, coverKey = it.cover_key) }
-
     override suspend fun create(ledger: Ledger) {
         require(ledger.name.isNotBlank()) { "账本名称不能为空" }
         val timestamp = now().toEpochMilliseconds()
@@ -51,18 +43,16 @@ class SqlDelightLedgerRepository(
 
     override suspend fun update(ledger: Ledger) {
         require(ledger.name.isNotBlank()) { "账本名称不能为空" }
-        require(database.ledgerQueries.activeLedgerId(ledger.id).executeAsOneOrNull() != null) {
-            "账本不存在或已删除"
-        }
-        database.ledgerQueries.updateLedger(
+        val changed = database.ledgerQueries.updateLedger(
             name = ledger.name.trim(),
             cover_key = ledger.coverKey,
             updated_at = now().toEpochMilliseconds(),
             id = ledger.id,
-        )
+        ).value
+        require(changed == 1L) { "账本不存在或已删除" }
     }
 
-    override suspend fun archive(ledgerId: LedgerId) {
+    override suspend fun delete(ledgerId: LedgerId) {
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
             database.transactionQueries.accountBalanceDeltasForLedger(ledgerId).executeAsList().forEach { row ->
@@ -71,23 +61,23 @@ class SqlDelightLedgerRepository(
                     database.accountQueries.updateBalance(delta, timestamp, row.account_id)
                 }
             }
-            database.ledgerQueries.archiveLedger(timestamp, ledgerId)
-            database.ledgerQueries.archiveCategoriesForLedger(timestamp, ledgerId)
-            database.ledgerQueries.archiveTagsForLedger(timestamp, ledgerId)
-            database.ledgerQueries.archiveRulesForLedger(timestamp, ledgerId)
-            database.ledgerQueries.archiveTransactionsForLedger(timestamp, ledgerId)
-            database.budgetQueries.archiveBudgetsForLedger(deleted_at = timestamp, updated_at = timestamp, ledger_id = ledgerId)
-            if (database.appPreferenceQueries.preference(AppPreferenceKey.DefaultLedgerId)
-                    .executeAsOneOrNull() == ledgerId
-            ) {
-                database.appPreferenceQueries.deletePreference(AppPreferenceKey.DefaultLedgerId)
+            with(database.ledgerQueries) {
+                deleteLinksForLedger(ledgerId)
+                deleteTransactionsForLedger(ledgerId)
+                deleteMemoriesForLedger(ledgerId)
+                deleteRulesForLedger(ledgerId)
+                deleteTagsForLedger(ledgerId)
+                database.budgetQueries.deleteBudgetsForLedger(ledgerId)
+                deleteCategoriesForLedger(ledgerId)
+                deleteLedger(ledgerId)
+            }
+            with(database.appPreferenceQueries) {
+                deleteMatchingPreference(AppPreferenceKey.DefaultLedgerId, ledgerId)
+                deleteMatchingPreference(AppPreferenceKey.HomeLedgerScope, "ledger:$ledgerId")
+                deleteMatchingPreference(AppPreferenceKey.AnalyticsLedgerScope, "ledger:$ledgerId")
             }
         }
     }
-
-    override suspend fun defaultLedgerId(): LedgerId? = database.appPreferenceQueries
-        .preference(AppPreferenceKey.DefaultLedgerId)
-        .executeAsOneOrNull()
 
     override suspend fun setDefaultLedgerId(ledgerId: LedgerId?) {
         if (ledgerId == null) {
@@ -104,10 +94,4 @@ class SqlDelightLedgerRepository(
             updated_at = now().toEpochMilliseconds(),
         )
     }
-
-    private fun dayStart(timestamp: Long): Long = Instant.fromEpochMilliseconds(timestamp)
-        .toLocalDateTime(AppTimeZone)
-        .date
-        .atStartOfDayIn(AppTimeZone)
-        .toEpochMilliseconds()
 }

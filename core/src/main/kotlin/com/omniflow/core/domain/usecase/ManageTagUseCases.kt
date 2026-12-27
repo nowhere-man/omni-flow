@@ -24,6 +24,6 @@ class DeleteTagUseCase(
     private val tags: TagRepository,
 ) {
     suspend operator fun invoke(tagId: TagId): Result<Unit> = runCatching {
-        tags.archive(tagId)
+        tags.delete(tagId)
     }
 }

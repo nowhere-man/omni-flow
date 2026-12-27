@@ -2,6 +2,7 @@ package com.omniflow.core.data.facade
 
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
+import com.omniflow.core.data.local.databaseResult
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.AppPreferenceFacade
 import com.omniflow.core.domain.model.AnalyticsDefaultRange
@@ -17,6 +18,8 @@ import com.omniflow.core.domain.model.WeekStartDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 
@@ -30,30 +33,32 @@ class SqlDelightAppPreferenceFacade(
         .mapToList(Dispatchers.Default)
         .map { rows -> runCatching { decode(rows.associate { it.key to it.value_ }) } }
 
-    override suspend fun save(preferences: AppPreferences): Result<Unit> = runCatching {
-        val timestamp = now().toEpochMilliseconds()
-        database.transaction {
-            save(AppPreferenceKey.HomeLedgerScope, encode(preferences.homeLedgerScope), timestamp)
-            save(AppPreferenceKey.AnalyticsLedgerScope, encode(preferences.analyticsLedgerScope), timestamp)
-            save(AppPreferenceKey.TransactionDetailDisplayMode, preferences.transactionDetailDisplayMode.name, timestamp)
-            save(AppPreferenceKey.AppearanceMode, preferences.appearanceMode.name, timestamp)
-            save(AppPreferenceKey.ThemeColor, preferences.themeColor.name, timestamp)
-            save(AppPreferenceKey.SyncTarget, preferences.syncTarget?.name, timestamp)
-            save(AppPreferenceKey.BackupRetention, preferences.backupRetention.toString(), timestamp)
-            save(AppPreferenceKey.UserName, preferences.userName, timestamp)
-            save(AppPreferenceKey.DefaultAccountId, preferences.defaultAccountId, timestamp)
-            save(AppPreferenceKey.HapticFeedbackEnabled, preferences.hapticFeedbackEnabled.toString(), timestamp)
-            save(AppPreferenceKey.DefaultAnalyticsRange, preferences.defaultAnalyticsRange.name, timestamp)
-            save(AppPreferenceKey.WeekStartDay, preferences.weekStartDay.name, timestamp)
-            save(AppPreferenceKey.MonthStartDay, preferences.monthStartDay.toString(), timestamp)
-        }
-    }
+    private val writes = Mutex()
 
-    private fun save(key: String, value: String?, timestamp: Long) {
-        if (value == null) {
-            database.appPreferenceQueries.deletePreference(key)
-        } else {
-            database.appPreferenceQueries.upsertPreference(key, value, timestamp)
+    override suspend fun save(preferences: AppPreferences): Result<Unit> = writes.withLock {
+        databaseResult {
+            val timestamp = now().toEpochMilliseconds()
+            database.transaction {
+                val current = database.appPreferenceQueries.allPreferences().executeAsList().associate { it.key to it.value_ }
+                fun save(key: String, value: String?) {
+                    if (current[key] == value) return
+                    if (value == null) database.appPreferenceQueries.deletePreference(key)
+                    else database.appPreferenceQueries.upsertPreference(key, value, timestamp)
+                }
+                save(AppPreferenceKey.HomeLedgerScope, encode(preferences.homeLedgerScope))
+                save(AppPreferenceKey.AnalyticsLedgerScope, encode(preferences.analyticsLedgerScope))
+                save(AppPreferenceKey.TransactionDetailDisplayMode, preferences.transactionDetailDisplayMode.name)
+                save(AppPreferenceKey.AppearanceMode, preferences.appearanceMode.name)
+                save(AppPreferenceKey.ThemeColor, preferences.themeColor.name)
+                save(AppPreferenceKey.SyncTarget, preferences.syncTarget?.name)
+                save(AppPreferenceKey.BackupRetention, preferences.backupRetention.toString())
+                save(AppPreferenceKey.UserName, preferences.userName)
+                save(AppPreferenceKey.DefaultAccountId, preferences.defaultAccountId)
+                save(AppPreferenceKey.HapticFeedbackEnabled, preferences.hapticFeedbackEnabled.toString())
+                save(AppPreferenceKey.DefaultAnalyticsRange, preferences.defaultAnalyticsRange.name)
+                save(AppPreferenceKey.WeekStartDay, preferences.weekStartDay.name)
+                save(AppPreferenceKey.MonthStartDay, preferences.monthStartDay.toString())
+            }
         }
     }
 

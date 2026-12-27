@@ -27,7 +27,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
@@ -102,7 +101,6 @@ class AnalyticsViewModel(
                 }
             }
         }
-        observeAnalytics()
     }
 
     fun setScope(scope: LedgerScope) {
@@ -172,6 +170,11 @@ class AnalyticsViewModel(
 
     fun loadStatementTable(year: Int) {
         statementTableJob?.cancel()
+        val current = _uiState.value.dashboard?.yearStatement
+        if (current?.year == year) {
+            _uiState.value = _uiState.value.copy(statementTable = current)
+            return
+        }
         statementTableJob = viewModelScope.launch {
             analytics.statementTable(_uiState.value.scope, year).onSuccess { table ->
                 _uiState.value = _uiState.value.copy(statementTable = table)

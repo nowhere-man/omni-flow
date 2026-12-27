@@ -5,6 +5,7 @@ import com.omniflow.core.domain.model.CsvExportRequest
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
+import com.omniflow.core.domain.model.escapeCsv
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -28,8 +29,9 @@ class SqlDelightCsvExportFacadeTest {
         assertEquals(1, result.exportedCount)
         assertEquals(1_234L, result.totalExpenseMinor)
         assertEquals(0L, result.totalIncomeMinor)
-        assertTrue(result.csvContent.startsWith("\uFEFF时间,账本,收支类型,分类,账户,金额,标签,备注\n"))
-        assertTrue(result.csvContent.contains("日常,支出,餐饮,现金,12.34,工作餐,\"午餐, \"\"特惠\"\"\""))
+        val csv = buildString { result.writeTo(this) }
+        assertTrue(csv.startsWith("\uFEFF时间,账本,收支类型,分类,账户,金额,标签,备注\n"))
+        assertTrue(csv.contains("日常,支出,餐饮,现金,12.34,工作餐,\"午餐, \"\"特惠\"\"\""))
         assertEquals(1, result.previewRows.size)
         assertEquals("餐饮", result.previewRows.single().categoryName)
     }
@@ -68,9 +70,9 @@ class SqlDelightCsvExportFacadeTest {
 
     @Test
     fun escapesCsvSpecialCharacters() {
-        assertEquals("normal", SqlDelightCsvExportFacade.escapeCsv("normal"))
-        assertEquals("\"hello,world\"", SqlDelightCsvExportFacade.escapeCsv("hello,world"))
-        assertEquals("\"he said \"\"hi\"\"\"", SqlDelightCsvExportFacade.escapeCsv("he said \"hi\""))
-        assertEquals("\"line1\nline2\"", SqlDelightCsvExportFacade.escapeCsv("line1\nline2"))
+        assertEquals("normal", escapeCsv("normal"))
+        assertEquals("\"hello,world\"", escapeCsv("hello,world"))
+        assertEquals("\"he said \"\"hi\"\"\"", escapeCsv("he said \"hi\""))
+        assertEquals("\"line1\nline2\"", escapeCsv("line1\nline2"))
     }
 }

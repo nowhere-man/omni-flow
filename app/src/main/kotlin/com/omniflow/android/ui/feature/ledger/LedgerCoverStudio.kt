@@ -1,11 +1,7 @@
 package com.omniflow.android.ui.feature.ledger
 
-import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
-import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,8 +49,9 @@ import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.ledgerCoverGradient
 import com.omniflow.core.domain.model.LedgerCoverSpec
-import java.io.File
-import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,7 +59,8 @@ fun LedgerCoverStudioSheet(
     initialCoverKey: String?,
     ledgerName: String,
     onDismiss: () -> Unit,
-    onSaveCover: (String) -> Unit,
+    initialBitmap: Bitmap?,
+    onSaveCover: (String, Bitmap?) -> Unit,
     modifier: Modifier = Modifier,
     ledgerId: String = "",
 ) {
@@ -71,7 +69,10 @@ fun LedgerCoverStudioSheet(
         mutableStateOf(initialCoverKey ?: LedgerCoverSpec.fallback(ledgerId).encode())
     }
 
-    val parsed = remember(currentKey) { LedgerCoverSpec.parse(currentKey, ledgerId) }
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf(initialBitmap) }
+    var decoding by remember { mutableStateOf(false) }
+    val parsed = if (draft == null) LedgerCoverSpec.parse(currentKey, ledgerId) else null
 
     var selectedColor by remember(currentKey) {
         mutableStateOf(
@@ -93,13 +94,11 @@ fun LedgerCoverStudioSheet(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? ->
         if (uri != null) {
-            val fileName = saveLedgerCoverFromUri(context, uri)
-            if (fileName != null) {
-                // 若旧封面是自定义图，删除旧图
-                if (currentKey.startsWith("custom:")) {
-                    deleteLedgerCoverFile(context, currentKey)
-                }
-                currentKey = LedgerCoverSpec.Custom(fileName).encode()
+            scope.launch {
+                decoding = true
+                val bitmap = withContext(Dispatchers.IO) { decodeLedgerCover(context, uri) }
+                if (bitmap != null) draft = bitmap
+                decoding = false
             }
         }
     }
@@ -108,10 +107,11 @@ fun LedgerCoverStudioSheet(
         title = "封面工坊",
         onDismiss = onDismiss,
         onSave = {
-            onSaveCover(currentKey)
+            onSaveCover(currentKey, draft)
             onDismiss()
         },
         saveText = "确定",
+        saveEnabled = !decoding,
         modifier = modifier,
     ) {
         Column(
@@ -123,6 +123,7 @@ fun LedgerCoverStudioSheet(
                 LedgerCoverPreview(
                     name = ledgerName.ifBlank { "账本名" },
                     coverKey = currentKey,
+                    draft = draft,
                     ledgerId = ledgerId,
                 )
             }
@@ -174,6 +175,7 @@ fun LedgerCoverStudioSheet(
                             )
                             .clickable {
                                 selectedColor = colorKey
+                                draft = null
                                 currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
                             },
                         contentAlignment = Alignment.Center,
@@ -212,6 +214,7 @@ fun LedgerCoverStudioSheet(
                         selected = parsed is LedgerCoverSpec.Preset && selectedPattern == pKey,
                         onClick = {
                             selectedPattern = pKey
+                            draft = null
                             currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
                         },
                         label = { Text(patternLabels[pKey] ?: pKey) },
@@ -252,6 +255,7 @@ fun LedgerCoverStudioSheet(
                                         .size(48.dp)
                                         .clickable {
                                             selectedIcon = iKey
+                                            draft = null
                                             currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
                                         },
                                 ) {
@@ -273,57 +277,5 @@ fun LedgerCoverStudioSheet(
                 }
             }
         }
-    }
-}
-
-internal fun saveLedgerCoverFromUri(context: Context, uri: Uri): String? = runCatching {
-    val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ ->
-            decoder.isMutableRequired = true
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-        }
-    } else {
-        @Suppress("DEPRECATION")
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-    } ?: return null
-
-    // 3:4 居中裁剪
-    val targetRatio = 3f / 4f
-    val currentRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-    val (cropW, cropH) = if (currentRatio > targetRatio) {
-        Pair((bitmap.height * targetRatio).toInt(), bitmap.height)
-    } else {
-        Pair(bitmap.width, (bitmap.width / targetRatio).toInt())
-    }
-    val startX = (bitmap.width - cropW) / 2
-    val startY = (bitmap.height - cropH) / 2
-    val cropped = Bitmap.createBitmap(bitmap, startX, startY, cropW, cropH)
-
-    // 降采样: 最长边 <= 720px
-    val maxDim = maxOf(cropW, cropH)
-    val scaled = if (maxDim > 720) {
-        val scale = 720f / maxDim
-        Bitmap.createScaledBitmap(cropped, (cropW * scale).toInt(), (cropH * scale).toInt(), true)
-    } else {
-        cropped
-    }
-
-    val dir = File(context.filesDir, "ledger_covers")
-    if (!dir.exists()) dir.mkdirs()
-    val fileName = "cover_${System.currentTimeMillis()}.jpg"
-    val file = File(dir, fileName)
-    FileOutputStream(file).use { out ->
-        scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
-    }
-    fileName
-}.getOrNull()
-
-internal fun deleteLedgerCoverFile(context: Context, coverKey: String?) {
-    if (coverKey == null || !coverKey.startsWith("custom:")) return
-    val fileName = coverKey.removePrefix("custom:").trim()
-    if (fileName.isEmpty()) return
-    runCatching {
-        val file = File(context.filesDir, "ledger_covers/$fileName")
-        if (file.exists()) file.delete()
     }
 }

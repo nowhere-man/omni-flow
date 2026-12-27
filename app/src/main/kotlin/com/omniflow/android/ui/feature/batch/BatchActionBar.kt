@@ -27,23 +27,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.CategoryPickerSheet
 import com.omniflow.android.ui.OmniRadius
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.Category
+import com.omniflow.core.domain.model.Ledger
+import com.omniflow.core.domain.model.TransactionType
+
+internal class BatchCallbacks(
+    val delete: (List<String>) -> Unit,
+    val changeCategory: (List<String>, String) -> Unit,
+    val changeAccount: (List<String>, String) -> Unit,
+    val changeLedger: (List<String>, String) -> Unit,
+)
 
 @Composable
-fun BatchActionBar(
-    selectedCount: Int,
-    totalCount: Int,
-    isAllSelected: Boolean,
-    onSelectAllToggle: () -> Unit,
-    onBatchDelete: () -> Unit,
-    onBatchChangeCategory: () -> Unit,
-    onBatchChangeAccount: () -> Unit,
-    onBatchChangeLedger: () -> Unit,
-    onExit: () -> Unit,
+internal fun BatchActionBar(
+    selection: BatchSelectionState,
+    accounts: List<Account>,
+    categories: List<Category>,
+    ledgers: List<Ledger>,
+    callbacks: BatchCallbacks,
     modifier: Modifier = Modifier,
 ) {
+    if (!selection.isActive) return
+    val dismiss = { selection.dialog = null }
+    val selectedCount = selection.count
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -71,12 +83,12 @@ fun BatchActionBar(
                 )
                 Spacer(Modifier.weight(1f))
                 TextButton(
-                    onClick = onSelectAllToggle,
+                    onClick = selection::toggleAll,
                     shape = OmniShapeTokens.textButton,
                 ) {
-                    Text(if (isAllSelected) "取消全选" else "全选")
+                    Text(if (selection.isAllSelected) "取消全选" else "全选")
                 }
-                IconButton(onClick = onExit, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = selection::clear, modifier = Modifier.size(40.dp)) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "退出多选",
@@ -93,7 +105,7 @@ fun BatchActionBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
-                    onClick = onBatchChangeCategory,
+                    onClick = { selection.dialog = BatchDialog.CATEGORY },
                     enabled = selectedCount > 0,
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
@@ -102,7 +114,7 @@ fun BatchActionBar(
                 }
 
                 OutlinedButton(
-                    onClick = onBatchChangeAccount,
+                    onClick = { selection.dialog = BatchDialog.ACCOUNT },
                     enabled = selectedCount > 0,
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
@@ -111,7 +123,7 @@ fun BatchActionBar(
                 }
 
                 OutlinedButton(
-                    onClick = onBatchChangeLedger,
+                    onClick = { selection.dialog = BatchDialog.LEDGER },
                     enabled = selectedCount > 0,
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
@@ -120,7 +132,7 @@ fun BatchActionBar(
                 }
 
                 Button(
-                    onClick = onBatchDelete,
+                    onClick = { selection.dialog = BatchDialog.DELETE },
                     enabled = selectedCount > 0,
                     modifier = Modifier.height(36.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -130,5 +142,32 @@ fun BatchActionBar(
                 }
             }
         }
+    }
+
+    when (selection.dialog) {
+        BatchDialog.DELETE -> BatchDeleteConfirmDialog(
+            count = selectedCount,
+            onConfirm = { callbacks.delete(selection.takeSelected()) },
+            onDismiss = dismiss,
+        )
+        BatchDialog.ACCOUNT -> BatchAccountPickerDialog(
+            accounts = accounts,
+            onSelect = { callbacks.changeAccount(selection.takeSelected(), it) },
+            onDismiss = dismiss,
+        )
+        BatchDialog.LEDGER -> BatchLedgerPickerDialog(
+            ledgers = ledgers,
+            onSelect = { callbacks.changeLedger(selection.takeSelected(), it) },
+            onDismiss = dismiss,
+        )
+        BatchDialog.CATEGORY -> CategoryPickerSheet(
+            title = "批量修改分类",
+            categories = categories,
+            selectedCategoryId = null,
+            initialType = TransactionType.EXPENSE,
+            onSelected = { id, _ -> callbacks.changeCategory(selection.takeSelected(), id) },
+            onDismiss = dismiss,
+        )
+        null -> Unit
     }
 }

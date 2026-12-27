@@ -1,9 +1,13 @@
 package com.omniflow.android
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,6 +23,18 @@ class WebDavHttpClientTest {
     @AfterTest
     fun tearDown() {
         server.shutdown()
+    }
+
+    @Test
+    fun connectionCheckReturnsHttpErrorsAndPropagatesCancellation() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(207))
+        server.enqueue(MockResponse().setResponseCode(403))
+        val endpoint = server.url("/").toString()
+        assertTrue(WebDavSyncAdapter.testConnection(endpoint, "", "").isSuccess)
+        val failed = WebDavSyncAdapter.testConnection(endpoint, "", "")
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("403"))
+        assertFailsWith<CancellationException> { networkResult { throw CancellationException() } }
+        Unit
     }
 
     @Test

@@ -1,14 +1,11 @@
 package com.omniflow.core.data.repository
 
-import app.cash.sqldelight.coroutines.asFlow
-import app.cash.sqldelight.coroutines.mapToList
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.repository.AccountRoleRepository
 import com.omniflow.core.domain.util.UuidGenerator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
@@ -25,16 +22,6 @@ class SqlDelightAccountRoleRepository(
             AccountRole(id = it.id, name = it.name, sortOrder = it.sort_order.toInt())
         }
     }
-
-    override fun observeActiveRoles(): Flow<List<AccountRole>> =
-        database.accountRoleQueries.activeRoles()
-            .asFlow()
-            .mapToList(Dispatchers.Default)
-            .map { rows ->
-                if (rows.isEmpty()) AccountRole.DefaultRoles else rows.map {
-                    AccountRole(id = it.id, name = it.name, sortOrder = it.sort_order.toInt())
-                }
-            }
 
     override suspend fun create(name: String): AccountRole {
         val trimmed = name.trim()
@@ -85,10 +72,15 @@ class SqlDelightAccountRoleRepository(
                 target_role_id = fallbackRoleId,
                 from_role_id = roleId,
             )
-            database.accountRoleQueries.archiveRole(
-                deleted_at = timestamp,
-                id = roleId,
-            )
+            with(database.reconciliationQueries) {
+                allMetas().executeAsList().forEach { meta ->
+                    val incomes = decodeRoleIncomes(meta.role_incomes_json).toMutableMap()
+                    val amount = incomes.remove(roleId) ?: return@forEach
+                    incomes[fallbackRoleId] = (incomes[fallbackRoleId] ?: Money.Zero) + amount
+                    upsertMeta(meta.period, encodeRoleIncomes(incomes), meta.notes, meta.created_at, timestamp)
+                }
+            }
+            database.accountRoleQueries.deleteRole(roleId)
         }
     }
 
@@ -109,8 +101,6 @@ class SqlDelightAccountRoleRepository(
                 )
             }
         }
-        return database.accountRoleQueries.activeRoles().executeAsList().map {
-            AccountRole(id = it.id, name = it.name, sortOrder = it.sort_order.toInt())
-        }
+        return AccountRole.DefaultRoles
     }
 }

@@ -211,7 +211,7 @@ internal fun AccountSheet(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除账户“${account.name}”？") },
-            text = { Text("此操作无法撤销。") },
+            text = { Text("有流水时请先迁移。删除账户会同时删除该账户的对账记录，保留月度收入和备注。此操作无法撤销。") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete(account.id) }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)

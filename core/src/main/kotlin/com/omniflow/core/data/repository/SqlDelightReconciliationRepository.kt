@@ -16,39 +16,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 
 class SqlDelightReconciliationRepository(
     private val database: OmniFlowDatabase,
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReconciliationRepository {
-    private val json: Json = Json
-    override suspend fun recordEntry(entry: ReconciliationEntry) {
-        database.transaction {
-            database.reconciliationQueries.deleteEntriesForPeriodAccount(
-                period = entry.period,
-                account_id = entry.accountId,
-            )
-            database.reconciliationQueries.insertEntry(
-                id = entry.id,
-                account_id = entry.accountId,
-                period = entry.period,
-                date = entry.date.toEpochMilliseconds(),
-                credit_limit_minor = entry.creditLimit.minor,
-                available_limit_minor = entry.availableLimit?.minor,
-                debt_minor = entry.debt.minor,
-                deposit_minor = entry.deposit.minor,
-                investment_minor = entry.investment.minor,
-                profit_loss_minor = entry.profitLoss.minor,
-                owner_role = AccountRole.normalizeId(entry.ownerRole),
-                created_at = entry.createdAt.toEpochMilliseconds(),
-            )
-        }
+    override fun recordEntry(entry: ReconciliationEntry) {
+        database.reconciliationQueries.insertEntry(
+            id = entry.id,
+            account_id = entry.accountId,
+            period = entry.period,
+            date = entry.date.toEpochMilliseconds(),
+            credit_limit_minor = entry.creditLimit.minor,
+            available_limit_minor = entry.availableLimit?.minor,
+            debt_minor = entry.debt.minor,
+            deposit_minor = entry.deposit.minor,
+            investment_minor = entry.investment.minor,
+            profit_loss_minor = entry.profitLoss.minor,
+            owner_role = AccountRole.normalizeId(entry.ownerRole),
+            created_at = entry.createdAt.toEpochMilliseconds(),
+        )
     }
 
     override suspend fun entriesForPeriod(period: String): List<ReconciliationEntry> =
@@ -68,13 +57,9 @@ class SqlDelightReconciliationRepository(
 
     override suspend fun upsertMeta(meta: MonthlyReconciliationMeta) {
         val timestamp = now().toEpochMilliseconds()
-        val nonZero = meta.roleIncomes.filterValues { it.minor != 0L }
-        val encodedJson = JsonObject(
-            nonZero.mapValues { (_, amount) -> JsonPrimitive(amount.minor) },
-        ).toString()
         database.reconciliationQueries.upsertMeta(
             period = meta.period,
-            role_incomes_json = encodedJson,
+            role_incomes_json = encodeRoleIncomes(meta.roleIncomes),
             notes = meta.notes,
             created_at = timestamp,
             updated_at = timestamp,
@@ -114,17 +99,10 @@ class SqlDelightReconciliationRepository(
         notes = row.notes,
         updatedAt = Instant.fromEpochMilliseconds(row.updated_at),
     )
-
-    private fun decodeRoleIncomes(rawJson: String): Map<RoleId, Money> {
-        if (rawJson.isBlank()) return emptyMap()
-        val obj = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull() ?: return emptyMap()
-        return buildMap {
-            obj.forEach { (key, value) ->
-                val minor = value.jsonPrimitive.longOrNull ?: return@forEach
-                if (minor != 0L) {
-                    put(AccountRole.normalizeId(key), Money(minor))
-                }
-            }
-        }
-    }
 }
+
+internal fun encodeRoleIncomes(incomes: Map<RoleId, Money>) =
+    Json.encodeToString(incomes.filterValues { it.minor != 0L }.mapValues { it.value.minor })
+
+internal fun decodeRoleIncomes(raw: String): Map<RoleId, Money> =
+    Json.decodeFromString<Map<RoleId, Long>>(raw).mapValues { Money(it.value) }

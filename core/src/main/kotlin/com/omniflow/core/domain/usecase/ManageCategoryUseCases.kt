@@ -26,7 +26,7 @@ class DeleteCategoryUseCase(
     private val categories: CategoryRepository,
 ) {
     suspend operator fun invoke(categoryId: CategoryId): Result<Unit> = runCatching {
-        categories.archive(categoryId)
+        categories.delete(categoryId)
     }
 }
 

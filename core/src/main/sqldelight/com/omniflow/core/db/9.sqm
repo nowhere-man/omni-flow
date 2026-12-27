@@ -1,6 +1,0 @@
-DROP TABLE IF EXISTS account_balance_record;
-
-CREATE INDEX IF NOT EXISTS transaction_record_account_id ON transaction_record(account_id);
-CREATE INDEX IF NOT EXISTS transaction_record_category_id ON transaction_record(category_id);
-CREATE INDEX IF NOT EXISTS transaction_tag_tag_id ON transaction_tag(tag_id);
-CREATE INDEX IF NOT EXISTS idx_reconciliation_entry_period_account ON reconciliation_entry(period, account_id);

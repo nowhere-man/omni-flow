@@ -1,9 +1,9 @@
 package com.omniflow.core.data
 
+import com.omniflow.core.data.facade.SqlDelightManagementFacade
 import com.omniflow.core.data.facade.SqlDelightReconciliationFacade
 import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.data.repository.SqlDelightAccountRepository
-import com.omniflow.core.data.repository.SqlDelightInitialDataRepository
 import com.omniflow.core.data.repository.SqlDelightReconciliationRepository
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
@@ -25,7 +25,7 @@ class SqlDelightReconciliationFacadeTest {
         val database = createJvmDatabase()
         val accountRepo = SqlDelightAccountRepository(database) { Instant.fromEpochMilliseconds(1_000) }
         val reconciliationRepo = SqlDelightReconciliationRepository(database) { Instant.fromEpochMilliseconds(1_000) }
-        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo)
+        val facade = SqlDelightReconciliationFacade(reconciliationRepo, accountRepo, database, SqlDelightManagementFacade(database))
         return Triple(facade, reconciliationRepo, accountRepo)
     }
 
@@ -101,10 +101,10 @@ class SqlDelightReconciliationFacadeTest {
             )
         }
 
-        val reportResult = facade.observeAnnualReport(2025, null).first()
+        val reportResult = facade.observeHistory(null).first()
         assertTrue(reportResult.isSuccess)
 
-        val report = reportResult.getOrThrow()
+        val report = reportResult.getOrThrow().annualReport(2025)
         assertEquals(2025, report.year)
         assertEquals(12, report.monthlySnapshots.size)
 
@@ -118,11 +118,11 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals(Money(30_000_00), report.yearEndNetAssets)
 
         // Role filtering: Husband annual income = 20k * 12 = 240k
-        val husbandReport = facade.observeAnnualReport(2025, AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow()
+        val husbandReport = facade.observeHistory(AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow().annualReport(2025)
         assertEquals(Money(240_000_00), husbandReport.totalAnnualIncome)
 
         // Wife annual income = 15k * 12 = 180k
-        val wifeReport = facade.observeAnnualReport(2025, AccountRole.DEFAULT_WIFE_ID).first().getOrThrow()
+        val wifeReport = facade.observeHistory(AccountRole.DEFAULT_WIFE_ID).first().getOrThrow().annualReport(2025)
         assertEquals(Money(180_000_00), wifeReport.totalAnnualIncome)
     }
 
@@ -197,7 +197,7 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals(1, reconciliationRepo.entriesForPeriod("2026-03").size)
 
         // In period snapshot: should ONLY count the latest entry (30,000.00), NOT 10k + 20k + 30k = 60k
-        val snapshot = facade.observePeriodSnapshot("2026-03", null).first().getOrThrow()
+        val snapshot = facade.observeHistory(null).first().getOrThrow().period("2026-03")
         assertNotNull(snapshot)
         assertEquals(Money(30_000_00), snapshot.totalAssets)
         assertEquals(Money(30_000_00), snapshot.netAssets)
@@ -205,7 +205,7 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals("up-3", snapshot.accountEntries[0].id)
 
         // In annual report: should also only count the latest 30,000.00
-        val annual = facade.observeAnnualReport(2026, null).first().getOrThrow()
+        val annual = facade.observeHistory(null).first().getOrThrow().annualReport(2026)
         val marchSnapshot = annual.monthlySnapshots[2] // March is index 2
         assertEquals(Money(30_000_00), marchSnapshot.totalAssets)
         assertEquals(Money(30_000_00), marchSnapshot.netAssets)
@@ -279,7 +279,7 @@ class SqlDelightReconciliationFacadeTest {
             ),
         )
 
-        val febSnapshot = facade.observePeriodSnapshot("2026-02", null).first().getOrThrow()
+        val febSnapshot = facade.observeHistory(null).first().getOrThrow().period("2026-02")
         assertNotNull(febSnapshot)
         assertEquals(Money(112_000_00), febSnapshot.netAssets)
         assertEquals(Money(12_000_00), febSnapshot.netSavings)
@@ -360,7 +360,7 @@ class SqlDelightReconciliationFacadeTest {
             ),
         )
 
-        val fullSnapshot = facade.observePeriodSnapshot("2026-06", null).first().getOrThrow()
+        val fullSnapshot = facade.observeHistory(null).first().getOrThrow().period("2026-06")
         assertNotNull(fullSnapshot)
         // Husband: assets = 50k, liab = 5k, net = 45k
         val hSum = fullSnapshot.summaryFor(AccountRole.DEFAULT_HUSBAND_ID)!!
@@ -386,7 +386,7 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals(Money(323_000_00), fullSnapshot.netAssets)
 
         // Filtered Husband view: only 50k / 5k, FAMILY is NOT mixed into HUSBAND
-        val husbandSnapshot = facade.observePeriodSnapshot("2026-06", AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow()
+        val husbandSnapshot = facade.observeHistory(AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow().period("2026-06")
         assertNotNull(husbandSnapshot)
         assertEquals(Money(50_000_00), husbandSnapshot.totalAssets)
         assertEquals(Money(5_000_00), husbandSnapshot.totalLiabilities)
@@ -444,7 +444,7 @@ class SqlDelightReconciliationFacadeTest {
             ),
         )
 
-        val report = facade.observeAnnualReport(2026, null).first().getOrThrow()
+        val report = facade.observeHistory(null).first().getOrThrow().annualReport(2026)
         // Year end net assets should be from February (-50,000.00), NOT fallback to 0
         assertEquals(Money(-50_000_00), report.yearEndNetAssets)
     }
@@ -491,7 +491,7 @@ class SqlDelightReconciliationFacadeTest {
             ),
         )
 
-        val periods = facade.observeAllPeriods().first()
+        val periods = facade.observeHistory(null).first().getOrThrow().recordedPeriods
         assertEquals(listOf("2025-12", "2025-10"), periods)
     }
 

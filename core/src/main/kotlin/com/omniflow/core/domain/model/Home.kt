@@ -50,26 +50,11 @@ data class TransactionRecordDetail(
     val tagNames: List<String>,
 )
 
-fun Transaction.toRecordDetail(
-    ledgers: List<Ledger>,
-    accounts: List<Account>,
-    categories: List<Category>,
-    tags: List<Tag>,
-): TransactionRecordDetail {
-    val selectedCategory = categories.firstOrNull { it.id == categoryId }
-    val primaryCategory = selectedCategory?.parentId
-        ?.let { parentId -> categories.firstOrNull { it.id == parentId } }
-        ?: selectedCategory
-    return TransactionRecordDetail(
-        transaction = this,
-        ledgerName = ledgers.firstOrNull { it.id == ledgerId }?.name ?: "未知账本",
-        accountName = accounts.firstOrNull { it.id == accountId }?.name ?: "未知账户",
-        primaryCategoryName = primaryCategory?.name ?: "未分类",
-        secondaryCategoryName = selectedCategory?.takeIf { it.parentId != null }?.name,
-        categoryIconKey = primaryCategory?.iconKey ?: selectedCategory?.iconKey,
-        tagNames = tags.filter { it.id in tagIds }.map { it.name },
-    )
-}
+data class TransactionActivity(
+    val count: Int,
+    val summary: TransactionSummary,
+    val recent: List<TransactionListItem>,
+)
 
 data class DayTransactionGroup(
     val date: LocalDate,
@@ -81,14 +66,14 @@ data class DayTransactionGroup(
 fun List<TransactionListItem>.groupByDay(timeZone: TimeZone = AppTimeZone): List<DayTransactionGroup> =
     groupBy { it.occurredAt.toLocalDateTime(timeZone).date }
         .map { (date, entries) ->
-            val counted = entries.filterNot(TransactionListItem::isExcluded)
+            fun total(type: TransactionType) = Money(entries.sumOf {
+                if (it.type == type && !it.isExcluded) it.amount.minor else 0L
+            })
             DayTransactionGroup(
                 date = date,
                 items = entries,
-                expenseTotal = counted.filter { it.type == TransactionType.EXPENSE }
-                    .fold(Money.Zero) { total, item -> total + item.amount },
-                incomeTotal = counted.filter { it.type == TransactionType.INCOME }
-                    .fold(Money.Zero) { total, item -> total + item.amount },
+                expenseTotal = total(TransactionType.EXPENSE),
+                incomeTotal = total(TransactionType.INCOME),
             )
         }
         .sortedByDescending(DayTransactionGroup::date)

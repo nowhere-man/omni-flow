@@ -1,18 +1,21 @@
 package com.omniflow.core.domain
 
+import com.omniflow.core.data.facade.SqlDelightBudgetFacade
+import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.domain.model.Budget
 import com.omniflow.core.domain.model.Category
+import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
-import com.omniflow.core.domain.model.buildBudgetProgress
 import com.omniflow.core.domain.model.calculateDailyAllowance
-import kotlinx.datetime.Instant
-import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 
 class BudgetProgressTest {
     private val categories = listOf(
@@ -73,20 +76,6 @@ class BudgetProgressTest {
     }
 
     @Test
-    fun skipsOrphanedBudgetsWhoseCategoryWasDeleted() {
-        val progress = buildBudgetProgress(
-            budgets = listOf(
-                budget("b1", null, 100_000),
-                budget("b2", "deleted-cat", 20_000),
-            ),
-            categories = categories,
-            monthTransactions = emptyList(),
-        )
-        assertEquals(1, progress.size)
-        assertEquals("总预算", progress.single().name)
-    }
-
-    @Test
     fun calculateDailyAllowanceCalculatesCorrectlyForMidMonth() {
         // 11 月有 30 天，11 月 14 日还剩 30 - 14 + 1 = 17 天
         val allowance = calculateDailyAllowance(
@@ -137,26 +126,24 @@ class BudgetProgressTest {
         type = TransactionType.EXPENSE,
     )
 
-    private fun transaction(
-        categoryId: String,
-        minor: Long,
-        type: TransactionType,
-        excluded: Boolean = false,
-    ) = TransactionListItem(
-        id = "t-$categoryId-$minor",
-        ledgerId = "ledger",
-        ledgerName = "账本",
-        accountId = "account",
-        accountName = "现金",
-        categoryId = categoryId,
-        categoryName = categoryId,
-        primaryCategoryName = categoryId,
-        categoryIconKey = null,
-        amount = Money(minor),
-        type = type,
-        occurredAt = Instant.fromEpochMilliseconds(1_000),
-        note = null,
-        isExcluded = excluded,
-        source = null,
-    )
+    private data class ExpenseRow(val category: String, val amount: Long, val type: TransactionType, val excluded: Boolean)
+
+    private fun transaction(categoryId: String, minor: Long, type: TransactionType, excluded: Boolean = false) =
+        ExpenseRow(categoryId, minor, type, excluded)
+
+    private fun buildBudgetProgress(budgets: List<Budget>, categories: List<Category>, monthTransactions: List<ExpenseRow>) = runBlocking {
+        val db = createJvmDatabase()
+        db.ledgerQueries.insertLedger("ledger", "test", null, 1, 1)
+        db.accountQueries.insertAccount("account", "test", "CASH", "banknote", null, null, 0, 0, null, 0, "FAMILY", 1, 1, 1)
+        categories.forEach { db.categoryQueries.insertCategory(it.id, "ledger", it.parentId, it.name, it.iconKey, it.type.name, 1, 1) }
+        monthTransactions.forEachIndexed { i, row ->
+            db.transactionQueries.insertTransaction(
+                "tx-$i", "ledger", "account", row.category, row.amount, row.type.name, 1000,
+                null, if (row.excluded) 1 else 0, null, null, 1, 1,
+            )
+        }
+        val facade = SqlDelightBudgetFacade(db)
+        budgets.forEach { facade.save(null, "ledger", it.categoryId, it.amount).getOrThrow() }
+        facade.observeProgress("ledger", DateRange(Instant.fromEpochMilliseconds(0), Instant.fromEpochMilliseconds(2000))).first()
+    }
 }

@@ -15,5 +15,4 @@ data class Rule(
     val actionType: RuleActionType,
     val actionValue: String,
     val priority: Int,
-    val deletedAt: kotlinx.datetime.Instant? = null,
 )

@@ -7,17 +7,11 @@ CREATE TABLE reminder (
     schedule_value TEXT NOT NULL,
     paused INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
-CREATE INDEX reminder_active_schedule ON reminder(deleted_at, paused, schedule_kind);
-
 activeReminders:
-SELECT * FROM reminder WHERE deleted_at IS NULL ORDER BY paused, name;
-
-activeReminderId:
-SELECT id FROM reminder WHERE id = :id AND deleted_at IS NULL;
+SELECT * FROM reminder ORDER BY paused, name;
 
 insertReminder:
 INSERT INTO reminder(
@@ -35,8 +29,7 @@ SET type = :type,
     schedule_value = :schedule_value,
     paused = :paused,
     updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
-archiveReminder:
-UPDATE reminder SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE id = :id AND deleted_at IS NULL;
+deleteReminder:
+DELETE FROM reminder WHERE id = :id;

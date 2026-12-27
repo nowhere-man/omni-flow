@@ -36,10 +36,7 @@ class SqlDelightRuleRepository(
 
     override suspend fun update(rule: Rule) {
         validateRule(rule)
-        require(database.ruleQueries.activeRuleIdForLedger(rule.id, rule.ledgerId).executeAsOneOrNull() != null) {
-            "规则不存在或已删除"
-        }
-        database.ruleQueries.updateRule(
+        val changed = database.ruleQueries.updateRule(
             name = rule.name.trim(),
             condition_type = rule.conditionType.name,
             condition_value = rule.conditionValue.trim(),
@@ -49,7 +46,8 @@ class SqlDelightRuleRepository(
             updated_at = now().toEpochMilliseconds(),
             id = rule.id,
             ledger_id = rule.ledgerId,
-        )
+        ).value
+        require(changed == 1L) { "规则不存在或已删除" }
     }
 
     override suspend fun reorder(ledgerId: String, orderedIds: List<RuleId>) {
@@ -61,26 +59,15 @@ class SqlDelightRuleRepository(
         database.transaction {
             orderedIds.forEachIndexed { priority, id ->
                 val rule = active.getValue(id)
-                database.ruleQueries.updateRule(
-                    name = rule.name,
-                    condition_type = rule.conditionType.name,
-                    condition_value = rule.conditionValue,
-                    action_type = rule.actionType.name,
-                    action_value = rule.actionValue,
-                    priority = priority.toLong(),
-                    updated_at = timestamp,
-                    id = id,
-                    ledger_id = ledgerId,
-                )
+                if (rule.priority != priority) {
+                    database.ruleQueries.updateRulePriority(priority.toLong(), timestamp, id)
+                }
             }
         }
     }
 
-    override suspend fun archive(ruleId: RuleId) {
-        require(database.ruleQueries.activeRule(ruleId).executeAsOneOrNull() != null) {
-            "规则不存在或已删除"
-        }
-        database.ruleQueries.archiveRule(now().toEpochMilliseconds(), ruleId)
+    override suspend fun delete(ruleId: RuleId) {
+        require(database.ruleQueries.deleteRule(ruleId).value == 1L) { "规则不存在或已删除" }
     }
 
     private fun validateRule(rule: Rule) {
@@ -109,6 +96,5 @@ class SqlDelightRuleRepository(
         actionType = RuleActionType.valueOf(row.action_type),
         actionValue = row.action_value,
         priority = row.priority.toInt(),
-        deletedAt = row.deleted_at?.let(Instant::fromEpochMilliseconds),
     )
 }

@@ -40,6 +40,7 @@ import com.omniflow.core.domain.model.hourMinuteText
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CategoryDetailScreen(
+    categoryId: String,
     state: EntityDetailUiState,
     moreState: MoreUiState,
     onBack: () -> Unit,
@@ -48,7 +49,7 @@ internal fun CategoryDetailScreen(
     onSeeAll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(state.entityId) { onLoad() }
+    LaunchedEffect(categoryId) { onLoad() }
     val category = moreState.categories.firstOrNull { it.id == state.entityId }
         ?: state.items.firstOrNull()?.let { sample ->
             Category(
@@ -61,7 +62,7 @@ internal fun CategoryDetailScreen(
             )
         }
     val subcategories = moreState.categories.filter { it.parentId == state.entityId }
-    val recent = state.items.take(10)
+    val recent = state.items
 
     OmniSubPageScaffold(
         title = category?.name ?: "分类详情",

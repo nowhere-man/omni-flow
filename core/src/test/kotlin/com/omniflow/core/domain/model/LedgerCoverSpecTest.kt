@@ -7,18 +7,8 @@ import kotlin.test.assertTrue
 
 class LedgerCoverSpecTest {
     @Test
-    fun parsesLegacyKeysCorrectly() {
-        val daily = LedgerCoverSpec.parse("cover-daily")
-        assertIs<LedgerCoverSpec.Preset>(daily)
-        assertEquals("daily", daily.colorKey)
-        assertEquals("grid", daily.patternKey)
-        assertEquals("shopping-bag", daily.iconKey)
-
-        val invest = LedgerCoverSpec.parse("cover-invest")
-        assertIs<LedgerCoverSpec.Preset>(invest)
-        assertEquals("invest", invest.colorKey)
-        assertEquals("diagonal", invest.patternKey)
-        assertEquals("chart-line", invest.iconKey)
+    fun rejectsCustomPathsOutsideCoverDirectory() {
+        assertIs<LedgerCoverSpec.Preset>(LedgerCoverSpec.parse("custom:cover_a/../../other.jpg"))
     }
 
     @Test

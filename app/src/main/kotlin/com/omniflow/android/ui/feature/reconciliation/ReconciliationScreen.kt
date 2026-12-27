@@ -48,6 +48,8 @@ import com.omniflow.android.ui.feature.asset.AssetAccountSectionHeader
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountId
+import com.omniflow.core.domain.model.AccountSnapshotItem
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 
@@ -65,6 +67,13 @@ internal fun ReconciliationScreen(
     var showPeriodPicker by remember { mutableStateOf(false) }
     var auditTargetAccounts by remember { mutableStateOf<List<Account>?>(null) }
     var auditInitialIndex by remember { mutableStateOf(0) }
+    val itemsByAccount = remember(state.periodSnapshot?.accountItems) {
+        state.periodSnapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
+    }
+    val auditAccount: (Account) -> Unit = { account ->
+        auditTargetAccounts = listOf(account)
+        auditInitialIndex = 0
+    }
 
     OmniSubPageScaffold(
         title = "对账中心",
@@ -197,7 +206,6 @@ internal fun ReconciliationScreen(
 
             if (state.viewMode == ReconciliationViewMode.MONTHLY) {
                 val snapshot = state.periodSnapshot
-                val itemsByAccount = snapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
                 val assetAccounts = state.scopedAccounts
                     .filter { it.type != AccountType.CREDIT_CARD }
                     .sortedByDescending { acc -> itemsByAccount[acc.id]?.netValue?.minor ?: acc.balance.minor }
@@ -252,22 +260,7 @@ internal fun ReconciliationScreen(
                             )
                         }
                         item(key = "accounts_asset_group") {
-                            OmniSettingsGroup {
-                                assetAccounts.forEach { acc ->
-                                    item {
-                                        AccountSnapshotRow(
-                                            account = acc,
-                                            roleName = state.roleNameFor(acc.ownerRole),
-                                            item = itemsByAccount[acc.id],
-                                            hideAmount = state.hideAmount,
-                                            onClick = {
-                                                auditTargetAccounts = listOf(acc)
-                                                auditInitialIndex = 0
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                            AccountSnapshotGroup(assetAccounts, itemsByAccount, state, auditAccount)
                         }
                     }
 
@@ -289,22 +282,7 @@ internal fun ReconciliationScreen(
                             )
                         }
                         item(key = "accounts_liability_group") {
-                            OmniSettingsGroup {
-                                liabilityAccounts.forEach { acc ->
-                                    item {
-                                        AccountSnapshotRow(
-                                            account = acc,
-                                            roleName = state.roleNameFor(acc.ownerRole),
-                                            item = itemsByAccount[acc.id],
-                                            hideAmount = state.hideAmount,
-                                            onClick = {
-                                                auditTargetAccounts = listOf(acc)
-                                                auditInitialIndex = 0
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                            AccountSnapshotGroup(liabilityAccounts, itemsByAccount, state, auditAccount)
                         }
                     }
                 } else {
@@ -396,7 +374,6 @@ internal fun ReconciliationScreen(
     }
 
     auditTargetAccounts?.let { targets ->
-        val itemsByAccount = state.periodSnapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
         AccountAuditSheet(
             period = state.selectedPeriod,
             isCurrentPeriod = state.isCurrentPeriod,
@@ -437,5 +414,27 @@ internal fun ReconciliationScreen(
             onDismiss = { showPeriodPicker = false },
             onSelectPeriod = viewModel::selectPeriod,
         )
+    }
+}
+
+@Composable
+private fun AccountSnapshotGroup(
+    accounts: List<Account>,
+    itemsByAccount: Map<AccountId, AccountSnapshotItem>,
+    state: ReconciliationUiState,
+    onAudit: (Account) -> Unit,
+) {
+    OmniSettingsGroup {
+        accounts.forEach { account ->
+            item {
+                AccountSnapshotRow(
+                    account = account,
+                    roleName = state.roleNameFor(account.ownerRole),
+                    item = itemsByAccount[account.id],
+                    hideAmount = state.hideAmount,
+                    onClick = { onAudit(account) },
+                )
+            }
+        }
     }
 }

@@ -1,6 +1,5 @@
 package com.omniflow.core.domain
 
-import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.Transaction
 import com.omniflow.core.domain.model.TransactionType
@@ -78,7 +77,7 @@ class CreateTransactionUseCaseTest {
             this.transaction = transaction
         }
 
-        override suspend fun archive(transactionId: String) {
+        override suspend fun delete(transactionId: String) {
             if (transaction?.id == transactionId) transaction = null
         }
     }

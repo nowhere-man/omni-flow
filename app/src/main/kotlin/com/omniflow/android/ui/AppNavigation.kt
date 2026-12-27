@@ -19,6 +19,11 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.serialization.NavKeySerializer
 import androidx.savedstate.compose.serialization.serializers.MutableStateSerializer
+import com.omniflow.core.domain.model.DateRange
+import com.omniflow.core.domain.model.LedgerScope
+import com.omniflow.core.domain.model.TransactionDetailQuery
+import com.omniflow.core.domain.model.TransactionType
+import kotlinx.datetime.Instant
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -39,10 +44,26 @@ sealed interface OmniRoute : NavKey {
     data class TransactionDetail(val id: String) : OmniRoute
 
     @Serializable
-    data class DateDetail(val date: String) : OmniRoute
+    data class RangeDetail(
+        val startInclusive: Instant,
+        val endExclusive: Instant,
+        val ledgerId: String?,
+        val type: TransactionType?,
+    ) : OmniRoute {
+        constructor(query: TransactionDetailQuery) : this(
+            query.date.startInclusive,
+            query.date.endExclusive,
+            (query.scope as? LedgerScope.Single)?.ledgerId,
+            query.type,
+        )
 
-    @Serializable
-    data class SummaryDetail(val type: String? = null) : OmniRoute
+        val query: TransactionDetailQuery
+            get() = TransactionDetailQuery(
+                scope = ledgerId?.let(LedgerScope::Single) ?: LedgerScope.All,
+                date = DateRange(startInclusive, endExclusive),
+                type = type,
+            )
+    }
 
     @Serializable data object MoreSettings : OmniRoute
     @Serializable data object MoreData : OmniRoute

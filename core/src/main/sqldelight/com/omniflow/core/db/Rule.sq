@@ -8,18 +8,11 @@ CREATE TABLE rule (
     action_value TEXT NOT NULL,
     priority INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 activeRulesForLedger:
-SELECT * FROM rule WHERE ledger_id = :ledger_id AND deleted_at IS NULL ORDER BY priority ASC;
-
-activeRuleIdForLedger:
-SELECT id FROM rule WHERE id = :id AND ledger_id = :ledger_id AND deleted_at IS NULL;
-
-activeRule:
-SELECT * FROM rule WHERE id = :id AND deleted_at IS NULL;
+SELECT * FROM rule WHERE ledger_id = :ledger_id ORDER BY priority ASC;
 
 insertRule:
 INSERT INTO rule(
@@ -39,12 +32,13 @@ SET name = :name,
     action_value = :action_value,
     priority = :priority,
     updated_at = :updated_at
-WHERE id = :id AND ledger_id = :ledger_id AND deleted_at IS NULL;
+WHERE id = :id AND ledger_id = :ledger_id;
 
-archiveRule:
-UPDATE rule SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE id = :id AND deleted_at IS NULL;
+deleteRule:
+DELETE FROM rule WHERE id = :id;
 
-archiveRulesForCategory:
-UPDATE rule SET deleted_at = :deleted_at, updated_at = :deleted_at
-WHERE action_type = 'SET_CATEGORY' AND action_value = :category_id AND deleted_at IS NULL;
+deleteRulesForCategory:
+DELETE FROM rule WHERE action_type = 'SET_CATEGORY' AND action_value = :category_id;
+
+updateRulePriority:
+UPDATE rule SET priority = :priority, updated_at = :updated_at WHERE id = :id;

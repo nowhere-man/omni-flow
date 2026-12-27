@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.Flow
 
 interface ImportWorkflow {
     fun preview(request: ImportRequest): Flow<Result<ImportPreviewState>>
-    fun observe(sessionId: ImportSessionId): Flow<Result<ImportPreviewState>>
     suspend fun editItem(edit: ImportPreviewEdit): Result<ImportPreviewState>
     suspend fun editCategories(
         sessionId: ImportSessionId,

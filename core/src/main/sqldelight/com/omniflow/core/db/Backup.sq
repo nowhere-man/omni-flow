@@ -1,44 +1,44 @@
 allLedgersForBackup:
-SELECT * FROM ledger ORDER BY created_at, id;
+SELECT * FROM ledger;
 
 allAccountsForBackup:
-SELECT * FROM account ORDER BY created_at, id;
+SELECT * FROM account;
 
 allCategoriesForBackup:
 SELECT * FROM category ORDER BY parent_id, created_at, id;
 
 allTagsForBackup:
-SELECT * FROM tag ORDER BY created_at, id;
+SELECT * FROM tag;
 
 allTransactionTagsForBackup:
-SELECT * FROM transaction_tag ORDER BY transaction_id, tag_id;
+SELECT * FROM transaction_tag;
 
 allTransactionsForBackup:
-SELECT * FROM transaction_record ORDER BY created_at, id;
+SELECT * FROM transaction_record;
 
 allRulesForBackup:
-SELECT * FROM rule ORDER BY created_at, id;
+SELECT * FROM rule;
 
 allCategoryMemoriesForBackup:
-SELECT * FROM category_memory ORDER BY ledger_id, memory_key;
+SELECT * FROM category_memory;
 
 allRemindersForBackup:
-SELECT * FROM reminder ORDER BY created_at, id;
+SELECT * FROM reminder;
 
 allAppPreferencesForBackup:
-SELECT * FROM app_preference ORDER BY key;
+SELECT * FROM app_preference;
 
 allBudgetsForBackup:
-SELECT * FROM budget ORDER BY created_at, id;
+SELECT * FROM budget;
 
 allReconciliationEntriesForBackup:
-SELECT * FROM reconciliation_entry ORDER BY created_at, id;
+SELECT * FROM reconciliation_entry;
 
 allMonthlyReconciliationMetasForBackup:
-SELECT * FROM monthly_reconciliation_meta ORDER BY period;
+SELECT * FROM monthly_reconciliation_meta;
 
 allAccountRolesForBackup:
-SELECT * FROM account_role ORDER BY sort_order, created_at, id;
+SELECT * FROM account_role;
 
 clearReconciliationEntries:
 DELETE FROM reconciliation_entry;
@@ -57,12 +57,6 @@ DELETE FROM transaction_record;
 
 clearCategoryMemories:
 DELETE FROM category_memory;
-
-clearImportPreviewItems:
-DELETE FROM import_preview_item;
-
-clearImportSessions:
-DELETE FROM import_session;
 
 clearRules:
 DELETE FROM rule;
@@ -88,72 +82,16 @@ DELETE FROM app_preference;
 clearAccountRoles:
 DELETE FROM account_role;
 
-restoreLedger:
-INSERT INTO ledger(id, name, cover_key, created_at, updated_at, deleted_at)
-VALUES (:id, :name, :cover_key, :created_at, :updated_at, :deleted_at);
-
-restoreAccount:
-INSERT INTO account(
-    id, name, type, icon_key, card_number, note, balance_minor,
-    credit_limit_minor, available_limit_minor, profit_loss_minor, owner_role,
-    include_in_total_assets, created_at, updated_at, deleted_at
-) VALUES (
-    :id, :name, :type, :icon_key, :card_number, :note, :balance_minor,
-    :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role,
-    :include_in_total_assets, :created_at, :updated_at, :deleted_at
-);
-
 restoreCategory:
 INSERT INTO category(
-    id, ledger_id, parent_id, name, icon_key, type, sort_order, created_at, updated_at, deleted_at
+    id, ledger_id, parent_id, name, icon_key, type, sort_order, created_at, updated_at
 ) VALUES (
-    :id, :ledger_id, :parent_id, :name, :icon_key, :type, :sort_order, :created_at, :updated_at, :deleted_at
-);
-
-restoreTag:
-INSERT INTO tag(id, ledger_id, name, created_at, updated_at, deleted_at)
-VALUES (:id, :ledger_id, :name, :created_at, :updated_at, :deleted_at);
-
-restoreTransaction:
-INSERT INTO transaction_record(
-    id, ledger_id, account_id, category_id, amount_minor, type, occurred_at, note,
-    is_excluded, external_source, external_id, created_at, updated_at, deleted_at
-) VALUES (
-    :id, :ledger_id, :account_id, :category_id, :amount_minor, :type, :occurred_at, :note,
-    :is_excluded, :external_source, :external_id, :created_at, :updated_at, :deleted_at
-);
-
-restoreTransactionTag:
-INSERT INTO transaction_tag(transaction_id, tag_id) VALUES (:transaction_id, :tag_id);
-
-restoreRule:
-INSERT INTO rule(
-    id, ledger_id, name, condition_type, condition_value, action_type, action_value,
-    priority, created_at, updated_at, deleted_at
-) VALUES (
-    :id, :ledger_id, :name, :condition_type, :condition_value, :action_type, :action_value,
-    :priority, :created_at, :updated_at, :deleted_at
+    :id, :ledger_id, :parent_id, :name, :icon_key, :type, :sort_order, :created_at, :updated_at
 );
 
 restoreCategoryMemory:
 INSERT INTO category_memory(ledger_id, memory_key, category_id, updated_at)
 VALUES (:ledger_id, :memory_key, :category_id, :updated_at);
-
-restoreBudget:
-INSERT INTO budget(
-    id, ledger_id, category_id, amount_minor, created_at, updated_at, deleted_at
-) VALUES (
-    :id, :ledger_id, :category_id, :amount_minor, :created_at, :updated_at, :deleted_at
-);
-
-restoreReminder:
-INSERT INTO reminder(
-    id, type, name, amount_minor, schedule_kind, schedule_value, paused,
-    created_at, updated_at, deleted_at
-) VALUES (
-    :id, :type, :name, :amount_minor, :schedule_kind, :schedule_value, :paused,
-    :created_at, :updated_at, :deleted_at
-);
 
 restoreAppPreference:
 INSERT INTO app_preference(key, value, updated_at) VALUES (:key, :value, :updated_at);
@@ -173,7 +111,3 @@ INSERT INTO monthly_reconciliation_meta(
 ) VALUES (
     :period, :role_incomes_json, :notes, :created_at, :updated_at
 );
-
-restoreAccountRole:
-INSERT INTO account_role(id, name, sort_order, created_at, updated_at, deleted_at)
-VALUES (:id, :name, :sort_order, :created_at, :updated_at, :deleted_at);

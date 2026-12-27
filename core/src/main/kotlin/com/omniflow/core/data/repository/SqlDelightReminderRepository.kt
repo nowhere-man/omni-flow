@@ -15,10 +15,6 @@ class SqlDelightReminderRepository(
     private val database: OmniFlowDatabase,
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReminderRepository {
-    override suspend fun activeReminders(): List<Reminder> = database.reminderQueries.activeReminders()
-        .executeAsList()
-        .map { row -> reminder(row.id, row.type, row.name, row.amount_minor, row.schedule_kind, row.schedule_value, row.paused, row.deleted_at) }
-
     override suspend fun create(reminder: Reminder) {
         val timestamp = now().toEpochMilliseconds()
         database.reminderQueries.insertReminder(
@@ -35,10 +31,7 @@ class SqlDelightReminderRepository(
     }
 
     override suspend fun update(reminder: Reminder) {
-        require(database.reminderQueries.activeReminderId(reminder.id).executeAsOneOrNull() != null) {
-            "提醒不存在或已删除"
-        }
-        database.reminderQueries.updateReminder(
+        val changed = database.reminderQueries.updateReminder(
             type = reminder.type.name,
             name = reminder.name.trim(),
             amount_minor = reminder.amount?.minor,
@@ -47,14 +40,12 @@ class SqlDelightReminderRepository(
             paused = if (reminder.paused) 1L else 0L,
             updated_at = now().toEpochMilliseconds(),
             id = reminder.id,
-        )
+        ).value
+        require(changed == 1L) { "提醒不存在或已删除" }
     }
 
-    override suspend fun archive(reminderId: ReminderId) {
-        require(database.reminderQueries.activeReminderId(reminderId).executeAsOneOrNull() != null) {
-            "提醒不存在或已删除"
-        }
-        database.reminderQueries.archiveReminder(now().toEpochMilliseconds(), reminderId)
+    override suspend fun delete(reminderId: ReminderId) {
+        require(database.reminderQueries.deleteReminder(reminderId).value == 1L) { "提醒不存在或已删除" }
     }
 }
 
@@ -66,7 +57,6 @@ internal fun reminder(
     scheduleKind: String,
     scheduleValue: String,
     paused: Long,
-    deletedAt: Long?,
 ) = Reminder(
     id = id,
     type = ReminderType.valueOf(type),
@@ -74,7 +64,6 @@ internal fun reminder(
     amount = amountMinor?.let(::Money),
     schedule = decodeSchedule(ReminderScheduleKind.valueOf(scheduleKind), scheduleValue),
     paused = paused != 0L,
-    deletedAt = deletedAt?.let(Instant::fromEpochMilliseconds),
 )
 
 private fun ReminderSchedule.encode(): String = listOf(dayOfMonth, daysAfter, dayOfWeek, month)

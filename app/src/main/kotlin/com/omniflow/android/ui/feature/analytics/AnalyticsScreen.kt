@@ -19,6 +19,7 @@ import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.core.domain.model.ChartPoint
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
+import com.omniflow.core.domain.model.TransactionDetailQuery
 import com.omniflow.core.domain.model.TransactionType
 
 @Composable
@@ -33,7 +34,7 @@ fun AnalyticsScreen(
     onRankingTypeChange: (TransactionType) -> Unit,
     onCategoryClick: (String) -> Unit,
     onTransactionClick: (String) -> Unit,
-    onSummaryClick: (TransactionType?) -> Unit,
+    onSummaryClick: (TransactionDetailQuery) -> Unit,
     onViewStatementTable: (Int) -> Unit,
     onDismissStatementTable: () -> Unit,
     onPointClick: ((ChartPoint) -> Unit)? = null,
@@ -109,7 +110,9 @@ fun AnalyticsScreen(
             item {
                 HealthSummaryCard(
                     healthSummary = dashboard.healthSummary,
-                    onSummaryClick = onSummaryClick,
+                    onSummaryClick = { type ->
+                        onSummaryClick(TransactionDetailQuery(dashboard.query.scope, dashboard.query.range, type))
+                    },
                 )
             }
 

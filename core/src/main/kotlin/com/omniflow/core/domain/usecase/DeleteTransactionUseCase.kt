@@ -7,6 +7,6 @@ class DeleteTransactionUseCase(
     private val transactions: TransactionRepository,
 ) {
     suspend operator fun invoke(transactionId: TransactionId): Result<Unit> = runCatching {
-        transactions.archive(transactionId)
+        transactions.delete(transactionId)
     }
 }

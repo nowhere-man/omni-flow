@@ -19,5 +19,5 @@ class SetReminderPausedUseCase(private val reminders: ReminderRepository) {
 }
 
 class DeleteReminderUseCase(private val reminders: ReminderRepository) {
-    suspend operator fun invoke(reminderId: ReminderId): Result<Unit> = runCatching { reminders.archive(reminderId) }
+    suspend operator fun invoke(reminderId: ReminderId): Result<Unit> = runCatching { reminders.delete(reminderId) }
 }

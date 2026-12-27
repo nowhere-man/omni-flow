@@ -9,19 +9,15 @@ data class AccountGroup(
     val subtotal: Money,
 )
 
-/**
- * 单一角色的授信额度与占比份额。
- */
 object AccountAggregator {
 
     /**
      * 将账户按类型分组，并计算每组的余额小计。
-     * 过滤已软删除的账户；没有账户的分组不返回。
+     * 没有账户的分组不返回。
      */
     fun groupByType(accounts: List<Account>): List<AccountGroup> {
-        val active = accounts.filter { it.deletedAt == null }
         return AccountType.entries.mapNotNull { type ->
-            val matching = active.filter { it.type == type }
+            val matching = accounts.filter { it.type == type }
             if (matching.isEmpty()) {
                 null
             } else {
@@ -33,10 +29,10 @@ object AccountAggregator {
 
     /**
      * 计算净资产汇总（资产、负债、净资产）。
-     * 仅统计 includeInTotalAssets 为 true 且未软删除的账户。
+     * 仅统计 includeInTotalAssets 为 true 的账户。
      */
     fun calculateSummary(accounts: List<Account>): AccountSummary {
-        val included = accounts.filter { it.includeInTotalAssets && it.deletedAt == null }
+        val included = accounts.filter { it.includeInTotalAssets }
         var assetsMinor = 0L
         var liabilitiesMinor = 0L
         for (account in included) {
@@ -69,8 +65,7 @@ object AccountAggregator {
         roleId: RoleId?,
         roles: List<AccountRole> = AccountRole.DefaultRoles,
     ): AssetOverview {
-        val activeAll = allAccounts.filter { it.deletedAt == null }
-        val roleScoped = if (roleId == null) activeAll else activeAll.filter { it.ownerRole == roleId }
+        val roleScoped = if (roleId == null) allAccounts else allAccounts.filter { it.ownerRole == roleId }
         val included = roleScoped.filter { it.includeInTotalAssets }
         val excluded = roleScoped.filterNot { it.includeInTotalAssets }
             .sortedByDescending { it.balance.minor }
@@ -132,7 +127,7 @@ object AccountAggregator {
         }
 
         // Per-role comparison across all included accounts (regardless of active role filter)
-        val allIncluded = activeAll.filter { it.includeInTotalAssets }
+        val allIncluded = allAccounts.filter { it.includeInTotalAssets }
         val effectiveRoles = resolveEffectiveRoles(roles, allIncluded.map { it.ownerRole }.toSet())
         val rawRoleSummaries = effectiveRoles.map { r ->
             val rAccounts = allIncluded.filter { it.ownerRole == r.id }

@@ -3,21 +3,18 @@ package com.omniflow.android.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.search.SearchController
 import com.omniflow.android.ui.feature.search.SearchUiState
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
-import com.omniflow.core.domain.model.AnalyticsDashboardState
 import com.omniflow.core.domain.model.AnalyticsDefaultRange
-import com.omniflow.core.domain.model.AnalyticsQuery
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppearanceMode
 import com.omniflow.core.domain.model.BatchOperationResult
 import com.omniflow.core.domain.model.BudgetProgress
 import com.omniflow.core.domain.model.AppTimeZone
-import com.omniflow.core.domain.model.buildBudgetProgress
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.HomeQuery
@@ -36,23 +33,17 @@ import com.omniflow.core.domain.model.CsvExportResult
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.Reminder
 import com.omniflow.core.domain.model.ReminderSchedule
-import com.omniflow.core.domain.model.ReminderScheduleKind
 import com.omniflow.core.domain.model.ReminderType
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
-import com.omniflow.core.domain.model.SearchResult
-import com.omniflow.core.domain.model.StatementTable
 import com.omniflow.core.domain.model.SyncConfig
 import com.omniflow.core.domain.model.SyncState
 import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.ThemeColor
-import com.omniflow.core.domain.model.TimeGranularity
 import com.omniflow.core.domain.model.Tag
 import com.omniflow.core.domain.model.Transaction
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
-import com.omniflow.core.domain.model.TransactionDetailQuery
-import com.omniflow.core.domain.model.TransactionDetailState
 import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionSearchQuery
 import com.omniflow.core.domain.model.TransactionSummary
@@ -64,20 +55,17 @@ import com.omniflow.core.parser.ImportFormat
 import java.time.LocalDate as JavaLocalDate
 import java.util.UUID
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -90,12 +78,6 @@ data class HomeUiState(
     val error: String? = null,
     val displayMode: TransactionDetailDisplayMode = TransactionDetailDisplayMode.CARD,
     val appearanceMode: AppearanceMode = AppearanceMode.SYSTEM,
-)
-
-data class RangeDetailUiState(
-    val detail: TransactionDetailState? = null,
-    val isLoading: Boolean = false,
-    val error: String? = null,
 )
 
 data class TransactionRecordDetailUiState(
@@ -133,15 +115,9 @@ data class TransactionEditorUiState(
     val completed: Boolean = false,
 )
 
-/** 账本卡上的「N 条账目 / 支出 / 收入 / 结余」。 */
-data class LedgerStat(val count: Int, val expense: Money, val income: Money) {
-    val net: Money get() = income - expense
-}
-
-enum class EntityDetailKind { LEDGER, ACCOUNT, CATEGORY }
+enum class EntityDetailKind { ACCOUNT, CATEGORY }
 
 data class EntityDetailUiState(
-    val kind: EntityDetailKind = EntityDetailKind.LEDGER,
     val entityId: String = "",
     val summary: TransactionSummary = TransactionSummary(Money.Zero, Money.Zero),
     val count: Int = 0,
@@ -151,7 +127,6 @@ data class EntityDetailUiState(
 )
 
 data class MoreUiState(
-    val accountSummary: AccountSummary = AccountSummary(Money.Zero, Money.Zero),
     val ledgers: List<Ledger> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val defaultLedgerId: String? = null,
@@ -162,7 +137,6 @@ data class MoreUiState(
     val reminders: List<Reminder> = emptyList(),
     val remindersLoaded: Boolean = false,
     val budgets: List<BudgetProgress> = emptyList(),
-    val ledgerStats: Map<String, LedgerStat> = emptyMap(),
     val preferences: AppPreferences = AppPreferences(),
     val earliestTransactionOccurredAt: kotlinx.datetime.Instant? = null,
     val syncState: SyncState = SyncState(),
@@ -189,8 +163,6 @@ class OmniFlowViewModel(
 ) : ViewModel() {
     private val _homeUiState = MutableStateFlow(HomeUiState())
     val homeUiState: StateFlow<HomeUiState> = _homeUiState.asStateFlow()
-    private val _rangeDetailUiState = MutableStateFlow(RangeDetailUiState())
-    val rangeDetailUiState: StateFlow<RangeDetailUiState> = _rangeDetailUiState.asStateFlow()
     private val searchController = SearchController(viewModelScope, sharedApp)
     val searchUiState: StateFlow<SearchUiState> = searchController.searchUiState
     private val _transactionRecordDetailUiState = MutableStateFlow(TransactionRecordDetailUiState())
@@ -208,13 +180,12 @@ class OmniFlowViewModel(
     private var defaultLedgerId: String? = null
     private var editingTransaction: Transaction? = null
     private var homeJob: Job? = null
-    private var detailJob: Job? = null
     private var editorCategoriesJob: Job? = null
     private var editorTagsJob: Job? = null
-    private var moreCategoriesJob: Job? = null
     private var moreTagsJob: Job? = null
     private var moreRulesJob: Job? = null
     private var moreBudgetsJob: Job? = null
+    private var exportJob: Job? = null
     private var importJob: Job? = null
     private val pendingImportQueue = ArrayDeque<PendingImportFile>()
     private var batchImportedTotal: Int = 0
@@ -223,14 +194,14 @@ class OmniFlowViewModel(
     private var batchCurrentIndex: Int = 0
     private var loadBackupsJob: Job? = null
     private var entityDetailJob: Job? = null
-    private var ledgerStatsJob: Job? = null
 
     init {
-        viewModelScope.launch { sharedApp.initialize() }
-        collectManagement()
-        collectPreferences()
-        collectSync()
-        observeHome()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { sharedApp.initialize() }
+            collectManagement()
+            collectPreferences()
+            collectSync()
+        }
     }
 
     private fun collectManagement() {
@@ -244,8 +215,7 @@ class OmniFlowViewModel(
                 val selected = previousSelection?.takeIf { id -> ledgers.any { it.id == id } }
                     ?: ledgers.firstOrNull()?.id
                 _moreUiState.value = _moreUiState.value.copy(ledgers = ledgers, selectedLedgerId = selected)
-                loadLedgerStats(ledgers.map(Ledger::id))
-                if (selected != null && selected != previousSelection) observeMoreLedger(selected)
+                if (selected != previousSelection) observeMoreLedger(selected)
             }
         }
         viewModelScope.launch {
@@ -263,13 +233,6 @@ class OmniFlowViewModel(
             }
         }
         viewModelScope.launch {
-            sharedApp.management.observeAccountSummary().collect { result ->
-                result.onSuccess { summary ->
-                    _moreUiState.value = _moreUiState.value.copy(accountSummary = summary)
-                }
-            }
-        }
-        viewModelScope.launch {
             sharedApp.reminders.observe().collect { result ->
                 _moreUiState.value = _moreUiState.value.copy(
                     reminders = result.getOrDefault(emptyList()),
@@ -281,22 +244,6 @@ class OmniFlowViewModel(
             sharedApp.management.observeEarliestTransactionOccurredAt().collect { instant ->
                 _moreUiState.value = _moreUiState.value.copy(earliestTransactionOccurredAt = instant)
             }
-        }
-    }
-
-    private fun loadLedgerStats(ledgerIds: List<String>) {
-        ledgerStatsJob?.cancel()
-        ledgerStatsJob = viewModelScope.launch {
-            val summaryMap = sharedApp.management.ledgerStats().getOrDefault(emptyMap())
-            val stats = ledgerIds.associateWith { id ->
-                val summary = summaryMap[id]
-                LedgerStat(
-                    count = summary?.count ?: 0,
-                    expense = summary?.expense ?: Money.Zero,
-                    income = summary?.income ?: Money.Zero,
-                )
-            }
-            _moreUiState.value = _moreUiState.value.copy(ledgerStats = stats)
         }
     }
 
@@ -319,7 +266,7 @@ class OmniFlowViewModel(
                         appearanceMode = saved.appearanceMode,
                     )
                     _moreUiState.value = _moreUiState.value.copy(preferences = saved)
-                    if (homeScopeChanged || monthStartChanged) observeHome()
+                    if (homeJob == null || homeScopeChanged || monthStartChanged) observeHome()
                 }
             }
         }
@@ -344,16 +291,6 @@ class OmniFlowViewModel(
         observeHome()
         savePreferences(preferences.copy(homeLedgerScope = scope))
     }
-    fun showDate(date: LocalDate) {
-        showTransactionDetails(dateRange(date), homeQuery.scope, null)
-    }
-    fun dismissDate() {
-        detailJob?.cancel()
-        _rangeDetailUiState.value = RangeDetailUiState()
-    }
-    fun showHomeSummary(type: TransactionType?) = showTransactionDetails(homeQuery.month, homeQuery.scope, type)
-    fun showSummaryForRange(range: DateRange, scope: LedgerScope, type: TransactionType?) =
-        showTransactionDetails(range, scope, type)
     fun toggleDisplayMode() {
         val mode = when (_homeUiState.value.displayMode) {
             TransactionDetailDisplayMode.LIST -> TransactionDetailDisplayMode.CARD
@@ -361,20 +298,6 @@ class OmniFlowViewModel(
         }
         _homeUiState.value = _homeUiState.value.copy(displayMode = mode)
         savePreferences(preferences.copy(transactionDetailDisplayMode = mode))
-    }
-
-    private fun showTransactionDetails(range: DateRange, scope: LedgerScope, type: TransactionType?) {
-        detailJob?.cancel()
-        _rangeDetailUiState.value = RangeDetailUiState(isLoading = true)
-        detailJob = viewModelScope.launch {
-            sharedApp.home.observeTransactionDetails(TransactionDetailQuery(scope, range, type)).collect { result ->
-                _rangeDetailUiState.value = RangeDetailUiState(
-                    detail = result.getOrNull(),
-                    isLoading = false,
-                    error = result.exceptionOrNull()?.message,
-                )
-            }
-        }
     }
 
     private fun observeHome() {
@@ -420,59 +343,37 @@ class OmniFlowViewModel(
     fun clearSearch() = searchController.clearSearch()
     fun runSearch() = searchController.runSearch()
 
-    fun batchDeleteTransactions(ids: List<String>, onComplete: (BatchOperationResult) -> Unit = {}) {
-        viewModelScope.launch {
-            sharedApp.batchTransactions.delete(ids).onSuccess {
-                onComplete(it)
-                searchController.runSearch()
+    internal fun batchCallbacks(onMessage: (String) -> Unit): BatchCallbacks {
+        val batch = sharedApp.batchTransactions
+        fun execute(action: String, operation: suspend () -> Result<BatchOperationResult>) {
+            viewModelScope.launch {
+                operation().onSuccess { result ->
+                    val skipped = if (result.skippedCount > 0) "（跳过 ${result.skippedCount} 笔）" else ""
+                    onMessage("已成功$action ${result.processedCount} 笔$skipped")
+                    val search = searchUiState.value
+                    if (search.result != null || search.isLoading) searchController.runSearch()
+                }.onFailure { error ->
+                    onMessage(error.message ?: "批量${action}失败")
+                }
             }
         }
+        return BatchCallbacks(
+            delete = { ids -> execute("删除") { batch.delete(ids) } },
+            changeCategory = { ids, category -> execute("修改分类") { batch.updateCategory(ids, category) } },
+            changeAccount = { ids, account -> execute("修改账户") { batch.updateAccount(ids, account) } },
+            changeLedger = { ids, ledger -> execute("修改账本") { batch.updateLedger(ids, ledger) } },
+        )
     }
 
-    fun batchUpdateTransactionAccount(ids: List<String>, targetAccountId: String, onComplete: (BatchOperationResult) -> Unit = {}) {
-        viewModelScope.launch {
-            sharedApp.batchTransactions.updateAccount(ids, targetAccountId).onSuccess {
-                onComplete(it)
-                searchController.runSearch()
-            }
-        }
-    }
-
-    fun batchUpdateTransactionCategory(ids: List<String>, targetCategoryId: String, onComplete: (BatchOperationResult) -> Unit = {}) {
-        viewModelScope.launch {
-            sharedApp.batchTransactions.updateCategory(ids, targetCategoryId).onSuccess {
-                onComplete(it)
-                searchController.runSearch()
-            }
-        }
-    }
-
-    fun batchUpdateTransactionLedger(ids: List<String>, targetLedgerId: String, onComplete: (BatchOperationResult) -> Unit = {}) {
-        viewModelScope.launch {
-            sharedApp.batchTransactions.updateLedger(ids, targetLedgerId).onSuccess {
-                onComplete(it)
-                searchController.runSearch()
-            }
-        }
-    }
-
-    /**
-     * 账本 / 账户 / 分类详情。全部走已有的 search 用例，core 不需要新增查询能力。
-     */
-    fun showEntityDetail(kind: EntityDetailKind, id: String) {
+    fun showCategoryDetail(id: String) {
         entityDetailJob?.cancel()
-        val query = when (kind) {
-            EntityDetailKind.LEDGER -> TransactionSearchQuery(scope = LedgerScope.Single(id))
-            EntityDetailKind.ACCOUNT -> TransactionSearchQuery(accountId = id)
-            EntityDetailKind.CATEGORY -> TransactionSearchQuery(primaryCategoryId = id)
-        }
-        _entityDetailUiState.value = EntityDetailUiState(kind = kind, entityId = id, isLoading = true)
+        _entityDetailUiState.value = EntityDetailUiState(entityId = id, isLoading = true)
         entityDetailJob = viewModelScope.launch {
-            sharedApp.search(query).onSuccess { result ->
+            sharedApp.management.categoryActivity(id, limit = 10).onSuccess { result ->
                 _entityDetailUiState.value = _entityDetailUiState.value.copy(
                     summary = result.summary,
-                    count = result.items.size,
-                    items = result.items.map { it.transaction },
+                    count = result.count,
+                    items = result.recent,
                     isLoading = false,
                 )
             }.onFailure { error ->
@@ -484,7 +385,6 @@ class OmniFlowViewModel(
     /** 详情页「查看全部」：把筛选条件推到搜索页再跳过去，这条路径要直接出结果。 */
     fun openSearchFor(kind: EntityDetailKind, id: String) {
         val query = when (kind) {
-            EntityDetailKind.LEDGER -> TransactionSearchQuery(scope = LedgerScope.Single(id))
             EntityDetailKind.ACCOUNT -> TransactionSearchQuery(accountId = id)
             EntityDetailKind.CATEGORY -> TransactionSearchQuery(primaryCategoryId = id)
         }
@@ -522,7 +422,7 @@ class OmniFlowViewModel(
         val transaction = _transactionRecordDetailUiState.value.transaction ?: return
         _transactionRecordDetailUiState.value = _transactionRecordDetailUiState.value.copy(isDeleting = true, error = null)
         viewModelScope.launch {
-            sharedApp.deleteTransaction(transaction.id).onSuccess {
+            withContext(Dispatchers.IO) { sharedApp.deleteTransaction(transaction.id) }.onSuccess {
                 dismissTransactionRecordDetail()
                 onDeleted()
             }.onFailure { error ->
@@ -560,7 +460,7 @@ class OmniFlowViewModel(
     fun editTransaction(transactionId: String) {
         editTransactionJob?.cancel()
         editTransactionJob = viewModelScope.launch {
-            sharedApp.getTransaction(transactionId).onSuccess { transaction ->
+            withContext(Dispatchers.IO) { sharedApp.getTransaction(transactionId) }.onSuccess { transaction ->
                 if (transaction == null) {
                     _transactionUiState.value = _transactionUiState.value.copy(error = "交易不存在或已删除")
                     return@onSuccess
@@ -680,35 +580,37 @@ class OmniFlowViewModel(
         _transactionUiState.value = state.copy(isSaving = true, error = null)
         viewModelScope.launch {
             val existing = editingTransaction
-            val result = if (existing == null) {
-                sharedApp.createTransaction(
-                    CreateTransactionCommand(
-                        id = UUID.randomUUID().toString(),
-                        ledgerId = state.ledgerId,
-                        accountId = state.accountId,
-                        categoryId = state.categoryId,
-                        amount = amount,
-                        type = state.type,
-                        occurredAt = state.occurredAt,
-                        note = state.note,
-                        isExcluded = state.isExcluded,
-                        tagIds = state.selectedTagIds,
-                    ),
-                )
-            } else {
-                sharedApp.updateTransaction(
-                    existing.copy(
-                        ledgerId = state.ledgerId ?: existing.ledgerId,
-                        accountId = state.accountId ?: existing.accountId,
-                        categoryId = state.categoryId ?: existing.categoryId,
-                        amount = amount,
-                        type = state.type,
-                        occurredAt = state.occurredAt,
-                        note = state.note,
-                        isExcluded = state.isExcluded,
-                        tagIds = state.selectedTagIds,
-                    ),
-                )
+            val result = withContext(Dispatchers.IO) {
+                if (existing == null) {
+                    sharedApp.createTransaction(
+                        CreateTransactionCommand(
+                            id = UUID.randomUUID().toString(),
+                            ledgerId = state.ledgerId,
+                            accountId = state.accountId,
+                            categoryId = state.categoryId,
+                            amount = amount,
+                            type = state.type,
+                            occurredAt = state.occurredAt,
+                            note = state.note,
+                            isExcluded = state.isExcluded,
+                            tagIds = state.selectedTagIds,
+                        ),
+                    )
+                } else {
+                    sharedApp.updateTransaction(
+                        existing.copy(
+                            ledgerId = state.ledgerId ?: existing.ledgerId,
+                            accountId = state.accountId ?: existing.accountId,
+                            categoryId = state.categoryId ?: existing.categoryId,
+                            amount = amount,
+                            type = state.type,
+                            occurredAt = state.occurredAt,
+                            note = state.note,
+                            isExcluded = state.isExcluded,
+                            tagIds = state.selectedTagIds,
+                        ),
+                    )
+                }
             }
             result.onSuccess {
                 val latest = _transactionUiState.value
@@ -805,7 +707,11 @@ class OmniFlowViewModel(
     }
     fun restoreBackup(meta: RemoteBackupMeta) {
         viewModelScope.launch {
-            sharedApp.sync.restore(meta).onFailure { error ->
+            sharedApp.sync.restore(meta).onSuccess {
+                cancelImport()
+                clearExportPreview()
+                searchController.clearSearch()
+            }.onFailure { error ->
                 _moreUiState.value = _moreUiState.value.copy(error = error.message)
             }
         }
@@ -816,37 +722,23 @@ class OmniFlowViewModel(
         observeMoreLedger(ledgerId)
     }
 
-    private fun observeMoreLedger(ledgerId: String) {
+    private fun observeMoreLedger(ledgerId: String?) {
         moreBudgetsJob?.cancel()
+        moreTagsJob?.cancel()
+        moreRulesJob?.cancel()
+        _moreUiState.value = _moreUiState.value.copy(
+            categories = emptyList(), tags = emptyList(), rules = emptyList(), budgets = emptyList(),
+        )
+        if (ledgerId == null) return
         moreBudgetsJob = viewModelScope.launch {
             val currentMonth = DateRange.ofMonth(Clock.System.now().toLocalDateTime(AppTimeZone).date, AppTimeZone)
             kotlinx.coroutines.flow.combine(
-                sharedApp.budgets.observe(ledgerId),
+                sharedApp.budgets.observeProgress(ledgerId, currentMonth),
                 sharedApp.management.observeCategories(ledgerId),
-                sharedApp.home.observeHome(HomeQuery(LedgerScope.Single(ledgerId), currentMonth)),
-            ) { budgetsResult, categoriesResult, homeResult ->
-                Triple(
-                    budgetsResult.getOrDefault(emptyList()),
-                    categoriesResult.getOrDefault(emptyList()),
-                    homeResult.getOrNull()?.groups.orEmpty().flatMap { it.items },
-                )
-            }.collect { (budgets, categories, monthTransactions) ->
-                _moreUiState.value = _moreUiState.value.copy(
-                    budgets = buildBudgetProgress(
-                        budgets = budgets,
-                        categories = categories,
-                        monthTransactions = monthTransactions,
-                    ),
-                )
-            }
-        }
-        moreCategoriesJob?.cancel()
-        moreTagsJob?.cancel()
-        moreRulesJob?.cancel()
-        moreCategoriesJob = viewModelScope.launch {
-            sharedApp.management.observeCategories(ledgerId).collect { result ->
-                _moreUiState.value = _moreUiState.value.copy(categories = result.getOrDefault(emptyList()))
-            }
+            ) { budgets, categories -> budgets to categories.getOrDefault(emptyList()) }
+                .collect { (budgets, categories) ->
+                    _moreUiState.value = _moreUiState.value.copy(categories = categories, budgets = budgets)
+                }
         }
         moreTagsJob = viewModelScope.launch {
             sharedApp.management.observeTags(ledgerId).collect { result ->
@@ -859,42 +751,6 @@ class OmniFlowViewModel(
             }
         }
     }
-
-    fun saveLedger(id: String?, name: String, coverKey: String?) = mutate {
-        val ledger = Ledger(id ?: UUID.randomUUID().toString(), name, coverKey)
-        if (id == null) sharedApp.createLedger(ledger) else sharedApp.updateLedger(ledger)
-    }
-
-    fun deleteLedger(id: String) = mutate { sharedApp.deleteLedger(id) }
-
-    fun setDefaultLedger(id: String?) = mutate { sharedApp.setDefaultLedger(id) }
-
-    fun saveAccount(
-        id: String?,
-        name: String,
-        type: AccountType,
-        iconKey: String,
-        cardNumber: String?,
-        note: String?,
-        balance: Money,
-        includeInTotalAssets: Boolean,
-    ) = mutate {
-        val account = Account(
-            id = id ?: UUID.randomUUID().toString(),
-            name = name,
-            type = type,
-            iconKey = iconKey,
-            cardNumber = cardNumber,
-            note = note,
-            balance = balance,
-            includeInTotalAssets = includeInTotalAssets,
-        )
-        if (id == null) sharedApp.createAccount(account) else sharedApp.updateAccount(account)
-    }
-
-    fun calibrateAccount(id: String, balance: Money) = mutate { sharedApp.calibrateAccount(id, balance) }
-
-    fun deleteAccount(id: String) = mutate { sharedApp.deleteAccount(id) }
 
     fun saveCategory(
         id: String?,
@@ -977,23 +833,13 @@ class OmniFlowViewModel(
 
     fun importFiles(files: List<PendingImportFile>) {
         if (files.isEmpty()) return
-        importJob?.cancel()
-        pendingImportQueue.clear()
+        cancelImport()
         pendingImportQueue.addAll(files)
         batchImportedTotal = 0
         batchExcludedTotal = 0
         batchTotalFiles = files.size
         batchCurrentIndex = 0
         startNextQueuedImport()
-    }
-
-    fun importFile(
-        ledgerId: String,
-        fileName: String,
-        bytes: ByteArray,
-        selectedFormat: ImportFormat? = null,
-    ) {
-        importFiles(listOf(PendingImportFile(ledgerId, fileName, bytes, selectedFormat)))
     }
 
     fun skipCurrentQueuedImport() {
@@ -1030,11 +876,19 @@ class OmniFlowViewModel(
             error = null,
         )
         importJob = viewModelScope.launch {
+            val bytes = try {
+                withContext(Dispatchers.IO) { next.readBytes() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _moreUiState.value = _moreUiState.value.copy(isImporting = false, error = "读取失败：${error.message}")
+                return@launch
+            }
             sharedApp.imports.preview(
                 ImportRequest(
                     ledgerId = next.ledgerId,
                     fileName = next.fileName,
-                    bytes = next.bytes,
+                    bytes = bytes,
                     selectedFormat = next.selectedFormat,
                 ),
             ).collect { result ->
@@ -1143,11 +997,12 @@ class OmniFlowViewModel(
         }
     }
 
-    /** AI 建议失败后重试；结果直接替换当前预览。 */
     fun resuggestImport() {
-        val preview = _moreUiState.value.importPreview ?: return
-        _moreUiState.value = _moreUiState.value.copy(isImporting = true)
-        viewModelScope.launch {
+        val state = _moreUiState.value
+        val preview = state.importPreview ?: return
+        if (state.isImporting) return
+        _moreUiState.value = state.copy(isImporting = true)
+        importJob = viewModelScope.launch {
             sharedApp.imports.resuggest(preview.sessionId).onSuccess { updated ->
                 _moreUiState.value = _moreUiState.value.copy(importPreview = updated, isImporting = false)
             }.onFailure { error ->
@@ -1200,6 +1055,7 @@ class OmniFlowViewModel(
     fun commitImport() {
         val state = _moreUiState.value
         val preview = state.importPreview ?: return
+        if (state.isImporting) return
         val dateRange = state.importDateFilter?.takeIf { it.enabled }?.let { exportRange(it.start, it.end) }
         _moreUiState.value = state.copy(isImporting = true, error = null)
         viewModelScope.launch {
@@ -1219,7 +1075,8 @@ class OmniFlowViewModel(
 
     fun prepareExportPreview(scope: LedgerScope, dateRange: DateRange?, type: TransactionType?) {
         _moreUiState.value = _moreUiState.value.copy(isExporting = true, error = null)
-        viewModelScope.launch {
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch {
             val ledgerIds = when (scope) {
                 LedgerScope.All -> emptySet()
                 is LedgerScope.Single -> setOf(scope.ledgerId)
@@ -1238,7 +1095,8 @@ class OmniFlowViewModel(
     }
 
     fun clearExportPreview() {
-        _moreUiState.value = _moreUiState.value.copy(exportPreview = null, error = null)
+        exportJob?.cancel()
+        _moreUiState.value = _moreUiState.value.copy(exportPreview = null, isExporting = false, error = null)
     }
 
     fun clearMoreMessage() {
@@ -1248,7 +1106,7 @@ class OmniFlowViewModel(
     private fun mutate(block: suspend () -> Result<Unit>) {
         _moreUiState.value = _moreUiState.value.copy(error = null)
         viewModelScope.launch {
-            block().onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+            withContext(Dispatchers.IO) { block() }.onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
         }
     }
 
@@ -1262,7 +1120,7 @@ class OmniFlowViewModel(
 data class PendingImportFile(
     val ledgerId: String,
     val fileName: String,
-    val bytes: ByteArray,
+    val readBytes: () -> ByteArray,
     val selectedFormat: ImportFormat? = null,
 )
 
@@ -1275,7 +1133,6 @@ class OmniFlowViewModelFactory(
 
 internal fun monthRange(now: Instant): DateRange = DateRange.ofMonth(now.toLocalDateTime(AppTimeZone).date, AppTimeZone)
 internal fun monthRange(date: LocalDate): DateRange = DateRange.ofMonth(date, AppTimeZone)
-internal fun dateRange(date: LocalDate): DateRange = DateRange.ofDay(date, AppTimeZone)
 private fun javaDate(date: LocalDate) = JavaLocalDate.of(date.year, date.monthNumber, date.dayOfMonth)
 private fun JavaLocalDate.toKotlinDate() = LocalDate(year, monthValue, dayOfMonth)
 

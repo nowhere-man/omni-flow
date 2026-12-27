@@ -96,7 +96,7 @@ class SqlDelightManagementFacadeTest {
     }
 
     @Test
-    fun deletingCategoryArchivesRulesThatReferenceIt() = runBlocking {
+    fun deletingCategoryDeletesRulesThatReferenceIt() = runBlocking {
         val database = createJvmDatabase()
         database.ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
         val categories = SqlDelightCategoryRepository(database)
@@ -106,7 +106,7 @@ class SqlDelightManagementFacadeTest {
             Rule("rule", "ledger", "餐饮", RuleConditionType.NOTE_CONTAINS, "餐厅", RuleActionType.SET_CATEGORY, "food", 0),
         )
 
-        categories.archive("food")
+        categories.delete("food")
 
         assertEquals(emptyList(), rules.activeRules("ledger"))
     }

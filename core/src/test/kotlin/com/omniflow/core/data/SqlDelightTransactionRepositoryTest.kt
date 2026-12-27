@@ -60,9 +60,9 @@ class SqlDelightTransactionRepositoryTest {
         assertEquals(0L, balancesAfterUpdate["account"])
         assertEquals(300L, balancesAfterUpdate["second-account"])
 
-        repository.archive("transaction")
+        repository.delete("transaction")
 
-        assertEquals(0L, database.accountQueries.activeAccountBalance("second-account").executeAsOne())
+        assertEquals(0L, database.accountQueries.accountBalance("second-account").executeAsOne())
         assertEquals(null, repository.activeTransaction("transaction"))
     }
 

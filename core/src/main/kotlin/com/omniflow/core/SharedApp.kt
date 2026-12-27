@@ -15,7 +15,7 @@ import com.omniflow.core.data.repository.SqlDelightAccountRepository
 import com.omniflow.core.data.repository.SqlDelightAccountRoleRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryMemoryRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryRepository
-import com.omniflow.core.data.repository.SqlDelightImportSessionRepository
+import com.omniflow.core.data.repository.ImportSession
 import com.omniflow.core.data.repository.SqlDelightInitialDataRepository
 import com.omniflow.core.data.repository.SqlDelightLedgerRepository
 import com.omniflow.core.data.repository.SqlDelightRuleRepository
@@ -41,7 +41,6 @@ import com.omniflow.core.domain.facade.SyncFacade
 import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.TransactionId
 import com.omniflow.core.domain.model.TransactionRecordDetail
-import com.omniflow.core.domain.model.toRecordDetail
 import com.omniflow.core.domain.usecase.CreateTransactionUseCase
 import com.omniflow.core.domain.usecase.CalibrateAccountUseCase
 import com.omniflow.core.domain.usecase.CreateAccountUseCase
@@ -96,7 +95,7 @@ class SharedApp(
         reconciliationRepository = reconciliationRepository,
         accountRepository = accounts,
         database = database,
-        accountRoleRepository = accountRoles,
+        management = management,
     )
     val preferences: AppPreferenceFacade = preferenceFacade
     val reminders: ReminderFacade = SqlDelightReminderFacade(database)
@@ -111,7 +110,7 @@ class SharedApp(
     val search: SearchTransactionsUseCase = SqlDelightSearchTransactionsUseCase(database)
     val batchTransactions: BatchTransactionFacade = SqlDelightBatchTransactionFacade(database)
     val imports: ImportWorkflow = SqlDelightImportWorkflow(
-        sessions = SqlDelightImportSessionRepository(database),
+        sessions = ImportSession(),
         commits = transactions,
         accounts = accounts,
         categories = categories,
@@ -150,14 +149,6 @@ class SharedApp(
     val deleteTransaction = DeleteTransactionUseCase(transactions)
     val evaluateAmount = com.omniflow.core.domain.usecase.EvaluateAmountUseCase()
 
-    suspend fun getTransactionRecordDetail(transactionId: TransactionId): Result<TransactionRecordDetail?> = runCatching {
-        transactions.activeTransaction(transactionId)?.let { transaction ->
-            transaction.toRecordDetail(
-                ledgers = ledgers.activeLedgers(),
-                accounts = accounts.activeAccounts(),
-                categories = categories.activeCategories(transaction.ledgerId),
-                tags = tags.activeTags(transaction.ledgerId),
-            )
-        }
-    }
+    suspend fun getTransactionRecordDetail(transactionId: TransactionId): Result<TransactionRecordDetail?> =
+        transactions.recordDetail(transactionId)
 }

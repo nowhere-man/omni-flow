@@ -11,33 +11,34 @@ class LedgerAggregatesTest {
         amount: Money,
         type: TransactionType,
         isExcluded: Boolean = false,
-        deleted: Boolean = false,
-    ) = Transaction(
+    ) = TransactionListItem(
         id = id,
         ledgerId = "ledger-1",
         accountId = "acc-1",
         categoryId = "cat-1",
+        ledgerName = "test",
+        accountName = "test",
+        categoryName = "test",
+        primaryCategoryName = "test",
+        categoryIconKey = null,
         amount = amount,
         type = type,
         occurredAt = Clock.System.now(),
         note = null,
         isExcluded = isExcluded,
         source = null,
-        externalId = null,
-        deletedAt = if (deleted) Clock.System.now() else null,
     )
 
     @Test
-    fun calculateOverview_aggregatesIncomeExpenseAndExcludesDeletedOrExcluded() {
+    fun calculateOverview_aggregatesIncomeExpenseAndExcludesExcluded() {
         val txs = listOf(
             createTx("1", Money(3500), TransactionType.EXPENSE), // 35.00
             createTx("2", Money(1500), TransactionType.EXPENSE), // 15.00
             createTx("3", Money(10000), TransactionType.INCOME), // 100.00
             createTx("5", Money(2000), TransactionType.EXPENSE, isExcluded = true), // 排除的交易
-            createTx("6", Money(8000), TransactionType.INCOME, deleted = true), // 软删除的交易
         )
 
-        val overview = LedgerAggregator.calculateOverview(txs)
+        val overview = LedgerAggregator.calculateOverview(txs.groupByDay())
 
         assertEquals(3, overview.transactionCount)
         assertEquals(Money(10000), overview.totalIncome)

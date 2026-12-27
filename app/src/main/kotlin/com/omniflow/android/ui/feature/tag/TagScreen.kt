@@ -65,7 +65,7 @@ internal fun TagScreen(
     var showNew by remember { mutableStateOf(false) }
 
     val activeTags = remember(state.tags) {
-        state.tags.filter { it.deletedAt == null }
+        state.tags
     }
 
     val pastelKeys = remember {

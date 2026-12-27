@@ -5,7 +5,12 @@ import com.omniflow.core.data.repository.SqlDelightTransactionDedupeRepository
 import com.omniflow.core.domain.model.Money
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
-import kotlin.test.assertTrue
+import kotlin.test.assertEquals
+import com.omniflow.core.domain.model.ImportDuplicateStatus
+import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.parser.RawTransaction
+import com.omniflow.core.parser.ImportFormat
+import kotlinx.datetime.Instant
 
 class SqlDelightTransactionDedupeRepositoryTest {
     @Test
@@ -19,14 +24,13 @@ class SqlDelightTransactionDedupeRepositoryTest {
             "星巴克咖啡上海店", 0, null, null, 1, 1,
         )
 
-        assertTrue(
-            SqlDelightTransactionDedupeRepository(database).likelyDuplicate(
-                ledgerId = "ledger",
-                amount = Money(1200),
-                occurredAtStart = 0,
-                occurredAtEnd = 20_000,
-                note = "星巴克咖啡",
-            ),
+        val raw = RawTransaction(
+            ImportFormat.MEITUAN, Instant.fromEpochMilliseconds(10_000), Money(1200),
+            TransactionType.EXPENSE, false, null, "星巴克咖啡", null, null,
         )
+        val statuses = SqlDelightTransactionDedupeRepository(database).check(
+            "ledger", listOf(raw, raw.copy(occurredAt = Instant.fromEpochMilliseconds(8_000_000))),
+        )
+        assertEquals(listOf(ImportDuplicateStatus.SUSPECTED, ImportDuplicateStatus.NONE), statuses)
     }
 }

@@ -3,32 +3,28 @@ CREATE TABLE account_role (
     name TEXT NOT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 activeRoles:
-SELECT * FROM account_role WHERE deleted_at IS NULL ORDER BY sort_order ASC, created_at ASC;
-
-activeRoleById:
-SELECT * FROM account_role WHERE id = :id AND deleted_at IS NULL;
+SELECT * FROM account_role ORDER BY sort_order ASC, created_at ASC;
 
 insertRole:
-INSERT OR REPLACE INTO account_role(id, name, sort_order, created_at, updated_at, deleted_at)
-VALUES (:id, :name, :sort_order, :created_at, :updated_at, NULL);
+INSERT INTO account_role(id, name, sort_order, created_at, updated_at)
+VALUES (:id, :name, :sort_order, :created_at, :updated_at);
 
 insertRoleIgnore:
-INSERT OR IGNORE INTO account_role(id, name, sort_order, created_at, updated_at, deleted_at)
-VALUES (:id, :name, :sort_order, :created_at, :updated_at, NULL);
+INSERT OR IGNORE INTO account_role(id, name, sort_order, created_at, updated_at)
+VALUES (:id, :name, :sort_order, :created_at, :updated_at);
 
 updateRoleName:
-UPDATE account_role SET name = :name, updated_at = :updated_at WHERE id = :id AND deleted_at IS NULL;
+UPDATE account_role SET name = :name, updated_at = :updated_at WHERE id = :id;
 
-archiveRole:
-UPDATE account_role SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id AND deleted_at IS NULL;
+deleteRole:
+DELETE FROM account_role WHERE id = :id;
 
 reassignAccountsRole:
-UPDATE account SET owner_role = :target_role_id, updated_at = :updated_at WHERE owner_role = :from_role_id AND deleted_at IS NULL;
+UPDATE account SET owner_role = :target_role_id, updated_at = :updated_at WHERE owner_role = :from_role_id;
 
 reassignReconciliationEntriesRole:
 UPDATE reconciliation_entry SET owner_role = :target_role_id WHERE owner_role = :from_role_id;

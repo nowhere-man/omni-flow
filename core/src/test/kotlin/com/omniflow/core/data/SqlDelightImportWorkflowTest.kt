@@ -5,7 +5,7 @@ import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.data.repository.SqlDelightAccountRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryMemoryRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryRepository
-import com.omniflow.core.data.repository.SqlDelightImportSessionRepository
+import com.omniflow.core.data.repository.ImportSession
 import com.omniflow.core.data.repository.SqlDelightRuleRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionDedupeRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionRepository
@@ -13,11 +13,15 @@ import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
+import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewItem
+import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
+import com.omniflow.core.parser.pdf.PdfTextRun
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Instant
 import kotlin.test.assertEquals
@@ -27,10 +31,57 @@ import kotlin.test.assertTrue
 
 class SqlDelightImportWorkflowTest {
     @Test
+    fun pdfDetectionAndParsingShareOneExtractionPerFile() = runBlocking {
+        val database = createJvmDatabase()
+        database.ledgerQueries.insertLedger("ledger", "测试", null, 1, 1)
+        var calls = 0
+        val workflow = SqlDelightImportWorkflow(
+            sessions = ImportSession(),
+            commits = SqlDelightTransactionRepository(database),
+            accounts = SqlDelightAccountRepository(database),
+            categories = SqlDelightCategoryRepository(database),
+            rules = SqlDelightRuleRepository(database),
+            categoryMemory = SqlDelightCategoryMemoryRepository(database),
+            dedupe = SqlDelightTransactionDedupeRepository(database),
+            extractPdf = { bytes ->
+                calls++
+                val lines = when (bytes.single().toInt()) {
+                    1 -> listOf(
+                        listOf("中国银行"),
+                        listOf("记账日期", "时间", "币种", "金额", "余额", "交易名称"),
+                        listOf("2026-02-01", "12:00", "CNY", "-1.23", "0", "测试"),
+                    )
+                    2 -> listOf(
+                        listOf("招商银行"),
+                        listOf("记账日期", "货币", "交易金额", "联机余额", "交易摘要"),
+                        listOf("2026-03-01", "CNY", "1.23", "0", "测试"),
+                    )
+                    else -> listOf(listOf("未知银行"))
+                }
+                listOf(lines.flatMapIndexed { row, cells ->
+                    cells.mapIndexed { col, text -> PdfTextRun(col * 50f, 700f - row * 20f, 40f, text) }
+                })
+            },
+        )
+        suspend fun preview(file: Int, format: ImportFormat? = null) = workflow.preview(
+            ImportRequest("ledger", "test.PDF", byteArrayOf(file.toByte()), format),
+        ).last()
+
+        assertEquals(ImportFormat.BOC, preview(1).getOrThrow().items.single().raw.format)
+        assertEquals(1, calls)
+        assertEquals(ImportFormat.CMB, preview(2).getOrThrow().items.single().raw.format)
+        assertEquals(2, calls)
+        assertEquals(Money(123), preview(2, ImportFormat.CMB).getOrThrow().items.single().raw.amount)
+        assertEquals(3, calls)
+        assertTrue(preview(3).isFailure)
+        assertEquals(4, calls)
+    }
+
+    @Test
     fun cancellingImportDeletesPreviewSession() = runBlocking {
         val database = createJvmDatabase()
         database.ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
-        val sessions = SqlDelightImportSessionRepository(database)
+        val sessions = ImportSession()
         sessions.create("session", "ledger", ImportFormat.ALIPAY, emptyList())
         val workflow = SqlDelightImportWorkflow(
             sessions = sessions,
@@ -47,6 +98,29 @@ class SqlDelightImportWorkflowTest {
     }
 
     @Test
+    fun retryOnlyFillsCategoriesStillMissingAfterEdits() {
+        val sessions = ImportSession()
+        val pending = previewItem("edited", Instant.fromEpochMilliseconds(1)).copy(categoryId = null)
+        val items = listOf(pending, pending.copy(id = "skipped"), pending.copy(id = "manual"), pending.copy(id = "changed"))
+        sessions.create("session", "ledger", ImportFormat.MEITUAN, items)
+        val snapshot = requireNotNull(sessions.state("session"))
+        val edited = pending.copy(note = "新备注", accountId = "other", tags = listOf("标签"))
+        sessions.updateItem(
+            ImportPreviewEdit("session", edited.id, edited.type, null, edited.accountId, edited.note, edited.tags, false, false),
+        )
+        sessions.updateSkipped("session", setOf("skipped"), true)
+        sessions.updateCategories("session", setOf("manual"), "user")
+        val current = sessions.updateCategories("session", setOf("changed"), null, TransactionType.INCOME)
+
+        sessions.applySuggestions(snapshot.copy(items = items.map {
+            it.copy(categoryId = "expense", categoryOrigin = ImportCategoryOrigin.AI)
+        }))
+
+        val expected = edited.copy(categoryId = "expense", categoryOrigin = ImportCategoryOrigin.AI)
+        assertEquals(listOf(expected) + current.items.drop(1), sessions.state("session")?.items)
+    }
+
+    @Test
     fun changingCategoryDirectionAlsoChangesTransactionTypeBeforeCommit() = runBlocking {
         val database = createJvmDatabase()
         database.ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
@@ -54,7 +128,7 @@ class SqlDelightImportWorkflowTest {
         database.categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
         database.categoryQueries.insertCategory("income", "ledger", null, "理财", "savings", "INCOME", 1, 1)
 
-        val sessions = SqlDelightImportSessionRepository(database)
+        val sessions = ImportSession()
         sessions.create(
             sessionId = "session",
             ledgerId = "ledger",
@@ -102,13 +176,15 @@ class SqlDelightImportWorkflowTest {
 
         assertEquals(TransactionType.INCOME, edited.items.single().type)
         assertTrue(workflow.commit("session").isSuccess)
+        assertTrue(workflow.commit("session").isFailure)
+        assertNull(sessions.state("session"))
         assertEquals(1, database.transactionQueries.transactionsForLedger("ledger").executeAsList().size)
     }
 
     @Test
     fun commitOnlyImportsTransactionsInsideDateRange() = runBlocking {
         val database = seededDatabase()
-        val sessions = SqlDelightImportSessionRepository(database)
+        val sessions = ImportSession()
         sessions.create(
             sessionId = "session",
             ledgerId = "ledger",
@@ -136,7 +212,7 @@ class SqlDelightImportWorkflowTest {
     fun outOfRangePendingItemDoesNotBlockCommit() = runBlocking {
         // 区间外的待分类明细用户在预览页看不见，不该堵死入账
         val database = seededDatabase()
-        val sessions = SqlDelightImportSessionRepository(database)
+        val sessions = ImportSession()
         val outside = previewItem("outside", Instant.parse("2026-01-05T08:00:00Z"))
         sessions.create(
             sessionId = "session",
@@ -158,13 +234,28 @@ class SqlDelightImportWorkflowTest {
         assertEquals(1, database.transactionQueries.transactionsForLedger("ledger").executeAsList().size)
     }
 
+    @Test
+    fun failedCommitKeepsPreviewAndRollsBackTransactionsTagsAndBalance() = runBlocking {
+        val database = seededDatabase()
+        val sessions = ImportSession()
+        val row = previewItem("first", Instant.fromEpochMilliseconds(1000)).copy(tags = listOf("test"))
+        val items = listOf(row, previewItem("second", row.raw.occurredAt).copy(accountId = "missing"))
+        sessions.create("session", "ledger", ImportFormat.MEITUAN, items)
+        val workflow = importWorkflow(database, sessions)
+        assertTrue(workflow.commit("session").isFailure)
+        assertEquals(items, sessions.state("session")?.items)
+        assertTrue(database.backupQueries.allTransactionsForBackup().executeAsList().isEmpty())
+        assertTrue(database.backupQueries.allTagsForBackup().executeAsList().isEmpty())
+        assertEquals(0L, database.accountQueries.accountBalance("account").executeAsOne())
+    }
+
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
         accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 1, 1)
         categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
     }
 
-    private fun importWorkflow(database: com.omniflow.core.db.OmniFlowDatabase, sessions: SqlDelightImportSessionRepository) =
+    private fun importWorkflow(database: com.omniflow.core.db.OmniFlowDatabase, sessions: ImportSession) =
         SqlDelightImportWorkflow(
             sessions = sessions,
             commits = SqlDelightTransactionRepository(database),

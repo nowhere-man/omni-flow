@@ -1,5 +1,6 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.data.repository.ImportSession
 import com.omniflow.core.domain.ai.CategoryOption
 import com.omniflow.core.domain.ai.CategorySuggester
 import com.omniflow.core.domain.ai.CategorySuggestionEntry
@@ -7,9 +8,9 @@ import com.omniflow.core.domain.ai.CategorySuggestionRequest
 import com.omniflow.core.domain.facade.ImportWorkflow
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountType
+import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.ImportCategoryDefaults
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportCommitResult
@@ -17,50 +18,49 @@ import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
 import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewItem
-import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportPreviewPhase
-import com.omniflow.core.domain.model.itemsIn
-import com.omniflow.core.domain.model.occurredDateBounds
+import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.ImportSessionId
-import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.Transaction
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.itemsIn
 import com.omniflow.core.domain.repository.AccountRepository
 import com.omniflow.core.domain.repository.CategoryMemoryEntry
 import com.omniflow.core.domain.repository.CategoryMemoryRepository
 import com.omniflow.core.domain.repository.CategoryRepository
 import com.omniflow.core.domain.repository.ImportCommitRepository
 import com.omniflow.core.domain.repository.ImportCommitTransaction
-import com.omniflow.core.domain.repository.ImportPreviewSession
-import com.omniflow.core.domain.repository.ImportSessionRepository
 import com.omniflow.core.domain.repository.RuleRepository
 import com.omniflow.core.domain.repository.TransactionDedupeRepository
-import com.omniflow.core.domain.util.UuidGenerator
 import com.omniflow.core.domain.usecase.CreateImportPreviewUseCase
+import com.omniflow.core.domain.util.UuidGenerator
 import com.omniflow.core.parser.BillFormatDetector
 import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
+import com.omniflow.core.parser.csv.CsvBillParser
 import com.omniflow.core.parser.csv.CsvCharset
 import com.omniflow.core.parser.csv.CsvDecoder
-import com.omniflow.core.parser.csv.CsvBillParser
 import com.omniflow.core.parser.pdf.BocPdfBillParser
 import com.omniflow.core.parser.pdf.CmbPdfBillParser
+import com.omniflow.core.parser.pdf.PdfTextExtractor
+import com.omniflow.core.parser.pdf.PdfTextRun
+import com.omniflow.core.parser.pdf.detectPdfFormat
 import com.omniflow.core.parser.spreadsheet.SpreadsheetBillParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.atStartOfDayIn
-import kotlinx.datetime.toLocalDateTime
-import kotlin.math.max
 
 class SqlDelightImportWorkflow(
-    private val sessions: ImportSessionRepository,
+    private val sessions: ImportSession,
     private val commits: ImportCommitRepository,
     private val accounts: AccountRepository,
     private val categories: CategoryRepository,
@@ -72,38 +72,49 @@ class SqlDelightImportWorkflow(
     private val formatDetector: BillFormatDetector = BillFormatDetector(),
     private val csvParser: CsvBillParser = CsvBillParser(),
     private val ids: UuidGenerator = UuidGenerator(),
+    private val extractPdf: (ByteArray) -> List<List<PdfTextRun>> = PdfTextExtractor::extract,
 ) : ImportWorkflow {
+    private val commitMutex = Mutex()
+
     override fun preview(request: ImportRequest): Flow<Result<ImportPreviewState>> = flow {
         emit(Result.success(progressState(request, ImportPreviewPhase.DETECTING, 0.1f)))
         emit(runCatching {
-            val format = detectFormat(request)
+            val pages by lazy(LazyThreadSafetyMode.NONE) { extractPdf(request.bytes) }
+            val format = request.selectedFormat ?: if (request.fileName.endsWith(".pdf", ignoreCase = true)) {
+                detectPdfFormat(pages)
+            } else {
+                detectTableFormat(request)
+            }
             emit(Result.success(progressState(request, ImportPreviewPhase.PARSING, 0.3f, format)))
-            val rawItems = parse(format, request.bytes)
+            val rawItems = when (format) {
+                ImportFormat.ALIPAY -> csvParser.parse(format, CsvDecoder.decode(request.bytes, CsvCharset.GB18030)).getOrThrow()
+                ImportFormat.JD, ImportFormat.MEITUAN -> csvParser.parse(format, CsvDecoder.decode(request.bytes, CsvCharset.UTF8)).getOrThrow()
+                ImportFormat.WECHAT, ImportFormat.CCB -> SpreadsheetBillParser.parse(format, request.bytes).getOrThrow()
+                ImportFormat.BOC -> BocPdfBillParser.parse(pages)
+                ImportFormat.CMB -> CmbPdfBillParser.parse(pages)
+            }
             val sessionId = ids.next()
             emit(Result.success(progressState(request, ImportPreviewPhase.ENRICHING, 0.7f, format)))
+            val activeCategories = categories.activeCategories(request.ledgerId)
             val enriched = enrichPreview(
-                previewFactory.fromRaw(sessionId, request.ledgerId, format, rawItems),
+                previewFactory.fromRaw(sessionId, request.ledgerId, format, rawItems), activeCategories,
             )
             // 只有真的有空缺、且用户配了 AI 时才多走一相；否则整段跳过，不产生网络请求
             val state = if (suggester?.isConfigured() == true && enriched.gaps().isNotEmpty()) {
                 emit(Result.success(progressState(request, ImportPreviewPhase.SUGGESTING, 0.85f, format)))
-                suggestCategories(enriched)
+                suggestCategories(enriched, activeCategories)
             } else {
                 enriched
             }
+            currentCoroutineContext().ensureActive()
             sessions.create(sessionId, request.ledgerId, format, state.items)
             state
         })
     }.flowOn(Dispatchers.Default)
 
-    override fun observe(sessionId: ImportSessionId): Flow<Result<ImportPreviewState>> = flow {
-        emit(runCatching { toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束")) })
-    }
-
     override suspend fun editItem(edit: ImportPreviewEdit): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
         runCatching {
-            sessions.updateItem(edit.sessionId, edit)
-            toState(sessions.state(edit.sessionId) ?: error("导入会话不存在或已结束"))
+            sessions.updateItem(edit)
         }
     }
 
@@ -113,7 +124,6 @@ class SqlDelightImportWorkflow(
     ): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
         runCatching {
             sessions.updateCategories(sessionId, edit.itemIds, edit.categoryId, edit.type)
-            toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束"))
         }
     }
 
@@ -123,7 +133,6 @@ class SqlDelightImportWorkflow(
     ): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
         runCatching {
             sessions.updateSkipped(sessionId, edit.itemIds, edit.isSkipped)
-            toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束"))
         }
     }
 
@@ -131,22 +140,11 @@ class SqlDelightImportWorkflow(
     override suspend fun resuggest(sessionId: ImportSessionId): Result<ImportPreviewState> =
         withContext(Dispatchers.Default) {
             runCatching {
-                val current = toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束"))
+                val current = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
                 if (suggester?.isConfigured() != true || current.gaps().isEmpty()) return@runCatching current
-                val suggested = suggestCategories(current)
-                suggested.items
-                    .filter { item -> item.categoryOrigin == ImportCategoryOrigin.AI }
-                    .groupBy(ImportPreviewItem::categoryId)
-                    .forEach { (categoryId, items) ->
-                        sessions.updateCategories(
-                            sessionId = sessionId,
-                            itemIds = items.mapTo(mutableSetOf()) { it.id },
-                            categoryId = categoryId,
-                            origin = ImportCategoryOrigin.AI,
-                        )
-                    }
-                toState(sessions.state(sessionId) ?: error("导入会话不存在或已结束"))
-                    .copy(suggestionError = suggested.suggestionError)
+                val suggested = suggestCategories(current, categories.activeCategories(current.ledgerId))
+                currentCoroutineContext().ensureActive()
+                sessions.applySuggestions(suggested).copy(suggestionError = suggested.suggestionError)
             }
         }
 
@@ -154,16 +152,18 @@ class SqlDelightImportWorkflow(
         runCatching { sessions.delete(sessionId) }
     }
 
-    override suspend fun commit(sessionId: ImportSessionId, dateRange: DateRange?): Result<ImportCommitResult> = withContext(Dispatchers.Default) {
-        runCatching {
-            val session = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
-            val state = toState(session)
-            // readiness 只看区间内条目：区间外的待分类明细用户在预览页看不见，不该堵死入账。
-            val inRange = state.itemsIn(dateRange)
-            require(inRange.none {
-                it.requiresTypeSelection || it.requiresCategorySelection || it.accountId == null
-            }) { "仍有未完成的导入明细" }
-            val transactionsToCreate = inRange.filterNot(ImportPreviewItem::isSkipped).map { item ->
+    override suspend fun commit(sessionId: ImportSessionId, dateRange: DateRange?): Result<ImportCommitResult> =
+        withContext(Dispatchers.IO) {
+            commitMutex.withLock { runCatching { commitPreview(sessionId, dateRange) } }
+        }
+
+    private suspend fun commitPreview(sessionId: ImportSessionId, dateRange: DateRange?): ImportCommitResult {
+        val session = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
+        val items = session.itemsIn(dateRange).filterNot(ImportPreviewItem::isSkipped)
+        require(items.none { it.requiresTypeSelection || it.requiresCategorySelection || it.accountId == null }) {
+            "仍有未完成的导入明细"
+        }
+        val transactions = items.map { item ->
             ImportCommitTransaction(
                 transaction = Transaction(
                     id = ids.next(),
@@ -175,33 +175,18 @@ class SqlDelightImportWorkflow(
                     occurredAt = item.raw.occurredAt,
                     note = item.note,
                     isExcluded = item.isExcluded,
-                    source = session.format.transactionSource,
+                    source = requireNotNull(session.format).transactionSource,
                     externalId = item.raw.externalId,
                 ),
                 tagNames = item.tags,
             )
         }
-            val categoryMemories = inRange
-                .filterNot(ImportPreviewItem::isSkipped)
-            // AI 判定和用户手改一视同仁：下次同一商户直接走记忆，不再请求模型。
-            // 用户在预览页改过的条目 origin 已经是 USER，所以「AI 猜错 → 用户改」记住的是改后的。
-            .filter { it.categoryOrigin in REMEMBERED_ORIGINS && it.categoryId != null }
-            .map { item ->
-                CategoryMemoryEntry(
-                    ledgerId = session.ledgerId,
-                    memoryKey = memoryKey(item.raw),
-                    categoryId = item.categoryId!!,
-                )
-            }
-            commits.commit(sessionId, transactionsToCreate, categoryMemories)
-            val importableInRange = inRange.filterNot(ImportPreviewItem::isSkipped)
-            ImportCommitResult(
-                importedCount = transactionsToCreate.size,
-                // 区间外被筛掉的可入账条目和用户手动跳过的一起计入「跳过」，口径一致。
-                excludedCount = session.items.count(ImportPreviewItem::isSkipped) +
-                    state.importableItems.size - importableInRange.size,
-            )
+        val memories = items.filter { it.categoryOrigin in REMEMBERED_ORIGINS }.map { item ->
+            CategoryMemoryEntry(session.ledgerId, memoryKey(item.raw), requireNotNull(item.categoryId))
         }
+        commits.commit(transactions, memories)
+        sessions.delete(sessionId)
+        return ImportCommitResult(importedCount = items.size, excludedCount = session.items.size - items.size)
     }
 
     private fun progressState(
@@ -218,17 +203,20 @@ class SqlDelightImportWorkflow(
         progress = progress,
     )
 
-    private suspend fun enrichPreview(initial: ImportPreviewState): ImportPreviewState {
+    private suspend fun enrichPreview(initial: ImportPreviewState, activeCategories: List<Category>): ImportPreviewState {
         val activeAccounts = accounts.activeAccounts()
-        val activeCategories = categories.activeCategories(initial.ledgerId)
+        val categoryTypes = activeCategories.associate { it.id to it.type }
         val activeRules = rules.activeRules(initial.ledgerId)
+        val keys = initial.items.map { memoryKey(it.raw) }
+        val memories = categoryMemory.lookup(initial.ledgerId, keys.toSet())
+        val duplicates = dedupe.check(initial.ledgerId, initial.items.map { it.raw })
         val enrichedItems = mutableListOf<ImportPreviewItem>()
-        for (item in initial.items) {
-            val duplicateStatus = duplicateStatus(initial.ledgerId, item.raw)
+        for ((index, item) in initial.items.withIndex()) {
+            val duplicateStatus = duplicates[index]
             val matchedRule = activeRules.firstOrNull { rule -> ruleMatches(rule, item.raw) }
             val ruleCategory = matchedRule?.takeIf { it.actionType == RuleActionType.SET_CATEGORY }?.actionValue
             val memoryCategory = if (matchedRule == null) {
-                categoryMemory.categoryId(initial.ledgerId, memoryKey(item.raw))
+                memories[keys[index]]
             } else {
                 null
             }
@@ -239,7 +227,7 @@ class SqlDelightImportWorkflow(
             val isZeroAmount = item.raw.amount.minor <= 0L
             val resolvedType = item.type ?: if (isNeutral || isZeroAmount) TransactionType.EXPENSE else null
             val selectedCategory = (ruleCategory ?: memoryCategory)
-                ?.takeIf { candidate -> activeCategories.any { it.id == candidate && it.type == resolvedType } }
+                ?.takeIf { candidate -> categoryTypes[candidate] == resolvedType && resolvedType != null }
                 ?: ImportCategoryDefaults.defaultCategoryId(item.raw, resolvedType, activeCategories)
             enrichedItems += item.copy(
                 type = resolvedType,
@@ -272,13 +260,13 @@ class SqlDelightImportWorkflow(
      * 请求量和「确认导入时写入分类记忆」的粒度天然一致。
      * 任何失败都只落到 [ImportPreviewState.suggestionError]，条目保持待分类，导入照常进行。
      */
-    private suspend fun suggestCategories(state: ImportPreviewState): ImportPreviewState {
+    private suspend fun suggestCategories(state: ImportPreviewState, activeCategories: List<Category>): ImportPreviewState {
         val suggester = this.suggester ?: return state
         val gaps = state.gaps()
         val byKey = gaps.groupBy { memoryKey(it.raw) }
         val truncated = (byKey.size - MAX_SUGGESTION_KEYS).coerceAtLeast(0)
         val keys = byKey.keys.take(MAX_SUGGESTION_KEYS)
-        val activeCategories = categories.activeCategories(state.ledgerId)
+        val categoryTypes = activeCategories.associate { it.id to it.type }
         val optionsOf = { type: TransactionType ->
             activeCategories.filter { it.parentId == null && it.type == type }
                 .map { CategoryOption(it.id, it.name) }
@@ -308,10 +296,10 @@ class SqlDelightImportWorkflow(
         if (suggestions.isEmpty() && truncated == 0) return state
 
         val updated = state.items.map { item ->
-            if (item !in gaps) return@map item
+            if (item.isSkipped || item.categoryId != null || item.type == null) return@map item
             val categoryId = suggestions[memoryKey(item.raw)] ?: return@map item
             // 分类必须属于本账本且收支方向对得上，模型给的名字已经过白名单，这里再挡一次 id
-            val valid = activeCategories.any { it.id == categoryId && it.type == item.type }
+            val valid = categoryTypes[categoryId] == item.type
             if (valid) item.copy(categoryId = categoryId, categoryOrigin = ImportCategoryOrigin.AI) else item
         }
         return state.copy(
@@ -320,53 +308,15 @@ class SqlDelightImportWorkflow(
         )
     }
 
-    private suspend fun duplicateStatus(ledgerId: LedgerId, raw: RawTransaction): ImportDuplicateStatus {
-        val source = raw.format.transactionSource?.name
-        if (source != null && raw.externalId != null && dedupe.hasExternalId(source, raw.externalId)) {
-            return ImportDuplicateStatus.CONFIRMED
-        }
-        val instant = raw.occurredAt.toEpochMilliseconds()
-        val (start, end) = if (raw.format == ImportFormat.CCB || raw.format == ImportFormat.CMB) {
-            val startOfDay = raw.occurredAt.toLocalDateTime(AppTimeZone).date
-                .atStartOfDayIn(AppTimeZone)
-                .toEpochMilliseconds()
-            startOfDay to startOfDay + DAY_MILLISECONDS
-        } else {
-            max(0L, instant - TWO_HOURS_MILLISECONDS) to instant + TWO_HOURS_MILLISECONDS + 1
-        }
-        return if (dedupe.likelyDuplicate(
-                ledgerId = ledgerId,
-                amount = raw.amount,
-                occurredAtStart = start,
-                occurredAtEnd = end,
-                note = raw.note,
-            )
-        ) {
-            ImportDuplicateStatus.SUSPECTED
-        } else {
-            ImportDuplicateStatus.NONE
-        }
-    }
-
     private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? =
         activeAccounts.firstOrNull { it.name == raw.accountName?.trim() }?.id
             ?: activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
             ?: activeAccounts.firstOrNull()?.id
 
-    private fun detectFormat(request: ImportRequest): ImportFormat {
-        request.selectedFormat?.let { return it }
+    private fun detectTableFormat(request: ImportRequest): ImportFormat {
         val fileName = request.fileName.lowercase()
         if (fileName.endsWith(".xlsx")) return ImportFormat.WECHAT
         if (fileName.endsWith(".xls")) return ImportFormat.CCB
-        if (fileName.endsWith(".pdf")) {
-                if (BocPdfBillParser.matches(request.bytes)) {
-                    return ImportFormat.BOC
-                }
-                if (CmbPdfBillParser.matches(request.bytes)) {
-                    return ImportFormat.CMB
-                }
-                error("暂不支持这个 PDF 账单，目前只识别中国银行和招商银行交易流水")
-            }
 
         val candidates = listOf(CsvCharset.UTF8, CsvCharset.GB18030)
             .flatMap { charset -> formatDetector.detect(request.fileName, CsvDecoder.decode(request.bytes, charset)) }
@@ -374,21 +324,6 @@ class SqlDelightImportWorkflow(
         return candidates.singleOrNull()
             ?: error("无法唯一识别账单来源，请选择导入来源")
     }
-
-    private fun parse(format: ImportFormat, bytes: ByteArray): List<RawTransaction> = when (format) {
-        ImportFormat.ALIPAY -> csvParser.parse(format, CsvDecoder.decode(bytes, CsvCharset.GB18030)).getOrThrow()
-        ImportFormat.JD, ImportFormat.MEITUAN -> csvParser.parse(format, CsvDecoder.decode(bytes, CsvCharset.UTF8)).getOrThrow()
-        ImportFormat.WECHAT, ImportFormat.CCB -> SpreadsheetBillParser.parse(format, bytes).getOrThrow()
-        ImportFormat.BOC -> BocPdfBillParser.parse(bytes).getOrThrow()
-        ImportFormat.CMB -> CmbPdfBillParser.parse(bytes).getOrThrow()
-    }
-
-    private fun toState(session: ImportPreviewSession): ImportPreviewState = ImportPreviewState(
-        sessionId = session.id,
-        ledgerId = session.ledgerId,
-        format = session.format,
-        items = session.items,
-    )
 
     private fun ruleMatches(rule: Rule, raw: RawTransaction): Boolean = when (rule.conditionType.name) {
         "NOTE_CONTAINS" -> raw.note?.contains(rule.conditionValue, ignoreCase = true) == true
@@ -415,7 +350,5 @@ class SqlDelightImportWorkflow(
         /** 一次导入最多问这么多个来源键，挡住超大账单把请求量和费用打上去。 */
         const val MAX_SUGGESTION_KEYS = 200
         val REMEMBERED_ORIGINS = setOf(ImportCategoryOrigin.USER, ImportCategoryOrigin.AI)
-        const val TWO_HOURS_MILLISECONDS = 2 * 60 * 60 * 1000L
-        const val DAY_MILLISECONDS = 24 * 60 * 60 * 1000L
     }
 }

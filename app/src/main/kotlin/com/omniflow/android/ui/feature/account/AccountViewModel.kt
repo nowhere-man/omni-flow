@@ -10,15 +10,16 @@ import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.RoleId
-import com.omniflow.core.domain.model.SearchTransactionItem
-import com.omniflow.core.domain.model.TransactionSearchQuery
+import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionSummary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 
 data class AccountListUiState(
@@ -34,7 +35,7 @@ data class AccountListUiState(
 data class AccountDetailUiState(
     val account: Account? = null,
     val roles: List<AccountRole> = AccountRole.DefaultRoles,
-    val transactions: List<SearchTransactionItem> = emptyList(),
+    val transactions: List<TransactionListItem> = emptyList(),
     val summary: TransactionSummary = TransactionSummary(Money.Zero, Money.Zero),
     val totalCount: Int = 0,
     val isLoading: Boolean = false,
@@ -77,7 +78,6 @@ class AccountViewModel(
                         currentDetailAccountId?.let { activeId ->
                             val updated = accounts.find { it.id == activeId }
                             _detailState.update { it.copy(account = updated) }
-                            refreshAccountDetailTransactions(activeId)
                         }
                     },
                     onFailure = { err ->
@@ -115,8 +115,14 @@ class AccountViewModel(
         recomputeState(accounts = current.accounts, roles = current.roles, selectedRoleId = roleId)
     }
 
+    fun closeAccountDetail() {
+        detailJob?.cancel()
+        currentDetailAccountId = null
+        _detailState.value = AccountDetailUiState(roles = _listState.value.roles)
+    }
+
     fun addRole(name: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching { sharedApp.accountRoles.create(name) }
                 .onFailure { err -> _listState.update { it.copy(error = err.message) } }
                 .onSuccess { _listState.update { it.copy(error = null) } }
@@ -124,7 +130,7 @@ class AccountViewModel(
     }
 
     fun renameRole(roleId: RoleId, newName: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching { sharedApp.accountRoles.rename(roleId, newName) }
                 .onFailure { err -> _listState.update { it.copy(error = err.message) } }
                 .onSuccess { _listState.update { it.copy(error = null) } }
@@ -132,7 +138,7 @@ class AccountViewModel(
     }
 
     fun deleteRole(roleId: RoleId, fallbackRoleId: RoleId) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             runCatching { sharedApp.accountRoles.delete(roleId, fallbackRoleId) }
                 .onFailure { err -> _listState.update { it.copy(error = err.message) } }
                 .onSuccess {
@@ -146,27 +152,22 @@ class AccountViewModel(
     }
 
     fun loadAccountDetail(accountId: AccountId) {
+        detailJob?.cancel()
         currentDetailAccountId = accountId
         val account = _listState.value.accounts.find { it.id == accountId }
         _detailState.update { it.copy(account = account, isLoading = true, error = null) }
-        refreshAccountDetailTransactions(accountId)
-    }
-
-    private fun refreshAccountDetailTransactions(accountId: AccountId) {
-        detailJob?.cancel()
         detailJob = viewModelScope.launch {
-            val searchResult = sharedApp.search(TransactionSearchQuery(accountId = accountId)).getOrNull()
-            if (currentDetailAccountId != accountId) return@launch
-            val account = _listState.value.accounts.find { it.id == accountId }
-            _detailState.update {
-                it.copy(
-                    account = account,
-                    transactions = searchResult?.items ?: emptyList(),
-                    summary = searchResult?.summary ?: TransactionSummary(Money.Zero, Money.Zero),
-                    totalCount = searchResult?.items?.size ?: 0,
-                    isLoading = false,
-                    error = null,
-                )
+            sharedApp.management.observeAccountActivity(accountId, limit = 15).collect { result ->
+                val activity = result.getOrNull()
+                _detailState.update {
+                    it.copy(
+                        transactions = activity?.recent.orEmpty(),
+                        summary = activity?.summary ?: TransactionSummary(Money.Zero, Money.Zero),
+                        totalCount = activity?.count ?: 0,
+                        isLoading = false,
+                        error = result.exceptionOrNull()?.message,
+                    )
+                }
             }
         }
     }
@@ -183,7 +184,7 @@ class AccountViewModel(
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val account = Account(
                 id = "acc-${Clock.System.now().toEpochMilliseconds()}",
                 name = name,
@@ -216,7 +217,7 @@ class AccountViewModel(
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val account = Account(
                 id = id,
                 name = name,
@@ -237,19 +238,18 @@ class AccountViewModel(
     }
 
     fun calibrateBalance(accountId: AccountId, newBalance: Money) {
-        viewModelScope.launch {
-            sharedApp.calibrateAccount(accountId, newBalance).fold(
-                onSuccess = { loadAccountDetail(accountId) },
-                onFailure = { err -> _detailState.update { it.copy(error = err.message) } },
-            )
+        viewModelScope.launch(Dispatchers.IO) {
+            sharedApp.calibrateAccount(accountId, newBalance).onFailure { err ->
+                _detailState.update { it.copy(error = err.message) }
+            }
         }
     }
 
     fun deleteAccount(accountId: AccountId, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
-            sharedApp.deleteAccount(accountId).fold(
+            withContext(Dispatchers.IO) { sharedApp.deleteAccount(accountId) }.fold(
                 onSuccess = { onSuccess() },
-                onFailure = { err -> _listState.update { it.copy(error = err.message) } },
+                onFailure = { err -> _detailState.update { it.copy(error = err.message) } },
             )
         }
     }

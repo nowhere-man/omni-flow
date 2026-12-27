@@ -26,7 +26,6 @@ class SqlDelightReminderFacade(
                     row.schedule_kind,
                     row.schedule_value,
                     row.paused,
-                    row.deleted_at,
                 )
             }
         } }

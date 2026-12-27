@@ -2,13 +2,9 @@ package com.omniflow.android.ui.feature.analytics
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,81 +58,65 @@ fun CategoryDiffCard(
         }
     }
 
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(
-            defaultElevation = 0.5.dp,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    AnalyticsCard(modifier, spacing = 12.dp) {
+        // Header: Title + Subtitle
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Header: Title + Subtitle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Text(
+                text = "支出对比",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            )
+            Text(
+                text = "对比上期同期",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        if (isZeroPrev && top4Diffs.isEmpty()) {
+            // Graceful fallback when no previous period data
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "支出对比",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = "对比上期同期",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = "暂无上期对比数据",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-
-            if (isZeroPrev && top4Diffs.isEmpty()) {
-                // Graceful fallback when no previous period data
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "暂无上期对比数据",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                // Hero diff summary
-                val heroText = when {
-                    totalExpenseDiff.minor > 0L -> "较上期多花 ${totalExpenseDiff.asRmb()}"
-                    totalExpenseDiff.minor < 0L -> "较上期少花 ${Money(-totalExpenseDiff.minor).asRmb()}"
-                    else -> "总支出与上期持平"
-                }
-
-                Text(
-                    text = heroText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isMoreExpense) expenseColor() else incomeColor(),
-                )
-
-                // Diverging Bars
-                HorizontalDivergingBarChart(
-                    items = chartItems,
-                    maxAbsDiff = maxAbsDiff,
-                    increaseColor = expenseColor(),
-                    decreaseColor = incomeColor(),
-                    iconSlot = { iconKey ->
-                        CategoryIcon(iconKey = iconKey, size = 20)
-                    },
-                    onItemClick = { item ->
-                        onCategoryClick?.invoke(item.id)
-                    },
-                )
+        } else {
+            // Hero diff summary
+            val heroText = when {
+                totalExpenseDiff.minor > 0L -> "较上期多花 ${totalExpenseDiff.asRmb()}"
+                totalExpenseDiff.minor < 0L -> "较上期少花 ${Money(-totalExpenseDiff.minor).asRmb()}"
+                else -> "总支出与上期持平"
             }
+
+            Text(
+                text = heroText,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isMoreExpense) expenseColor() else incomeColor(),
+            )
+
+            // Diverging Bars
+            HorizontalDivergingBarChart(
+                items = chartItems,
+                maxAbsDiff = maxAbsDiff,
+                increaseColor = expenseColor(),
+                decreaseColor = incomeColor(),
+                iconSlot = { iconKey ->
+                    CategoryIcon(iconKey = iconKey, size = 20)
+                },
+                onItemClick = { item ->
+                    onCategoryClick?.invoke(item.id)
+                },
+            )
         }
     }
 }

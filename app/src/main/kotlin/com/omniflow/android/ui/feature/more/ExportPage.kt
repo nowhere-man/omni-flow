@@ -112,13 +112,12 @@ fun ExportPage(
 
     val coroutineScope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val csvContent = preview?.csvContent ?: return@rememberLauncherForActivityResult
+        val export = preview ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
         coroutineScope.launch(Dispatchers.IO) {
             val result = runCatching {
-                val contentBytes = csvContent.toByteArray(Charsets.UTF_8)
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    stream.write(contentBytes)
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { writer ->
+                    export.writeTo(writer)
                 } ?: error("无法打开导出目标文件")
             }
             withContext(Dispatchers.Main) {

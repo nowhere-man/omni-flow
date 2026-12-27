@@ -24,16 +24,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -48,6 +46,8 @@ import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.ledgerCoverGradient
 import com.omniflow.core.domain.model.LedgerCoverSpec
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 扁平 MD3 账本封面预览卡片（替代拟物实体书）。
@@ -60,17 +60,19 @@ fun LedgerCoverPreview(
     modifier: Modifier = Modifier,
     ledgerId: String = "",
     isDefault: Boolean = false,
-    isArchived: Boolean = false,
     onClick: (() -> Unit)? = null,
     onEditClick: (() -> Unit)? = null,
+    draft: Bitmap? = null,
 ) {
     val context = LocalContext.current
     val spec = remember(coverKey, ledgerId) { LedgerCoverSpec.parse(coverKey, ledgerId) }
-    val customBitmap = remember(spec) {
-        if (spec is LedgerCoverSpec.Custom) {
-            loadLedgerCoverBitmap(context, spec.fileName)
-        } else null
-    }
+    val customBitmap = draft ?: if (spec is LedgerCoverSpec.Custom) {
+        androidx.compose.runtime.key(spec) {
+            produceState<Bitmap?>(null) {
+                value = withContext(Dispatchers.IO) { loadLedgerCoverBitmap(context, spec.fileName) }
+            }.value
+        }
+    } else null
 
     val effectivePreset = when {
         spec is LedgerCoverSpec.Preset -> spec
@@ -89,13 +91,12 @@ fun LedgerCoverPreview(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .aspectRatio(3f / 4f)
-            .then(if (isArchived) Modifier.alpha(0.55f) else Modifier)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (customBitmap != null) {
-                    drawCustomCoverImage(customBitmap, isArchived)
+                    drawCustomCoverImage(customBitmap)
                 } else if (gradient != null) {
                     drawRect(
                         brush = Brush.linearGradient(
@@ -108,7 +109,6 @@ fun LedgerCoverPreview(
                 }
             }
 
-            // 默认 / 归档徽章 (扁平 MD3 风格)
             if (isDefault) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -121,21 +121,6 @@ fun LedgerCoverPreview(
                         text = "默认",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            } else if (isArchived) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                ) {
-                    Text(
-                        text = "已归档",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
@@ -257,15 +242,11 @@ private fun DrawScope.drawPattern(patternKey: String) {
     }
 }
 
-private fun DrawScope.drawCustomCoverImage(bitmap: Bitmap, isArchived: Boolean) {
+private fun DrawScope.drawCustomCoverImage(bitmap: Bitmap) {
     val imageBitmap = bitmap.asImageBitmap()
-    val filter = if (isArchived) {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.3f) })
-    } else null
     drawImage(
         image = imageBitmap,
         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-        colorFilter = filter,
     )
 }
 

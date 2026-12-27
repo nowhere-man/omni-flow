@@ -1,12 +1,15 @@
 package com.omniflow.core.domain.model
 
+import com.omniflow.core.data.local.createJvmDatabase
+import com.omniflow.core.data.repository.SqlDelightTransactionRepository
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class TransactionRecordDetailTest {
     @Test
-    fun resolvesSharedNamesIncludingSameNamedSecondaryCategory() {
+    fun resolvesSharedNamesIncludingSameNamedSecondaryCategory() = runBlocking {
         val transaction = Transaction(
             id = "transaction",
             ledgerId = "ledger",
@@ -21,15 +24,16 @@ class TransactionRecordDetailTest {
             externalId = null,
             tagIds = setOf("tag"),
         )
-        val detail = transaction.toRecordDetail(
-            ledgers = listOf(Ledger("ledger", "我的账本", null)),
-            accounts = listOf(Account("account", "现金", AccountType.CASH, "banknote", balance = Money.Zero, includeInTotalAssets = true)),
-            categories = listOf(
-                Category("primary", "ledger", null, "餐饮", "utensils", TransactionType.EXPENSE),
-                Category("secondary", "ledger", "primary", "餐饮", null, TransactionType.EXPENSE),
-            ),
-            tags = listOf(Tag("tag", "ledger", "工作日")),
-        )
+        val database = createJvmDatabase()
+        database.ledgerQueries.insertLedger("ledger", "我的账本", null, 1, 1)
+        database.accountQueries.insertAccount("account", "现金", "CASH", "banknote", null, null, 0, 0, null, 0, "FAMILY", 1, 1, 1)
+        database.categoryQueries.insertCategory("primary", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
+        database.categoryQueries.insertCategory("secondary", "ledger", "primary", "餐饮", null, "EXPENSE", 1, 1)
+        database.tagQueries.insertTag("tag", "ledger", "工作日", 1, 1)
+        val repository = SqlDelightTransactionRepository(database)
+        repository.create(transaction)
+        val detail = requireNotNull(repository.recordDetail(transaction.id).getOrThrow())
+        assertEquals(transaction, detail.transaction)
         assertEquals("我的账本", detail.ledgerName)
         assertEquals("现金", detail.accountName)
         assertEquals("餐饮", detail.primaryCategoryName)

@@ -8,15 +8,56 @@ import com.omniflow.core.data.sync.SyncAdapter
 import com.omniflow.core.domain.model.BackupRecord
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.SyncConfig
+import com.omniflow.core.domain.model.SyncPhase
 import com.omniflow.core.domain.model.SyncTarget
-import kotlinx.coroutines.runBlocking
-import kotlinx.datetime.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import kotlinx.datetime.Instant
 
 class SqlDelightSyncEngineTest {
+    @Test
+    fun roleChangesTriggerOneAutomaticBackupAcrossSuspension() = runBlocking {
+        val database = createJvmDatabase()
+        val preferences = SqlDelightAppPreferenceFacade(database)
+        preferences.save(com.omniflow.core.domain.model.AppPreferences(syncTarget = SyncTarget.WEBDAV)).getOrThrow()
+        val adapter = MemorySyncAdapter(emptyList())
+        val engine = SqlDelightSyncEngine(
+            database, preferences, EmptyBackupStore, mapOf(SyncTarget.WEBDAV to adapter),
+            debounceMillis = 10, scope = this,
+        )
+        database.accountRoleQueries.insertRole("test", "test", 1, 1, 1)
+        database.accountRoleQueries.updateRoleName("updated", 2, "test")
+        withTimeout(3000) { engine.observeSyncState().first { it.phase == SyncPhase.SUCCESS } }
+        assertEquals(1, adapter.backups.size)
+    }
+
+    @Test
+    fun restoreDoesNotScheduleAnUpload() = runBlocking {
+        val database = createJvmDatabase()
+        val preferences = SqlDelightAppPreferenceFacade(database)
+        preferences.save(com.omniflow.core.domain.model.AppPreferences(syncTarget = SyncTarget.WEBDAV)).getOrThrow()
+        val adapter = MemorySyncAdapter(emptyList())
+        val store = object : BackupStore by EmptyBackupStore {
+            override suspend fun restore(backup: BackupRecord) {
+                database.ledgerQueries.insertLedger("restored", "test", null, 1, 1)
+            }
+        }
+        val engine = SqlDelightSyncEngine(
+            database, preferences, store, mapOf(SyncTarget.WEBDAV to adapter),
+            debounceMillis = 10, scope = this,
+        )
+        engine.restore(RemoteBackupMeta("test", "test", Instant.fromEpochMilliseconds(1))).getOrThrow()
+        coroutineContext[kotlinx.coroutines.Job]!!.children.toList().joinAll()
+        assertEquals(0, adapter.backups.size)
+    }
+
     @Test
     fun manualBackupKeepsConfiguredNewestRecords() = runBlocking {
         val database = createJvmDatabase()
@@ -62,6 +103,7 @@ class SqlDelightSyncEngineTest {
         val backups = initial.toMutableList()
         override suspend fun listBackups() = Result.success(backups.toList())
         override suspend fun uploadBackup(backup: BackupRecord): Result<Unit> {
+            yield()
             backups += RemoteBackupMeta(backup.deviceId, backup.backupId, backup.createdAt)
             return Result.success(Unit)
         }

@@ -5,7 +5,7 @@ import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.data.repository.SqlDelightAccountRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryMemoryRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryRepository
-import com.omniflow.core.data.repository.SqlDelightImportSessionRepository
+import com.omniflow.core.data.repository.ImportSession
 import com.omniflow.core.data.repository.SqlDelightRuleRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionDedupeRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionRepository
@@ -115,19 +115,21 @@ class ImportAiSuggestionTest {
     @Test
     fun commitRemembersAiAndUserAssignments() = runBlocking {
         val database = seed()
-        val state = preview(RecordingSuggester(mapOf("MEITUAN:party:星巴克咖啡" to "c-food")), database)
-        val sessions = SqlDelightImportSessionRepository(database)
+        val sessions = ImportSession()
+        val workflow = workflow(database, RecordingSuggester(mapOf("MEITUAN:party:星巴克咖啡" to "c-food")), sessions)
+        val state = workflow.preview(ImportRequest("ledger", "美团.csv", BILL.encodeToByteArray(), ImportFormat.MEITUAN))
+            .toList().last().getOrThrow()
         // 剩下那条手动归类，模拟用户在预览页改分类
         sessions.updateCategories(
             state.sessionId,
             state.items.filter { it.categoryId == null }.mapTo(mutableSetOf()) { it.id },
             "c-transit",
         )
-        assertTrue(workflow(database, RecordingSuggester(emptyMap())).commit(state.sessionId).isSuccess)
+        assertTrue(workflow.commit(state.sessionId).isSuccess)
 
         val memory = SqlDelightCategoryMemoryRepository(database)
-        assertEquals("c-food", memory.categoryId("ledger", "MEITUAN:party:星巴克咖啡"), "AI 的判断要写进记忆")
-        assertEquals("c-transit", memory.categoryId("ledger", "MEITUAN:party:滴滴出行"), "用户的修改要写进记忆")
+        assertEquals("c-food", memory.lookup("ledger", setOf("MEITUAN:party:星巴克咖啡"))["MEITUAN:party:星巴克咖啡"], "AI 的判断要写进记忆")
+        assertEquals("c-transit", memory.lookup("ledger", setOf("MEITUAN:party:滴滴出行"))["MEITUAN:party:滴滴出行"], "用户的修改要写进记忆")
     }
 
     private class RecordingSuggester(
@@ -155,8 +157,8 @@ class ImportAiSuggestionTest {
         .toList()
         .map { it.getOrThrow() }
 
-    private fun workflow(database: OmniFlowDatabase, suggester: CategorySuggester) = SqlDelightImportWorkflow(
-        sessions = SqlDelightImportSessionRepository(database),
+    private fun workflow(database: OmniFlowDatabase, suggester: CategorySuggester, sessions: ImportSession = ImportSession()) = SqlDelightImportWorkflow(
+        sessions = sessions,
         commits = SqlDelightTransactionRepository(database),
         accounts = SqlDelightAccountRepository(database),
         categories = SqlDelightCategoryRepository(database),

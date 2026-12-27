@@ -36,14 +36,12 @@ internal fun LedgerCard(
     onClick: () -> Unit,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isArchived: Boolean = false,
 ) {
     LedgerCoverPreview(
         name = ledger.name,
         coverKey = ledger.coverKey,
         ledgerId = ledger.id,
         isDefault = isDefault,
-        isArchived = isArchived,
         onClick = onClick,
         onEditClick = onEditClick,
         modifier = modifier.fillMaxWidth(),

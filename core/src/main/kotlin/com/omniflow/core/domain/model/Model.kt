@@ -24,7 +24,6 @@ data class Ledger(
     val id: LedgerId,
     val name: String,
     val coverKey: String?,
-    val deletedAt: Instant? = null,
 )
 
 data class Account(
@@ -40,7 +39,6 @@ data class Account(
     val profitLoss: Money = Money.Zero,
     val ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
     val includeInTotalAssets: Boolean,
-    val deletedAt: Instant? = null,
 ) {
     val debt: Money
         get() = if (type == AccountType.CREDIT_CARD && availableLimit != null) {
@@ -60,14 +58,12 @@ data class Category(
     val name: String,
     val iconKey: String?,
     val type: TransactionType,
-    val deletedAt: Instant? = null,
 )
 
 data class Tag(
     val id: TagId,
     val ledgerId: LedgerId,
     val name: String,
-    val deletedAt: Instant? = null,
 )
 
 data class Transaction(
@@ -83,7 +79,6 @@ data class Transaction(
     val source: TransactionSource?,
     val externalId: String?,
     val tagIds: Set<TagId> = emptySet(),
-    val deletedAt: Instant? = null,
 )
 
 data class AccountSummary(

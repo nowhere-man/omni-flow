@@ -33,6 +33,6 @@ class DeleteAccountUseCase(
     private val accounts: AccountRepository,
 ) {
     suspend operator fun invoke(accountId: AccountId): Result<Unit> = runCatching {
-        accounts.archive(accountId)
+        accounts.delete(accountId)
     }
 }

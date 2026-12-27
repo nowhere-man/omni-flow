@@ -1,6 +1,7 @@
 package com.omniflow.core.parser.pdf
 
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.parser.ImportFormat
 import java.io.File
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
@@ -8,6 +9,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class BocPdfBillParserTest {
+    @Test
+    fun groupsOffsetCellsByPositionWithoutMergingWrappedLines() {
+        val rows = groupIntoLines(listOf(
+            PdfTextRun(50f, 100f, 12f, "右"),
+            PdfTextRun(10f, 92f, 12f, "续行"),
+            PdfTextRun(30f, 100f, 12f, " "),
+            PdfTextRun(10f, 98f, 12f, "左"),
+        ))
+        assertEquals(listOf(listOf("左", "右"), listOf("续行")), rows.map { row -> row.map { it.text } })
+    }
+
     @Test
     fun extractsPositionedTextForEveryPage() {
         val pages = PdfTextExtractor.extract(fixture().readBytes())
@@ -20,7 +32,7 @@ class BocPdfBillParserTest {
 
     @Test
     fun detectsFormatFromContent() {
-        assertTrue(BocPdfBillParser.matches(fixture().readBytes()))
+        assertEquals(ImportFormat.BOC, detectPdfFormat(PdfTextExtractor.extract(fixture().readBytes())))
     }
 
     /**
@@ -31,7 +43,7 @@ class BocPdfBillParserTest {
     fun perPageTotalsMatchTheStatementHeader() {
         val bytes = fixture().readBytes()
         val pages = PdfTextExtractor.extract(bytes)
-        val transactions = BocPdfBillParser.parse(bytes).getOrThrow()
+        val transactions = BocPdfBillParser.parse(pages)
         var offset = 0
         pages.forEachIndexed { index, runs ->
             val header = runs.joinToString(" ") { it.text }
@@ -58,7 +70,7 @@ class BocPdfBillParserTest {
 
     @Test
     fun keepsWrappedCellsAndSourceCategory() {
-        val transactions = BocPdfBillParser.parse(fixture().readBytes()).getOrThrow()
+        val transactions = BocPdfBillParser.parse(PdfTextExtractor.extract(fixture().readBytes()))
         assertTrue(transactions.all { it.amount.minor > 0 }, "金额必须取绝对值")
         assertTrue(transactions.all { it.sourceCategory != null }, "交易名称是中行版的来源分类，不能为空")
         // 单元格换行的对方账户名要拼回完整公司名，占位横线要当成空值丢掉

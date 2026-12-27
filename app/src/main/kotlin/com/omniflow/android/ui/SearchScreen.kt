@@ -35,8 +35,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,9 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.feature.batch.BatchActionBar
-import com.omniflow.android.ui.feature.batch.BatchAccountPickerDialog
-import com.omniflow.android.ui.feature.batch.BatchDeleteConfirmDialog
-import com.omniflow.android.ui.feature.batch.BatchLedgerPickerDialog
+import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
 import com.omniflow.android.ui.feature.search.SearchFilterPanel
 import com.omniflow.android.ui.feature.search.SearchUiState
@@ -80,10 +78,7 @@ internal fun SearchScreen(
     onSearch: () -> Unit,
     onClear: () -> Unit,
     onEditTransaction: (String) -> Unit,
-    onBatchDelete: (List<String>) -> Unit = {},
-    onBatchChangeCategory: (List<String>, String) -> Unit = { _, _ -> },
-    onBatchChangeAccount: (List<String>, String) -> Unit = { _, _ -> },
-    onBatchChangeLedger: (List<String>, String) -> Unit = { _, _ -> },
+    batchCallbacks: BatchCallbacks,
     modifier: Modifier = Modifier,
 ) {
     var filtersExpanded by rememberSaveable { mutableStateOf(true) }
@@ -92,14 +87,11 @@ internal fun SearchScreen(
         state.minimumAmountText.isNotBlank() ||
         state.maximumAmountText.isNotBlank()
 
-    val selectionState = rememberBatchSelectionState()
-    val allResultIds = state.result?.items?.map { it.transaction.id }.orEmpty()
-    val isAllSelected = selectionState.count == allResultIds.size && allResultIds.isNotEmpty()
-
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-    var showAccountPicker by remember { mutableStateOf(false) }
-    var showCategoryPicker by remember { mutableStateOf(false) }
-    var showLedgerPicker by remember { mutableStateOf(false) }
+    val selectionState = key(state.query) {
+        rememberBatchSelectionState(state.result.takeUnless { state.isLoading }) { result ->
+            result.items.mapTo(mutableSetOf()) { it.transaction.id }
+        }
+    }
 
     Box(modifier.readableContentWidth().fillMaxHeight()) {
         Column(Modifier.fillMaxHeight()) {
@@ -247,76 +239,13 @@ internal fun SearchScreen(
             }
         }
 
-        if (selectionState.isActive) {
-            BatchActionBar(
-                selectedCount = selectionState.count,
-                totalCount = allResultIds.size,
-                isAllSelected = isAllSelected,
-                onSelectAllToggle = {
-                    if (isAllSelected) selectionState.deselectAll() else selectionState.selectAll(allResultIds)
-                },
-                onBatchDelete = { showDeleteConfirm = true },
-                onBatchChangeCategory = { showCategoryPicker = true },
-                onBatchChangeAccount = { showAccountPicker = true },
-                onBatchChangeLedger = { showLedgerPicker = true },
-                onExit = { selectionState.clear() },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-    }
-
-    if (showDeleteConfirm) {
-        BatchDeleteConfirmDialog(
-            count = selectionState.count,
-            onConfirm = {
-                val ids = selectionState.selectedIds.toList()
-                showDeleteConfirm = false
-                selectionState.clear()
-                onBatchDelete(ids)
-            },
-            onDismiss = { showDeleteConfirm = false },
-        )
-    }
-
-    if (showAccountPicker) {
-        BatchAccountPickerDialog(
+        BatchActionBar(
+            selection = selectionState,
             accounts = state.accounts,
-            onSelect = { accountId ->
-                val ids = selectionState.selectedIds.toList()
-                showAccountPicker = false
-                selectionState.clear()
-                onBatchChangeAccount(ids, accountId)
-            },
-            onDismiss = { showAccountPicker = false },
-        )
-    }
-
-    if (showLedgerPicker) {
-        BatchLedgerPickerDialog(
-            ledgers = state.ledgers,
-            onSelect = { ledgerId ->
-                val ids = selectionState.selectedIds.toList()
-                showLedgerPicker = false
-                selectionState.clear()
-                onBatchChangeLedger(ids, ledgerId)
-            },
-            onDismiss = { showLedgerPicker = false },
-        )
-    }
-
-    if (showCategoryPicker) {
-        CategoryPickerSheet(
-            title = "批量修改分类",
             categories = state.categories,
-            selectedCategoryId = null,
-            initialType = TransactionType.EXPENSE,
-            onDismiss = { showCategoryPicker = false },
-            onSelected = { categoryId, _ ->
-                val ids = selectionState.selectedIds.toList()
-                showCategoryPicker = false
-                selectionState.clear()
-                onBatchChangeCategory(ids, categoryId)
-            },
+            ledgers = state.ledgers,
+            callbacks = batchCallbacks,
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

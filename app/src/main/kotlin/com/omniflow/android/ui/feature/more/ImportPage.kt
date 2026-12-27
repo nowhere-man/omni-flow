@@ -71,13 +71,14 @@ fun ImportPage(
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
             val files = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: return@mapNotNull null
+                val resolver = context.applicationContext.contentResolver
+                uris.map { uri ->
                     PendingImportFile(
                         ledgerId = targetLedgerId,
                         fileName = context.fileName(uri),
-                        bytes = bytes,
+                        readBytes = {
+                            resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取账单")
+                        },
                         selectedFormat = selectedFormat,
                     )
                 }

@@ -1,19 +1,22 @@
-package com.omniflow.core.data.facade
+package com.omniflow.core.domain.model
 
-import com.omniflow.core.domain.model.AccountAggregator
-import com.omniflow.core.domain.model.AccountId
-import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.AccountSnapshotItem
-import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.MonthlyReconciliationMeta
-import com.omniflow.core.domain.model.NetWorthPoint
-import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
-import com.omniflow.core.domain.model.ReconciliationAnnualReport
-import com.omniflow.core.domain.model.ReconciliationEntry
-import com.omniflow.core.domain.model.RoleId
-import com.omniflow.core.domain.model.RoleReconciliationSummary
 import kotlinx.datetime.Instant
 import kotlin.math.max
+
+class ReconciliationHistory internal constructor(
+    val roles: List<AccountRole>,
+    private val snapshots: Map<String, PeriodReconciliationSnapshot>,
+    private val roleId: RoleId?,
+    private val now: () -> Instant,
+) {
+    val recordedPeriods = snapshots.values.filter { it.isRecorded }.map { it.period }.sortedDescending()
+
+    fun period(key: String) = snapshots[key] ?: ReconciliationCalculator.emptySnapshot(key, now, roles)
+
+    fun annualReport(year: Int) = ReconciliationCalculator.buildAnnualReport(year, roleId, snapshots, now, roles)
+
+    fun latest() = snapshots.values.lastOrNull(ReconciliationCalculator::isRecordedSnapshot)
+}
 
 internal object ReconciliationCalculator {
 
@@ -22,7 +25,6 @@ internal object ReconciliationCalculator {
         allMetas: Map<String, MonthlyReconciliationMeta>,
         roleId: RoleId?,
         now: () -> Instant,
-        activeAccountIds: Set<AccountId>? = null,
         roles: List<AccountRole> = AccountRole.DefaultRoles,
     ): Map<String, PeriodReconciliationSnapshot> {
         val entriesByPeriod: Map<String, List<ReconciliationEntry>> = allEntries.groupBy { it.period }
@@ -35,9 +37,7 @@ internal object ReconciliationCalculator {
 
         for (p in allPeriodsSorted) {
             val rawEntries = entriesByPeriod[p] ?: emptyList()
-            val directEntriesByAccount: Map<AccountId, ReconciliationEntry> = rawEntries
-                .groupBy { it.accountId }
-                .mapValues { (_, list) -> list.maxBy { it.date } }
+            val directEntriesByAccount: Map<AccountId, ReconciliationEntry> = rawEntries.associateBy { it.accountId }
 
             val meta = allMetas[p] ?: MonthlyReconciliationMeta(
                 period = p,
@@ -55,12 +55,7 @@ internal object ReconciliationCalculator {
                 continue
             }
 
-            val carriedKeys = if (activeAccountIds != null) {
-                latestEntryByAccount.keys.filterTo(mutableSetOf()) { it in activeAccountIds }
-            } else {
-                latestEntryByAccount.keys
-            }
-            val effectiveAccountIds = (carriedKeys + directEntriesByAccount.keys)
+            val effectiveAccountIds = latestEntryByAccount.keys + directEntriesByAccount.keys
             val allAccountItems = effectiveAccountIds.mapNotNull { accountId ->
                 val direct = directEntriesByAccount[accountId]
                 val carried = latestEntryByAccount[accountId]

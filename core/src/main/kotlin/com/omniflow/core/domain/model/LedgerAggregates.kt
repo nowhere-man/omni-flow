@@ -15,24 +15,11 @@ object LedgerAggregator {
 
     /**
      * 计算账本的交易笔数与周期收支汇总。
-     * 规则：排除已软删除与标记为排除的交易。
+     * 规则：跳过标记为不计收支的交易。
      */
-    fun calculateOverview(transactions: List<Transaction>): LedgerOverview {
-        val active = transactions.filter { it.deletedAt == null && !it.isExcluded }
-        var incomeMinor = 0L
-        var expenseMinor = 0L
-        var count = 0
-        for (tx in active) {
-            count++
-            when (tx.type) {
-                TransactionType.INCOME -> incomeMinor += tx.amount.minor
-                TransactionType.EXPENSE -> expenseMinor += tx.amount.minor
-            }
-        }
-        return LedgerOverview(
-            transactionCount = count,
-            totalIncome = Money(incomeMinor),
-            totalExpense = Money(expenseMinor),
-        )
-    }
+    fun calculateOverview(groups: List<DayTransactionGroup>) = LedgerOverview(
+        transactionCount = groups.sumOf { group -> group.items.count { !it.isExcluded } },
+        totalIncome = Money(groups.sumOf { it.incomeTotal.minor }),
+        totalExpense = Money(groups.sumOf { it.expenseTotal.minor }),
+    )
 }

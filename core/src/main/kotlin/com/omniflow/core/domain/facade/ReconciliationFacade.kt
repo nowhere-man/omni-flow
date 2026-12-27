@@ -4,15 +4,13 @@ import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
-import com.omniflow.core.domain.model.ReconciliationAnnualReport
+import com.omniflow.core.domain.model.ReconciliationHistory
 import com.omniflow.core.domain.model.RoleId
 import kotlinx.coroutines.flow.Flow
 
 interface ReconciliationFacade {
-    fun observeAnnualReport(year: Int, roleId: RoleId?): Flow<Result<ReconciliationAnnualReport>>
-    fun observePeriodSnapshot(period: String, roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>>
+    fun observeHistory(roleId: RoleId?): Flow<Result<ReconciliationHistory>>
     fun observeLatestSnapshot(roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>>
-    fun observeAllPeriods(): Flow<List<String>>
 
     suspend fun recordAccountUpdate(
         accountId: AccountId,

@@ -4,33 +4,38 @@ CREATE TABLE budget (
     category_id TEXT REFERENCES category(id),
     amount_minor INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
-CREATE INDEX budget_ledger ON budget(ledger_id) WHERE deleted_at IS NULL;
+CREATE INDEX budget_ledger ON budget(ledger_id);
 
 budgetsForLedger:
-SELECT * FROM budget WHERE ledger_id = :ledger_id AND deleted_at IS NULL ORDER BY category_id IS NOT NULL, created_at;
+SELECT budget.*, category.name, category.icon_key
+FROM budget LEFT JOIN category ON category.id = budget.category_id
+WHERE budget.ledger_id = :ledger_id ORDER BY budget.category_id IS NOT NULL, budget.created_at;
 
-allBudgetsForBackup:
-SELECT * FROM budget;
+budgetIdForCategory:
+SELECT id FROM budget WHERE ledger_id = :ledger_id AND category_id IS :category_id;
+
+budgetSpending:
+SELECT COALESCE(category.parent_id, category.id) AS primary_id, COALESCE(SUM(t.amount_minor), 0) AS spent
+FROM transaction_record t JOIN category ON category.id = t.category_id
+WHERE t.ledger_id = :ledger_id AND t.occurred_at >= :start_time AND t.occurred_at < :end_time
+  AND t.type = 'EXPENSE' AND t.is_excluded = 0
+GROUP BY COALESCE(category.parent_id, category.id);
 
 insertBudget:
-INSERT INTO budget(id, ledger_id, category_id, amount_minor, created_at, updated_at, deleted_at)
-VALUES (:id, :ledger_id, :category_id, :amount_minor, :created_at, :updated_at, :deleted_at);
+INSERT INTO budget(id, ledger_id, category_id, amount_minor, created_at, updated_at)
+VALUES (:id, :ledger_id, :category_id, :amount_minor, :created_at, :updated_at);
 
 updateBudget:
-UPDATE budget SET amount_minor = :amount_minor, updated_at = :updated_at WHERE id = :id AND deleted_at IS NULL;
+UPDATE budget SET amount_minor = :amount_minor, updated_at = :updated_at WHERE id = :id;
 
 deleteBudget:
-UPDATE budget SET deleted_at = :deleted_at, updated_at = :updated_at WHERE id = :id AND deleted_at IS NULL;
+DELETE FROM budget WHERE id = :id;
 
-archiveBudgetsForCategory:
-UPDATE budget SET deleted_at = :deleted_at, updated_at = :updated_at WHERE category_id = :category_id AND deleted_at IS NULL;
+deleteBudgetsForCategory:
+DELETE FROM budget WHERE category_id = :category_id;
 
-archiveBudgetsForLedger:
-UPDATE budget SET deleted_at = :deleted_at, updated_at = :updated_at WHERE ledger_id = :ledger_id AND deleted_at IS NULL;
-
-deleteAllBudgets:
-DELETE FROM budget;
+deleteBudgetsForLedger:
+DELETE FROM budget WHERE ledger_id = :ledger_id;

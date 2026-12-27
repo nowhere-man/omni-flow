@@ -206,7 +206,7 @@ internal fun CategoryEditSheet(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除分类「${category.name}」？") },
-            text = { Text("已经记到这个分类下的交易不会被删除，但会失去分类。此操作无法撤销。") },
+            text = { Text("有流水时请先迁移。删除分类会一并删除关联的规则、预算和分类记忆，无法撤销。") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDelete(category.id) }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)

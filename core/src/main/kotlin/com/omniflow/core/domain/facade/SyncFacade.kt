@@ -12,5 +12,4 @@ interface SyncFacade {
     suspend fun listBackups(): Result<List<RemoteBackupMeta>>
     suspend fun syncNow(): Result<SyncResult>
     suspend fun restore(meta: RemoteBackupMeta): Result<Unit>
-    fun scheduleBackup()
 }

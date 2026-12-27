@@ -24,7 +24,7 @@ class DeleteLedgerUseCase(
     private val ledgers: LedgerRepository,
 ) {
     suspend operator fun invoke(ledgerId: LedgerId): Result<Unit> = runCatching {
-        ledgers.archive(ledgerId)
+        ledgers.delete(ledgerId)
     }
 }
 

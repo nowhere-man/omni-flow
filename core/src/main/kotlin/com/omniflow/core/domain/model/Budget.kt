@@ -1,6 +1,5 @@
 package com.omniflow.core.domain.model
 
-import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
@@ -47,7 +46,6 @@ data class Budget(
     val ledgerId: LedgerId,
     val categoryId: CategoryId?,
     val amount: Money,
-    val deletedAt: Instant? = null,
 ) {
     val isOverall: Boolean get() = categoryId == null
 }
@@ -64,38 +62,4 @@ data class BudgetProgress(
     /** 用掉的比例，超支时会大于 1，画进度条时自己 coerce。 */
     val ratio: Float
         get() = if (budget.amount.minor <= 0L) 0f else spent.minor.toFloat() / budget.amount.minor
-}
-
-/**
- * 用当月交易算预算进度。放在 domain 里是因为「哪些交易算进预算」是业务规则：
- * 只算支出、跳过不计入统计的、二级分类要归到它的一级分类头上。
- */
-fun buildBudgetProgress(
-    budgets: List<Budget>,
-    categories: List<Category>,
-    monthTransactions: List<TransactionListItem>,
-): List<BudgetProgress> {
-    val countable = monthTransactions.filterNot(TransactionListItem::isExcluded)
-        .filter { it.type == TransactionType.EXPENSE }
-    val totalSpent = countable.fold(Money.Zero) { total, item -> total + item.amount }
-    val primaryOf = categories.associate { it.id to (it.parentId ?: it.id) }
-    val spentByPrimary = countable
-        .groupBy { primaryOf[it.categoryId] ?: it.categoryId }
-        .mapValues { (_, items) -> items.fold(Money.Zero) { total, item -> total + item.amount } }
-
-    return budgets.mapNotNull { budget ->
-        val category = budget.categoryId?.let { id ->
-            categories.firstOrNull { it.id == id } ?: return@mapNotNull null
-        }
-        BudgetProgress(
-            budget = budget,
-            name = category?.name ?: "总预算",
-            iconKey = category?.iconKey,
-            spent = if (budget.categoryId == null) {
-                totalSpent
-            } else {
-                spentByPrimary[budget.categoryId] ?: Money.Zero
-            },
-        )
-    }
 }

@@ -34,7 +34,7 @@ class SqlDelightLedgerRepositoryTest {
             ),
         )
 
-        SqlDelightLedgerRepository(database).archive("ledger")
+        SqlDelightLedgerRepository(database).delete("ledger")
 
         assertEquals(0L, database.accountQueries.accountBalance("account").executeAsOne())
         assertEquals(0, database.transactionQueries.transactionsForLedger("ledger").executeAsList().size)

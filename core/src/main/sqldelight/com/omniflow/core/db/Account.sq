@@ -12,15 +12,11 @@ CREATE TABLE account (
     owner_role TEXT NOT NULL DEFAULT 'HUSBAND',
     include_in_total_assets INTEGER NOT NULL DEFAULT 1,
     created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
+    updated_at INTEGER NOT NULL
 );
 
 activeAccounts:
-SELECT * FROM account WHERE deleted_at IS NULL ORDER BY name;
-
-activeAccountsByRole:
-SELECT * FROM account WHERE deleted_at IS NULL AND owner_role = :owner_role ORDER BY name;
+SELECT * FROM account ORDER BY name;
 
 insertAccount:
 INSERT INTO account(
@@ -29,17 +25,17 @@ INSERT INTO account(
     :id, :name, :type, :icon_key, :card_number, :note, :balance_minor, :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role, :include_in_total_assets, :created_at, :updated_at
 );
 
-activeAccountId:
-SELECT id FROM account WHERE id = :id AND deleted_at IS NULL;
+accountById:
+SELECT * FROM account WHERE id = :id;
 
-activeAccountBalance:
-SELECT balance_minor FROM account WHERE id = :id AND deleted_at IS NULL;
+activeAccountId:
+SELECT id FROM account WHERE id = :id;
 
 accountBalance:
 SELECT balance_minor FROM account WHERE id = :id;
 
-archiveAccount:
-UPDATE account SET deleted_at = :deleted_at, updated_at = :deleted_at WHERE id = :id AND deleted_at IS NULL;
+deleteAccount:
+DELETE FROM account WHERE id = :id;
 
 updateBalance:
 UPDATE account
@@ -59,13 +55,14 @@ SET name = :name,
     icon_key = :icon_key,
     card_number = :card_number,
     note = :note,
+    balance_minor = :balance_minor,
     credit_limit_minor = :credit_limit_minor,
     available_limit_minor = :available_limit_minor,
     profit_loss_minor = :profit_loss_minor,
     owner_role = :owner_role,
     include_in_total_assets = :include_in_total_assets,
     updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
 quickUpdateAccountFinance:
 UPDATE account
@@ -73,10 +70,11 @@ SET balance_minor = :balance_minor,
     available_limit_minor = :available_limit_minor,
     profit_loss_minor = :profit_loss_minor,
     updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
 setAccountBalance:
 UPDATE account SET balance_minor = :balance_minor, updated_at = :updated_at
-WHERE id = :id AND deleted_at IS NULL;
+WHERE id = :id;
 
-
+deleteAccountEntries:
+DELETE FROM reconciliation_entry WHERE account_id = :account_id;

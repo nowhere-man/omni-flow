@@ -1,6 +1,5 @@
 package com.omniflow.core.domain.model
 
-import kotlinx.datetime.Clock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -13,7 +12,6 @@ class AccountAggregatesTest {
         type: AccountType,
         balance: Money,
         included: Boolean = true,
-        deleted: Boolean = false,
     ) = Account(
         id = id,
         name = name,
@@ -21,7 +19,6 @@ class AccountAggregatesTest {
         iconKey = "wallet",
         balance = balance,
         includeInTotalAssets = included,
-        deletedAt = if (deleted) Clock.System.now() else null,
     )
 
     @Test
@@ -31,7 +28,6 @@ class AccountAggregatesTest {
             createTestAccount("2", "钱包", AccountType.CASH, Money(5000)),  // 50.00
             createTestAccount("3", "工行储蓄卡", AccountType.DEBIT_CARD, Money(500000)), // 5000.00
             createTestAccount("4", "招行信用卡", AccountType.CREDIT_CARD, Money(-200000)), // -2000.00
-            createTestAccount("5", "已删除卡", AccountType.DEBIT_CARD, Money(88888), deleted = true),
         )
 
         val groups = AccountAggregator.groupByType(accounts)
@@ -63,7 +59,6 @@ class AccountAggregatesTest {
             createTestAccount("2", "支付宝", AccountType.E_WALLET, Money(200000)),   // 2000.00
             createTestAccount("3", "信用卡", AccountType.CREDIT_CARD, Money(-350000)), // -3500.00 (负债 3500)
             createTestAccount("4", "私房钱", AccountType.CASH, Money(50000), included = false), // 不计入总资产
-            createTestAccount("5", "作废卡", AccountType.DEBIT_CARD, Money(80000), deleted = true),
         )
 
         val summary = AccountAggregator.calculateSummary(accounts)

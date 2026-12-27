@@ -1,24 +1,13 @@
 package com.omniflow.android
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import com.omniflow.core.data.ai.OpenAiChatProtocol
 import com.omniflow.core.domain.ai.CategorySuggester
 import com.omniflow.core.domain.ai.CategorySuggestionRequest
 import com.omniflow.core.domain.model.CategoryId
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.KeyStore
 import java.util.UUID
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,7 +23,7 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
 
     override suspend fun isConfigured(): Boolean = AiCredentials.load(context).isUsable
 
-    override suspend fun suggest(request: CategorySuggestionRequest): Result<Map<String, CategoryId>> = io {
+    override suspend fun suggest(request: CategorySuggestionRequest): Result<Map<String, CategoryId>> = networkResult {
         val settings = AiCredentials.load(context)
         val provider = settings.activeProvider
         require(settings.enabled && provider != null && provider.isUsable) { "还没有配置 AI 服务" }
@@ -53,7 +42,7 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
     }
 
     /** 配置页的「测试连接」：一次最小请求就能同时验证地址、密钥和模型名。 */
-    suspend fun testConnection(provider: AiProviderProfile): Result<String> = io {
+    suspend fun testConnection(provider: AiProviderProfile): Result<String> = networkResult {
         require(provider.baseUrl.isNotBlank()) { "请先填写服务地址" }
         require(provider.model.isNotBlank()) { "请先填写模型名称" }
         val reply = OpenAiChatProtocol.parseContent(post(provider, OpenAiChatProtocol.pingBody(provider.model))).trim()
@@ -80,16 +69,6 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
-        }
-    }
-
-    private suspend fun <T> io(block: () -> T): Result<T> = withContext(Dispatchers.IO) {
-        try {
-            Result.success(block())
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            Result.failure(error)
         }
     }
 }
@@ -123,8 +102,7 @@ data class AiSettings(
  */
 object AiCredentials {
     private const val FILE = "ai"
-    private const val ALIAS = "omniflow-ai"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private val cipher = CredentialCipher("omniflow-ai")
 
     fun load(context: Context): AiSettings {
         val preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -149,7 +127,7 @@ object AiCredentials {
                     .put("id", provider.id)
                     .put("name", provider.name.trim())
                     .put("base_url", provider.baseUrl.trim().trimEnd('/'))
-                    .put("encrypted_api_key", encrypt(provider.apiKey))
+                    .put("encrypted_api_key", cipher.encrypt(provider.apiKey))
                     .put("model", provider.model.trim()),
             )
         }
@@ -175,7 +153,7 @@ object AiCredentials {
                     val id = item.optString("id").ifBlank { UUID.randomUUID().toString() }
                     val name = item.optString("name")
                     val baseUrl = item.optString("base_url")
-                    val apiKey = item.optString("encrypted_api_key").let(::decrypt)
+                    val apiKey = item.optString("encrypted_api_key").let(cipher::decrypt)
                     val model = item.optString("model")
                     if (name.isNotBlank() || baseUrl.isNotBlank()) {
                         add(
@@ -191,36 +169,5 @@ object AiCredentials {
                 }
             }
         }.getOrDefault(emptyList())
-    }
-
-    private fun encrypt(value: String): String {
-        if (value.isEmpty()) return ""
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        return "${Base64.encodeToString(cipher.iv, Base64.NO_WRAP)}:" +
-            Base64.encodeToString(cipher.doFinal(value.encodeToByteArray()), Base64.NO_WRAP)
-    }
-
-    private fun decrypt(value: String): String = runCatching {
-        if (value.isEmpty()) return@runCatching ""
-        val (iv, payload) = value.split(':', limit = 2)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-        cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).decodeToString()
-    }.getOrDefault("")
-
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(
-                KeyGenParameterSpec.Builder(
-                    ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .build(),
-            )
-        }.generateKey()
     }
 }
