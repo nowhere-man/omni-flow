@@ -12,7 +12,7 @@ enum class ImportGroupMode { SOURCE, DATE }
  * 预览条目所属的分桶，决定它出现在导入预览的哪个筛选下。
  * 一个条目只属于一个桶，优先级从上到下。
  */
-enum class ImportItemBucket { EXISTING, SUSPECTED_DUPLICATE, NEUTRAL, PENDING, READY }
+enum class ImportItemBucket { EXISTING, SUSPECTED_DUPLICATE, NEUTRAL, SKIPPED, PENDING, READY }
 
 data class ImportItemGroup(
     val key: String,
@@ -45,6 +45,7 @@ fun ImportPreviewItem.bucket(): ImportItemBucket = when {
     duplicateStatus == ImportDuplicateStatus.CONFIRMED -> ImportItemBucket.EXISTING
     duplicateStatus == ImportDuplicateStatus.SUSPECTED -> ImportItemBucket.SUSPECTED_DUPLICATE
     isExcluded && raw.type == null -> ImportItemBucket.NEUTRAL
+    isSkipped -> ImportItemBucket.SKIPPED
     requiresTypeSelection || requiresCategorySelection -> ImportItemBucket.PENDING
     else -> ImportItemBucket.READY
 }
@@ -80,8 +81,22 @@ fun ImportPreviewState.groups(
     mode: ImportGroupMode,
     buckets: Set<ImportItemBucket>? = null,
     timeZone: TimeZone = AppTimeZone,
+): List<ImportItemGroup> = groupsMatching(
+    mode = mode,
+    timeZone = timeZone,
+    predicate = { item -> buckets == null || item.bucket() in buckets },
+)
+
+/**
+ * 按分组维度切分满足 [predicate] 的条目。
+ * SOURCE 按归类键分组、条数多的在前；DATE 按自然日倒序。
+ */
+fun ImportPreviewState.groupsMatching(
+    mode: ImportGroupMode,
+    timeZone: TimeZone = AppTimeZone,
+    predicate: (ImportPreviewItem) -> Boolean,
 ): List<ImportItemGroup> {
-    val scoped = if (buckets == null) items else items.filter { it.bucket() in buckets }
+    val scoped = items.filter(predicate)
     return when (mode) {
         ImportGroupMode.SOURCE -> scoped
             .groupBy { it.raw.groupingLabel }

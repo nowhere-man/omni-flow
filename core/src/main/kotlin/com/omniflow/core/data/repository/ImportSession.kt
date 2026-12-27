@@ -67,6 +67,19 @@ class ImportSession {
     fun updateSkipped(sessionId: String, itemIds: Set<String>, isSkipped: Boolean) =
         update(sessionId, itemIds) { it.copy(isSkipped = isSkipped) }
 
+    @Synchronized
+    fun transformItems(sessionId: String, transform: (ImportPreviewItem) -> ImportPreviewItem): ImportPreviewState {
+        val state = state(sessionId) ?: error("导入会话不存在或已结束")
+        val items = state.items.map { item ->
+            val updated = transform(item)
+            require(updated.duplicateStatus != ImportDuplicateStatus.CONFIRMED || updated.isSkipped) {
+                "已确认重复的明细不能入账"
+            }
+            updated
+        }
+        return state.copy(items = items).also { current = it }
+    }
+
     fun applySuggestions(state: ImportPreviewState): ImportPreviewState {
         val suggestions = state.items.filter { it.categoryOrigin == ImportCategoryOrigin.AI }.associateBy { it.id }
         return update(state.sessionId, suggestions.keys) { item ->

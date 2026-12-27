@@ -793,6 +793,61 @@ class OmniFlowViewModel(
         if (id == null) sharedApp.createRule(rule) else sharedApp.updateRule(rule)
     }
 
+    /** 在导入预览中新建自动规则并立即重算当前预览明细。 */
+    fun saveRuleFromImportPreview(
+        ledgerId: String,
+        name: String,
+        conditionType: RuleConditionType,
+        conditionValue: String,
+        actionType: RuleActionType,
+        actionValue: String,
+        priority: Int,
+    ) {
+        val preview = _moreUiState.value.importPreview
+        val newId = UUID.randomUUID().toString()
+        val rule = Rule(
+            id = newId,
+            ledgerId = ledgerId,
+            name = name,
+            conditionType = conditionType,
+            conditionValue = conditionValue,
+            actionType = actionType,
+            actionValue = actionValue,
+            priority = priority,
+        )
+        _moreUiState.value = _moreUiState.value.copy(error = null)
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                sharedApp.createRule(rule).also { result ->
+                    if (result.isSuccess &&
+                        actionType == RuleActionType.EXCLUDE &&
+                        _moreUiState.value.selectedLedgerId == ledgerId
+                    ) {
+                        val existingIds = _moreUiState.value.rules
+                            .filter { it.ledgerId == ledgerId && it.id != newId }
+                            .sortedBy(Rule::priority)
+                            .map(Rule::id)
+                        // 排除规则置顶，确保优先于宽泛分类规则生效；列表若并发变化则忽略排序错误
+                        sharedApp.reorderRules(ledgerId, listOf(newId) + existingIds)
+                    }
+                }
+            }
+            created.onSuccess {
+                if (preview != null) {
+                    sharedApp.imports.reapplyRules(preview.sessionId, forceRuleId = newId)
+                        .onSuccess { updated ->
+                            _moreUiState.value = _moreUiState.value.copy(importPreview = updated)
+                        }
+                        .onFailure { error ->
+                            _moreUiState.value = _moreUiState.value.copy(error = error.message)
+                        }
+                }
+            }.onFailure { error ->
+                _moreUiState.value = _moreUiState.value.copy(error = error.message)
+            }
+        }
+    }
+
     fun deleteRule(id: String) = mutate { sharedApp.deleteRule(id) }
 
     /** 规则页长按拖拽后一次性落库。 */

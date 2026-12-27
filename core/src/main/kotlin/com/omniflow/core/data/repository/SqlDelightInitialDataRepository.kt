@@ -80,7 +80,7 @@ class SqlDelightInitialDataRepository(
                 FamilyAccountSeed("示例账户-储蓄卡", AccountType.DEBIT_CARD, "banknote", 0, null, 5_000, AccountRole.DEFAULT_FAMILY_ID),
             )
 
-            accountSeeds.forEach { seed ->
+            accountSeeds.forEachIndexed { index, seed ->
                 val accountId = ids.next()
                 val creditLimitMinor = seed.creditLimitYuan * 100
                 val availableLimitMinor = seed.availableLimitYuan?.let { it * 100 }
@@ -98,6 +98,7 @@ class SqlDelightInitialDataRepository(
                     profit_loss_minor = 0L,
                     owner_role = seed.roleId,
                     include_in_total_assets = 1L,
+                    sort_order = index.toLong(),
                     created_at = timestamp,
                     updated_at = timestamp,
                 )

@@ -6,6 +6,7 @@ import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.RuleId
 import com.omniflow.core.domain.repository.RuleRepository
+import com.omniflow.core.domain.rule.RuleMatcher
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 
@@ -18,14 +19,15 @@ class SqlDelightRuleRepository(
         .map(::toRule)
 
     override suspend fun create(rule: Rule) {
-        validateRule(rule)
+        val normalizedCondition = RuleMatcher.normalizeConditionValue(rule.conditionType, rule.conditionValue)
+        validateRule(rule, normalizedCondition)
         val timestamp = now().toEpochMilliseconds()
         database.ruleQueries.insertRule(
             id = rule.id,
             ledger_id = rule.ledgerId,
             name = rule.name.trim(),
             condition_type = rule.conditionType.name,
-            condition_value = rule.conditionValue.trim(),
+            condition_value = normalizedCondition,
             action_type = rule.actionType.name,
             action_value = rule.actionValue.trim(),
             priority = rule.priority.toLong(),
@@ -35,11 +37,12 @@ class SqlDelightRuleRepository(
     }
 
     override suspend fun update(rule: Rule) {
-        validateRule(rule)
+        val normalizedCondition = RuleMatcher.normalizeConditionValue(rule.conditionType, rule.conditionValue)
+        validateRule(rule, normalizedCondition)
         val changed = database.ruleQueries.updateRule(
             name = rule.name.trim(),
             condition_type = rule.conditionType.name,
-            condition_value = rule.conditionValue.trim(),
+            condition_value = normalizedCondition,
             action_type = rule.actionType.name,
             action_value = rule.actionValue.trim(),
             priority = rule.priority.toLong(),
@@ -70,9 +73,9 @@ class SqlDelightRuleRepository(
         require(database.ruleQueries.deleteRule(ruleId).value == 1L) { "规则不存在或已删除" }
     }
 
-    private fun validateRule(rule: Rule) {
+    private fun validateRule(rule: Rule, normalizedConditionValue: String) {
         require(rule.name.isNotBlank()) { "规则名称不能为空" }
-        require(rule.conditionValue.isNotBlank()) { "规则条件不能为空" }
+        require(normalizedConditionValue.isNotBlank()) { "规则条件不能为空" }
         require(rule.priority >= 0) { "规则优先级不能为负数" }
         require(database.ledgerQueries.activeLedgerId(rule.ledgerId).executeAsOneOrNull() != null) {
             "账本不存在或已删除"

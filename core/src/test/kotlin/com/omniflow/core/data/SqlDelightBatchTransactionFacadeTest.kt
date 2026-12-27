@@ -144,6 +144,7 @@ class SqlDelightBatchTransactionFacadeTest {
             profit_loss_minor = 0,
             owner_role = "HUSBAND",
             include_in_total_assets = 1L,
+            sort_order = 0,
             created_at = 1,
             updated_at = 1,
         )
@@ -160,6 +161,7 @@ class SqlDelightBatchTransactionFacadeTest {
             profit_loss_minor = 0,
             owner_role = "HUSBAND",
             include_in_total_assets = 1L,
+            sort_order = 0,
             created_at = 1,
             updated_at = 1,
         )

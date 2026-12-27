@@ -111,12 +111,18 @@ class CsvBillParser {
         ).toInstant(AppTimeZone)
     }
 
-    private fun parseMoney(value: String): Money =
-        Money.parseOrNull(value) ?: error("金额格式有误：$value")
+    private fun parseMoney(value: String): Money {
+        val cleaned = value.trim().replace(TRAILING_AMOUNT_NOTE, "")
+        return Money.parseOrNull(cleaned) ?: error("金额格式有误：$value")
+    }
 
     private fun joinNote(vararg values: String?): String? = values
         .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty)?.takeUnless { value -> value == "/" } }
         .distinct()
         .joinToString(" | ")
         .takeIf(String::isNotEmpty)
+
+    private companion object {
+        val TRAILING_AMOUNT_NOTE = Regex("\\s*[\\(（][^\\)）]*[\\)）]\\s*$")
+    }
 }

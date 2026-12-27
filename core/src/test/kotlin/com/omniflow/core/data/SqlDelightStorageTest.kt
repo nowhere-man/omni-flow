@@ -39,7 +39,7 @@ class SqlDelightStorageTest {
         for (id in listOf("a", "b")) {
             ledgerQueries.insertLedger(id, id, null, 1, 1)
             categoryQueries.insertCategory("cat-$id", id, null, "test", "tag", "EXPENSE", 1, 1)
-            accountQueries.insertAccount(id, id, "CASH", "banknote", null, null, 0, 0, null, 0, "HUSBAND", 1, 1, 1)
+            accountQueries.insertAccount(id, id, "CASH", "banknote", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         }
     }
 

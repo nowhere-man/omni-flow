@@ -66,6 +66,7 @@ internal fun AccountSheet(
         roleId: RoleId,
         creditLimit: Money,
         availableLimit: Money?,
+        sortOrder: Int,
     ) -> Unit,
 ) {
     var name by remember(account) { mutableStateOf(account?.name.orEmpty()) }
@@ -87,6 +88,8 @@ internal fun AccountSheet(
         mutableStateOf(account?.availableLimit?.toDecimal().orEmpty())
     }
     var included by remember(account) { mutableStateOf(account?.includeInTotalAssets ?: true) }
+    var sortOrderText by remember(account) { mutableStateOf(account?.sortOrder?.toString().orEmpty()) }
+    var sortOrderError by remember(account) { mutableStateOf<String?>(null) }
     var balanceError by remember(account) { mutableStateOf<String?>(null) }
     var confirmDelete by remember(account) { mutableStateOf(false) }
 
@@ -107,10 +110,15 @@ internal fun AccountSheet(
                 balance.toMoneyOrNull()
             }
 
+            val parsedSortOrder = sortOrderText.trim().let { if (it.isEmpty()) 0 else it.toIntOrNull() }
             if (parsedBalance == null) {
                 balanceError = "请输入有效余额，最多两位小数"
+            } else if (parsedSortOrder == null) {
+                balanceError = null
+                sortOrderError = "请输入有效整数"
             } else {
                 balanceError = null
+                sortOrderError = null
                 val lim = creditLimitStr.toMoneyOrNull() ?: Money.Zero
                 val avail = availableLimitStr.toMoneyOrNull()
                 onSave(
@@ -124,6 +132,7 @@ internal fun AccountSheet(
                     roleId,
                     lim,
                     avail,
+                    parsedSortOrder,
                 )
             }
         },
@@ -194,6 +203,14 @@ internal fun AccountSheet(
 
         OmniTextField(card, { card = it }, label = "卡号（可选）")
         OmniTextField(note, { note = it }, label = "备注（可选）")
+        OmniTextField(
+            value = sortOrderText,
+            onValueChange = { sortOrderText = it; sortOrderError = null },
+            label = "顺序编号",
+            placeholder = "0（数字越小越靠前）",
+            supportingText = sortOrderError,
+            isError = sortOrderError != null,
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("计入总资产")

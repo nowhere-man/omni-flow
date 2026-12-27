@@ -17,6 +17,9 @@ import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.Rule
+import com.omniflow.core.domain.model.RuleActionType
+import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
@@ -124,7 +127,7 @@ class SqlDelightImportWorkflowTest {
     fun changingCategoryDirectionAlsoChangesTransactionTypeBeforeCommit() = runBlocking {
         val database = createJvmDatabase()
         database.ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
-        database.accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 1, 1)
+        database.accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         database.categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
         database.categoryQueries.insertCategory("income", "ledger", null, "理财", "savings", "INCOME", 1, 1)
 
@@ -249,9 +252,77 @@ class SqlDelightImportWorkflowTest {
         assertEquals(0L, database.accountQueries.accountBalance("account").executeAsOne())
     }
 
+    @Test
+    fun reapplyRulesMatchesCounterpartyAndMultiKeywordRules() = runBlocking {
+        val database = seededDatabase()
+        database.categoryQueries.insertCategory("coffee", "ledger", null, "咖啡", "coffee", "EXPENSE", 1, 1)
+        val ruleRepo = SqlDelightRuleRepository(database)
+        ruleRepo.create(
+            Rule(
+                id = "rule-exclude",
+                ledgerId = "ledger",
+                name = "排除理财商户",
+                conditionType = RuleConditionType.COUNTERPARTY_CONTAINS,
+                conditionValue = "余额宝, 理财通",
+                actionType = RuleActionType.EXCLUDE,
+                actionValue = "",
+                priority = 0,
+            ),
+        )
+        ruleRepo.create(
+            Rule(
+                id = "rule-coffee",
+                ledgerId = "ledger",
+                name = "咖啡归类",
+                conditionType = RuleConditionType.COUNTERPARTY_CONTAINS,
+                conditionValue = "星巴克、瑞幸",
+                actionType = RuleActionType.SET_CATEGORY,
+                actionValue = "coffee",
+                priority = 1,
+            ),
+        )
+
+        val sessions = ImportSession()
+        val base = Instant.parse("2026-01-06T08:00:00Z")
+        sessions.create(
+            sessionId = "session",
+            ledgerId = "ledger",
+            format = ImportFormat.ALIPAY,
+            items = listOf(
+                previewItem("invest", base).copy(
+                    raw = previewItem("invest", base).raw.copy(counterparty = "理财通基金", note = "自动申购"),
+                ),
+                previewItem("cafe", base).copy(
+                    categoryId = null,
+                    raw = previewItem("cafe", base).raw.copy(counterparty = "瑞幸咖啡", note = "生椰拿铁"),
+                ),
+                previewItem("manual", base).copy(
+                    categoryId = "expense",
+                    categoryOrigin = ImportCategoryOrigin.USER,
+                    raw = previewItem("manual", base).raw.copy(counterparty = "星巴克", note = "早餐"),
+                ),
+            ),
+        )
+        val workflow = importWorkflow(database, sessions)
+
+        val updated = workflow.reapplyRules("session").getOrThrow()
+        val byId = updated.items.associateBy { it.id }
+
+        assertTrue(byId.getValue("invest").isSkipped)
+        assertEquals("coffee", byId.getValue("cafe").categoryId)
+        assertEquals(ImportCategoryOrigin.RULE, byId.getValue("cafe").categoryOrigin)
+        // 未指定 forceRuleId 时保留用户手动分类
+        assertEquals("expense", byId.getValue("manual").categoryId)
+        assertEquals(ImportCategoryOrigin.USER, byId.getValue("manual").categoryOrigin)
+
+        // 指定 forceRuleId 时对新建规则命中的条目也生效
+        val forced = workflow.reapplyRules("session", forceRuleId = "rule-coffee").getOrThrow()
+        assertEquals("coffee", forced.items.first { it.id == "manual" }.categoryId)
+    }
+
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
-        accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 1, 1)
+        accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
     }
 

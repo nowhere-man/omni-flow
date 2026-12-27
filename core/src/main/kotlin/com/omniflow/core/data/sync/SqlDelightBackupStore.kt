@@ -43,6 +43,7 @@ class SqlDelightBackupStore(
                         it.id, it.name, it.type, it.icon_key, it.card_number, it.note, it.balance_minor,
                         it.include_in_total_assets, it.created_at, it.updated_at,
                         it.credit_limit_minor, it.available_limit_minor, it.profit_loss_minor, it.owner_role,
+                        it.sort_order,
                     )
                 }
                 section("categories", queries.allCategoriesForBackup()) {
@@ -174,6 +175,7 @@ class SqlDelightBackupStore(
                     profit_loss_minor = values.long(12),
                     owner_role = values.text(13),
                     include_in_total_assets = values.long(7),
+                    sort_order = values.long(14),
                     created_at = values.long(8),
                     updated_at = values.long(9),
                 )

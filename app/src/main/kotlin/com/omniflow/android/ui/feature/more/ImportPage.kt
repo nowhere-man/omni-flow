@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +40,9 @@ import com.omniflow.android.ui.PendingImportFile
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
+import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.ImportPreviewPhase
 import com.omniflow.core.parser.ImportFormat
@@ -96,186 +100,216 @@ fun ImportPage(
     }
 
     OmniSubPageScaffold(
-        title = "导入账单",
+        title = if (currentStep == ImportStep.PREVIEW) "预览确认" else "导入账单",
         onBack = onBack,
+        bottomPadding = if (currentStep == ImportStep.PREVIEW) 0.dp else OmniSpacingTokens.pageVertical,
         modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // 顶部常驻 Stepper 步进指示器
-            ImportStepperHeader(currentStep = currentStep)
-
-            if (state.importBatchTotal > 1 && currentStep != ImportStep.DONE) {
-                ImportBatchQueueBanner(
-                    currentIndex = state.importBatchIndex,
-                    totalFiles = state.importBatchTotal,
-                    fileName = state.importFileName,
-                    onSkipCurrent = viewModel::skipCurrentQueuedImport,
-                )
+        actions = {
+            if (currentStep == ImportStep.PREVIEW) {
+                val badgeColors = semanticBadgeColors(SemanticBadgeType.IMPORT_EXPORT)
+                Surface(
+                    shape = OmniShapeTokens.button,
+                    color = badgeColors.container,
+                ) {
+                    Text(
+                        text = "第 2 / 3 步",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = badgeColors.content,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
-
-            when (currentStep) {
-                ImportStep.PREVIEW -> {
-                    state.importPreview?.let { preview ->
-                        ImportPreviewSection(
-                            preview = preview,
-                            state = state,
-                            viewModel = viewModel,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        },
+    ) {
+        if (currentStep == ImportStep.PREVIEW) {
+            // 预览态占满完整宽度与底部安全区，避免双重横向边距挤压列表内容
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (state.importBatchTotal > 1) {
+                    ImportBatchQueueBanner(
+                        currentIndex = state.importBatchIndex,
+                        totalFiles = state.importBatchTotal,
+                        fileName = state.importFileName,
+                        onSkipCurrent = viewModel::skipCurrentQueuedImport,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                 }
-                ImportStep.DONE -> {
-                    state.importMessage?.let { msg ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            RecentImportReceiptCard(
-                                message = msg,
-                                onContinue = viewModel::cancelImport,
-                            )
-                        }
-                    }
-                }
-                ImportStep.SOURCE -> {
-                    LazyColumn(
+                state.importPreview?.let { preview ->
+                    ImportPreviewSection(
+                        preview = preview,
+                        state = state,
+                        viewModel = viewModel,
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        item {
-                            LedgerPickerBar(
-                                ledgers = state.ledgers,
-                                selectedId = ledgerId,
-                                contentPadding = PaddingValues(0.dp),
-                            ) {
-                                ledgerId = it
-                                viewModel.selectMoreLedger(it)
-                            }
-                        }
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                ImportStepperHeader(currentStep = currentStep)
 
-                        if (state.accounts.isEmpty()) {
-                            item {
-                                OmniEmptyState(
-                                    message = "暂无可用账户",
-                                    subtitle = "导入的交易需要落到具体账户，请先在账户管理中创建账户",
-                                    actionLabel = "管理账户",
-                                    onAction = onNavigateToAccounts,
+                if (state.importBatchTotal > 1 && currentStep != ImportStep.DONE) {
+                    ImportBatchQueueBanner(
+                        currentIndex = state.importBatchIndex,
+                        totalFiles = state.importBatchTotal,
+                        fileName = state.importFileName,
+                        onSkipCurrent = viewModel::skipCurrentQueuedImport,
+                    )
+                }
+
+                when (currentStep) {
+                    ImportStep.DONE -> {
+                        state.importMessage?.let { msg ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth().weight(1f),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                RecentImportReceiptCard(
+                                    message = msg,
+                                    onContinue = viewModel::cancelImport,
                                 )
                             }
                         }
+                    }
 
-                        val sourceEnabled = ledgerId != null && state.accounts.isNotEmpty() && !state.isImporting
-
-                        // 1. 多文件批量导入（自动识别格式）
-                        item {
-                            Text(
-                                "批量导入",
-                                style = OmniText.caption,
-                                color = mutedContent(),
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                        item {
-                            ImportBatchCard(
-                                title = "自动识别",
-                                enabled = sourceEnabled,
-                                onClick = {
-                                    selectedFormat = null
-                                    multiFileLauncher.launch(arrayOf("*/*"))
-                                },
-                            )
-                        }
-
-                        // 2. 常用支付与电商平台
-                        item {
-                            Text(
-                                "支付与电商平台",
-                                style = OmniText.caption,
-                                color = mutedContent(),
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                        item {
-                            ImportSourceCardGrid(
-                                sources = PaymentImportSources,
-                                enabled = sourceEnabled,
-                                onSelect = { option ->
-                                    selectedFormat = option.format
-                                    multiFileLauncher.launch(option.mimeTypes)
-                                },
-                            )
-                        }
-
-                        // 3. 银行交易流水（PDF / Excel）
-                        item {
-                            Text(
-                                "银行账单",
-                                style = OmniText.caption,
-                                color = mutedContent(),
-                                modifier = Modifier.padding(start = 4.dp),
-                            )
-                        }
-                        item {
-                            ImportSourceCardGrid(
-                                sources = BankImportSources,
-                                enabled = sourceEnabled,
-                                onSelect = { option ->
-                                    selectedFormat = option.format
-                                    multiFileLauncher.launch(option.mimeTypes)
-                                },
-                            )
-                        }
-
-                        if (state.isImporting) {
+                    ImportStep.SOURCE, ImportStep.PREVIEW -> {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
                             item {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                                    Text(
-                                        when (state.importPreview?.phase) {
-                                            ImportPreviewPhase.DETECTING -> "正在识别账单格式…"
-                                            ImportPreviewPhase.PARSING -> "正在解析交易明细…"
-                                            ImportPreviewPhase.ENRICHING -> "正在匹配规则、记忆与去重…"
-                                            ImportPreviewPhase.SUGGESTING -> "正在请求 AI 分类建议…"
-                                            else -> "正在处理账单文件…"
-                                        },
-                                        style = OmniText.caption,
-                                        color = mutedContent(),
+                                LedgerPickerBar(
+                                    ledgers = state.ledgers,
+                                    selectedId = ledgerId,
+                                    contentPadding = PaddingValues(0.dp),
+                                ) {
+                                    ledgerId = it
+                                    viewModel.selectMoreLedger(it)
+                                }
+                            }
+
+                            if (state.accounts.isEmpty()) {
+                                item {
+                                    OmniEmptyState(
+                                        message = "暂无可用账户",
+                                        subtitle = "导入的交易需要落到具体账户，请先在账户管理中创建账户",
+                                        actionLabel = "管理账户",
+                                        onAction = onNavigateToAccounts,
                                     )
                                 }
                             }
-                        }
 
-                        state.error?.let { err ->
+                            val sourceEnabled = ledgerId != null && state.accounts.isNotEmpty() && !state.isImporting
+
+                            // 1. 多文件批量导入（自动识别格式）
                             item {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        err,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = OmniText.caption,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (state.importQueueRemaining > 0) {
-                                        TextButton(
-                                            onClick = viewModel::skipCurrentQueuedImport,
-                                            shape = OmniShapeTokens.button,
-                                        ) {
-                                            Text("继续下一个")
+                                Text(
+                                    "批量导入",
+                                    style = OmniText.caption,
+                                    color = mutedContent(),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                            item {
+                                ImportBatchCard(
+                                    title = "自动识别",
+                                    enabled = sourceEnabled,
+                                    onClick = {
+                                        selectedFormat = null
+                                        multiFileLauncher.launch(arrayOf("*/*"))
+                                    },
+                                )
+                            }
+
+                            // 2. 常用支付与电商平台
+                            item {
+                                Text(
+                                    "支付与电商平台",
+                                    style = OmniText.caption,
+                                    color = mutedContent(),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                            item {
+                                ImportSourceCardGrid(
+                                    sources = PaymentImportSources,
+                                    enabled = sourceEnabled,
+                                    onSelect = { option ->
+                                        selectedFormat = option.format
+                                        multiFileLauncher.launch(option.mimeTypes)
+                                    },
+                                )
+                            }
+
+                            // 3. 银行交易流水（PDF / Excel）
+                            item {
+                                Text(
+                                    "银行账单",
+                                    style = OmniText.caption,
+                                    color = mutedContent(),
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                            item {
+                                ImportSourceCardGrid(
+                                    sources = BankImportSources,
+                                    enabled = sourceEnabled,
+                                    onSelect = { option ->
+                                        selectedFormat = option.format
+                                        multiFileLauncher.launch(option.mimeTypes)
+                                    },
+                                )
+                            }
+
+                            if (state.isImporting) {
+                                item {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                        Text(
+                                            when (state.importPreview?.phase) {
+                                                ImportPreviewPhase.DETECTING -> "正在识别账单格式…"
+                                                ImportPreviewPhase.PARSING -> "正在解析交易明细…"
+                                                ImportPreviewPhase.ENRICHING -> "正在匹配规则、记忆与去重…"
+                                                ImportPreviewPhase.SUGGESTING -> "正在请求 AI 分类建议…"
+                                                else -> "正在处理账单文件…"
+                                            },
+                                            style = OmniText.caption,
+                                            color = mutedContent(),
+                                        )
+                                    }
+                                }
+                            }
+
+                            state.error?.let { err ->
+                                item {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            err,
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = OmniText.caption,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        if (state.importQueueRemaining > 0) {
+                                            TextButton(
+                                                onClick = viewModel::skipCurrentQueuedImport,
+                                                shape = OmniShapeTokens.button,
+                                            ) {
+                                                Text("继续下一个")
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        item { Spacer(Modifier.height(16.dp)) }
+                            item { Spacer(Modifier.height(16.dp)) }
+                        }
                     }
                 }
             }

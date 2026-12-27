@@ -39,6 +39,7 @@ data class Account(
     val profitLoss: Money = Money.Zero,
     val ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
     val includeInTotalAssets: Boolean,
+    val sortOrder: Int = 0,
 ) {
     val debt: Money
         get() = if (type == AccountType.CREDIT_CARD && availableLimit != null) {

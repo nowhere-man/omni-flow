@@ -42,6 +42,7 @@ class SqlDelightAccountRepository(
                 profit_loss_minor = account.profitLoss.minor,
                 owner_role = AccountRole.normalizeId(account.ownerRole),
                 include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
+                sort_order = account.sortOrder.toLong(),
                 created_at = timestamp,
                 updated_at = timestamp,
             )
@@ -64,6 +65,7 @@ class SqlDelightAccountRepository(
             profit_loss_minor = account.profitLoss.minor,
             owner_role = AccountRole.normalizeId(account.ownerRole),
             include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
+            sort_order = account.sortOrder.toLong(),
             updated_at = timestamp,
             id = account.id,
         ).value
@@ -137,4 +139,5 @@ internal fun com.omniflow.core.db.Account.toDomainAccount() =
         profitLoss = Money(profit_loss_minor),
         ownerRole = AccountRole.normalizeId(owner_role),
         includeInTotalAssets = include_in_total_assets != 0L,
+        sortOrder = sort_order.toInt(),
     )

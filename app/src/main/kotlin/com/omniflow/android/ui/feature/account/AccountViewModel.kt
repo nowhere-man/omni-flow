@@ -183,6 +183,7 @@ class AccountViewModel(
         roleId: RoleId = _listState.value.roles.firstOrNull()?.id ?: AccountRole.DEFAULT_HUSBAND_ID,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
+        sortOrder: Int = 0,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val account = Account(
@@ -197,6 +198,7 @@ class AccountViewModel(
                 availableLimit = availableLimit,
                 ownerRole = roleId,
                 includeInTotalAssets = includeInTotalAssets,
+                sortOrder = sortOrder,
             )
             sharedApp.createAccount(account).onFailure { err ->
                 _listState.update { it.copy(error = err.message) }
@@ -216,6 +218,7 @@ class AccountViewModel(
         roleId: RoleId = _listState.value.roles.firstOrNull()?.id ?: AccountRole.DEFAULT_HUSBAND_ID,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
+        sortOrder: Int = 0,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val account = Account(
@@ -230,6 +233,7 @@ class AccountViewModel(
                 availableLimit = availableLimit,
                 ownerRole = roleId,
                 includeInTotalAssets = includeInTotalAssets,
+                sortOrder = sortOrder,
             )
             sharedApp.updateAccount(account).onFailure { err ->
                 _listState.update { it.copy(error = err.message) }

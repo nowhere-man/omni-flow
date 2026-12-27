@@ -24,9 +24,11 @@ import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.ImportSessionId
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
+import com.omniflow.core.domain.model.RuleId
 import com.omniflow.core.domain.model.Transaction
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.itemsIn
+import com.omniflow.core.domain.rule.RuleMatcher
 import com.omniflow.core.domain.repository.AccountRepository
 import com.omniflow.core.domain.repository.CategoryMemoryEntry
 import com.omniflow.core.domain.repository.CategoryMemoryRepository
@@ -136,6 +138,43 @@ class SqlDelightImportWorkflow(
         }
     }
 
+    override suspend fun reapplyRules(
+        sessionId: ImportSessionId,
+        forceRuleId: RuleId?,
+    ): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
+        runCatching {
+            val current = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
+            val activeRules = rules.activeRules(current.ledgerId)
+            val categoriesById = categories.activeCategories(current.ledgerId).associateBy(Category::id)
+            sessions.transformItems(sessionId) { item ->
+                if (item.duplicateStatus == ImportDuplicateStatus.CONFIRMED) return@transformItems item
+                val matched = forceRuleId?.let { id ->
+                    activeRules.firstOrNull { it.id == id && RuleMatcher.matches(it, item.raw) }
+                } ?: activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
+                    ?: return@transformItems item
+                when (matched.actionType) {
+                    RuleActionType.EXCLUDE -> item.copy(isSkipped = true)
+                    RuleActionType.SET_EXCLUDED -> item.copy(isExcluded = true)
+                    RuleActionType.SET_CATEGORY -> {
+                        val targetCategory = categoriesById[matched.actionValue] ?: return@transformItems item
+                        val canOverwrite = item.categoryOrigin != ImportCategoryOrigin.USER ||
+                            matched.id == forceRuleId
+                        val matchesType = item.type == null || item.type == targetCategory.type || matched.id == forceRuleId
+                        if (canOverwrite && matchesType) {
+                            item.copy(
+                                type = targetCategory.type,
+                                categoryId = targetCategory.id,
+                                categoryOrigin = ImportCategoryOrigin.RULE,
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** AI 建议失败后重试；没配置 AI 时原样返回当前会话。 */
     override suspend fun resuggest(sessionId: ImportSessionId): Result<ImportPreviewState> =
         withContext(Dispatchers.Default) {
@@ -213,7 +252,7 @@ class SqlDelightImportWorkflow(
         val enrichedItems = mutableListOf<ImportPreviewItem>()
         for ((index, item) in initial.items.withIndex()) {
             val duplicateStatus = duplicates[index]
-            val matchedRule = activeRules.firstOrNull { rule -> ruleMatches(rule, item.raw) }
+            val matchedRule = activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
             val ruleCategory = matchedRule?.takeIf { it.actionType == RuleActionType.SET_CATEGORY }?.actionValue
             val memoryCategory = if (matchedRule == null) {
                 memories[keys[index]]
@@ -323,13 +362,6 @@ class SqlDelightImportWorkflow(
             .distinct()
         return candidates.singleOrNull()
             ?: error("无法唯一识别账单来源，请选择导入来源")
-    }
-
-    private fun ruleMatches(rule: Rule, raw: RawTransaction): Boolean = when (rule.conditionType.name) {
-        "NOTE_CONTAINS" -> raw.note?.contains(rule.conditionValue, ignoreCase = true) == true
-        "TRANSACTION_TYPE" -> raw.type?.name == rule.conditionValue
-        "TRANSACTION_SOURCE" -> raw.format.transactionSource?.name == rule.conditionValue
-        else -> false
     }
 
     /**

@@ -1,20 +1,26 @@
 package com.omniflow.android.ui.feature.rule
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -22,8 +28,13 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -38,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryPickerSheet
@@ -55,8 +67,18 @@ import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.TransactionSource
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.rule.RuleMatcher
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 用于从导入预览等场景预填新建规则的草稿。 */
+internal data class RuleDraft(
+    val name: String = "",
+    val conditionType: RuleConditionType = RuleConditionType.COUNTERPARTY_CONTAINS,
+    val conditionValue: String = "",
+    val actionType: RuleActionType = RuleActionType.SET_CATEGORY,
+    val actionValue: String = "",
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun RuleEditSheet(
     rule: Rule?,
@@ -64,30 +86,67 @@ internal fun RuleEditSheet(
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?,
     onSave: (name: String, condition: RuleConditionType, conditionValue: String, action: RuleActionType, actionValue: String, priority: Int) -> Unit,
+    initialDraft: RuleDraft? = null,
 ) {
-    var name by remember(rule) { mutableStateOf(rule?.name.orEmpty()) }
-    var condition by remember(rule) { mutableStateOf(rule?.conditionType ?: RuleConditionType.NOTE_CONTAINS) }
-    var conditionValue by remember(rule) {
+    val seedCondition = rule?.conditionType ?: initialDraft?.conditionType ?: RuleConditionType.COUNTERPARTY_CONTAINS
+    val seedConditionValue = rule?.conditionValue ?: initialDraft?.conditionValue
+
+    var name by remember(rule, initialDraft) { mutableStateOf(rule?.name ?: initialDraft?.name.orEmpty()) }
+    var condition by remember(rule, initialDraft) { mutableStateOf(seedCondition) }
+    var keywords by remember(rule, initialDraft) {
         mutableStateOf(
-            rule?.conditionValue ?: when (condition) {
-                RuleConditionType.NOTE_CONTAINS -> ""
-                RuleConditionType.TRANSACTION_TYPE -> TransactionType.EXPENSE.name
-                RuleConditionType.TRANSACTION_SOURCE -> TransactionSource.WECHAT.name
+            if (seedCondition.isKeywordCondition()) {
+                RuleMatcher.parseKeywords(seedConditionValue.orEmpty())
+            } else {
+                emptyList()
             },
         )
     }
-    var action by remember(rule) { mutableStateOf(rule?.actionType ?: RuleActionType.SET_CATEGORY) }
-    var actionValue by remember(rule) {
-        mutableStateOf(rule?.actionValue ?: state.categories.firstOrNull()?.id.orEmpty())
+    var keywordInput by remember(rule, initialDraft) { mutableStateOf("") }
+    var conditionValue by remember(rule, initialDraft) {
+        mutableStateOf(
+            when (seedCondition) {
+                RuleConditionType.COUNTERPARTY_CONTAINS,
+                RuleConditionType.NOTE_CONTAINS,
+                -> ""
+                RuleConditionType.TRANSACTION_TYPE -> seedConditionValue ?: TransactionType.EXPENSE.name
+                RuleConditionType.TRANSACTION_SOURCE -> seedConditionValue ?: TransactionSource.WECHAT.name
+            },
+        )
+    }
+    var action by remember(rule, initialDraft) {
+        mutableStateOf(rule?.actionType ?: initialDraft?.actionType ?: RuleActionType.SET_CATEGORY)
+    }
+    var actionValue by remember(rule, initialDraft) {
+        mutableStateOf(
+            rule?.actionValue
+                ?: initialDraft?.actionValue?.takeIf(String::isNotBlank)
+                ?: state.categories.firstOrNull()?.id.orEmpty(),
+        )
     }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var showSourceMenu by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
+    fun commitKeywordInput() {
+        val parsed = RuleMatcher.parseKeywords(keywordInput)
+        if (parsed.isNotEmpty()) {
+            keywords = RuleMatcher.parseKeywords((keywords + parsed).joinToString(RuleMatcher.CANONICAL_SEPARATOR))
+            keywordInput = ""
+            errorMessage = null
+        }
+    }
+
+    val effectiveConditionValue = if (condition.isKeywordCondition()) {
+        RuleMatcher.formatKeywords(keywords + RuleMatcher.parseKeywords(keywordInput))
+    } else {
+        conditionValue.trim()
+    }
+
     val selectedCategory = state.categories.firstOrNull { it.id == actionValue }
     val priority = rule?.priority ?: ((state.rules.maxOfOrNull { it.priority } ?: 0) + 10)
-    val canSave = name.isNotBlank() && conditionValue.isNotBlank() &&
+    val canSave = name.isNotBlank() && effectiveConditionValue.isNotBlank() &&
         (action != RuleActionType.SET_CATEGORY || selectedCategory != null)
 
     OmniSheetScaffold(
@@ -96,13 +155,20 @@ internal fun RuleEditSheet(
         saveEnabled = canSave,
         onSave = {
             val trimmedName = name.trim()
-            val trimmedCondValue = conditionValue.trim()
+            val finalCondValue = effectiveConditionValue
             when {
                 trimmedName.isEmpty() -> errorMessage = "请填写规则名称"
-                trimmedCondValue.isEmpty() -> errorMessage = "请填写匹配内容"
+                finalCondValue.isEmpty() -> errorMessage = "请填写至少一个匹配关键词"
                 action == RuleActionType.SET_CATEGORY && selectedCategory == null -> errorMessage = "请选择目标分类"
                 else -> {
-                    onSave(trimmedName, condition, trimmedCondValue, action, actionValue, priority)
+                    onSave(
+                        trimmedName,
+                        condition,
+                        finalCondValue,
+                        action,
+                        if (action == RuleActionType.SET_CATEGORY) actionValue else "",
+                        priority,
+                    )
                     onDismiss()
                 }
             }
@@ -118,7 +184,7 @@ internal fun RuleEditSheet(
                 value = name,
                 onValueChange = { name = it; errorMessage = null },
                 label = "规则名称",
-                placeholder = "例如：星巴克归类",
+                placeholder = if (action == RuleActionType.EXCLUDE) "例如：排除理财转出" else "例如：星巴克归类",
             )
 
             // 匹配条件
@@ -134,38 +200,27 @@ internal fun RuleEditSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
-                        val condTypes = RuleConditionType.entries
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                        ) {
-                            condTypes.forEachIndexed { index, condType ->
-                                SegmentedButton(
-                                    selected = condition == condType,
-                                    onClick = {
-                                        condition = condType
-                                        conditionValue = when (condType) {
-                                            RuleConditionType.NOTE_CONTAINS -> ""
-                                            RuleConditionType.TRANSACTION_TYPE -> TransactionType.EXPENSE.name
-                                            RuleConditionType.TRANSACTION_SOURCE -> TransactionSource.WECHAT.name
-                                        }
-                                        errorMessage = null
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = condTypes.size),
-                                    label = {
-                                        Text(
-                                            text = conditionTypeLabel(condType),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                )
+                    // 2×2 网格选择器，避免 4 项挤在单行发生截断
+                    ConditionTypeGrid(
+                        selected = condition,
+                        onSelect = { condType ->
+                            val wasKeyword = condition.isKeywordCondition()
+                            val willBeKeyword = condType.isKeywordCondition()
+                            condition = condType
+                            if (!willBeKeyword) {
+                                conditionValue = when (condType) {
+                                    RuleConditionType.TRANSACTION_TYPE -> TransactionType.EXPENSE.name
+                                    RuleConditionType.TRANSACTION_SOURCE -> TransactionSource.WECHAT.name
+                                    else -> ""
+                                }
+                            } else if (!wasKeyword) {
+                                keywords = emptyList()
+                                keywordInput = ""
                             }
-                        }
-                    }
+                            errorMessage = null
+                        },
+                        modifier = Modifier.padding(12.dp),
+                    )
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
@@ -173,16 +228,35 @@ internal fun RuleEditSheet(
                     )
 
                     when (condition) {
-                        RuleConditionType.NOTE_CONTAINS -> {
-                            Box(modifier = Modifier.padding(12.dp)) {
-                                OmniTextField(
-                                    value = conditionValue,
-                                    onValueChange = { conditionValue = it; errorMessage = null },
-                                    label = "关键词",
-                                    placeholder = "例如：星巴克、滴滴",
-                                )
-                            }
+                        RuleConditionType.COUNTERPARTY_CONTAINS,
+                        RuleConditionType.NOTE_CONTAINS,
+                        -> {
+                            KeywordChipInputSection(
+                                condition = condition,
+                                keywords = keywords,
+                                input = keywordInput,
+                                onInputChange = { raw ->
+                                    errorMessage = null
+                                    if (raw.any { it in KEYWORD_TRIGGER_CHARS }) {
+                                        val parsed = RuleMatcher.parseKeywords(raw)
+                                        if (parsed.isNotEmpty()) {
+                                            keywords = RuleMatcher.parseKeywords(
+                                                (keywords + parsed).joinToString(RuleMatcher.CANONICAL_SEPARATOR),
+                                            )
+                                        }
+                                        keywordInput = ""
+                                    } else {
+                                        keywordInput = raw
+                                    }
+                                },
+                                onAdd = ::commitKeywordInput,
+                                onRemove = { target ->
+                                    keywords = keywords.filterNot { it == target }
+                                },
+                                modifier = Modifier.padding(12.dp),
+                            )
                         }
+
                         RuleConditionType.TRANSACTION_TYPE -> {
                             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -201,6 +275,7 @@ internal fun RuleEditSheet(
                                 }
                             }
                         }
+
                         RuleConditionType.TRANSACTION_SOURCE -> {
                             RuleSelectorRow(
                                 label = "来源平台",
@@ -282,6 +357,17 @@ internal fun RuleEditSheet(
                             category = selectedCategory,
                             onClick = { showCategoryPicker = true },
                         )
+                    } else {
+                        Text(
+                            text = when (action) {
+                                RuleActionType.EXCLUDE -> "命中后在导入预览中自动取消勾选，不会入账"
+                                RuleActionType.SET_EXCLUDED -> "命中后仍会入账，但标记为「不计收支」，不计入收支统计"
+                                RuleActionType.SET_CATEGORY -> ""
+                            },
+                            style = OmniText.caption,
+                            color = mutedContent(),
+                            modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                        )
                     }
                 }
             }
@@ -326,6 +412,168 @@ internal fun RuleEditSheet(
                 errorMessage = null
                 showCategoryPicker = false
             },
+        )
+    }
+}
+
+@Composable
+private fun ConditionTypeGrid(
+    selected: RuleConditionType,
+    onSelect: (RuleConditionType) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val rows = RuleConditionType.entries.chunked(2)
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { condType ->
+                    val isSelected = selected == condType
+                    Surface(
+                        onClick = { onSelect(condType) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        shape = OmniShapeTokens.mediumSmall,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+                        },
+                        border = if (isSelected) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))
+                        } else {
+                            null
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp).padding(end = 2.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                            Text(
+                                text = conditionTypeLabel(condType),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun KeywordChipInputSection(
+    condition: RuleConditionType,
+    keywords: List<String>,
+    input: String,
+    onInputChange: (String) -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (keywords.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                keywords.forEach { keyword ->
+                    InputChip(
+                        selected = true,
+                        onClick = { onRemove(keyword) },
+                        label = {
+                            Text(
+                                text = keyword,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "移除关键词 $keyword",
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        shape = OmniShapeTokens.small,
+                        colors = InputChipDefaults.inputChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInputChange,
+            label = {
+                Text(
+                    if (condition == RuleConditionType.COUNTERPARTY_CONTAINS) "商户名关键词" else "备注关键词",
+                )
+            },
+            placeholder = {
+                Text(
+                    if (condition == RuleConditionType.COUNTERPARTY_CONTAINS) {
+                        "例如：星巴克、Apple Store"
+                    } else {
+                        "例如：滴滴、外卖、报销"
+                    },
+                )
+            },
+            singleLine = true,
+            shape = OmniShapeTokens.textField,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onAdd() }),
+            trailingIcon = {
+                if (input.isNotBlank()) {
+                    IconButton(onClick = onAdd) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "添加关键词",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.15f),
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Text(
+            text = "多个关键词用逗号、顿号或回车分隔，命中任意一个即生效（忽略大小写；空格不拆分）",
+            style = OmniText.caption,
+            color = mutedContent(),
         )
     }
 }
@@ -438,7 +686,13 @@ private fun RuleCategorySelectorRow(
     }
 }
 
+private val KEYWORD_TRIGGER_CHARS = setOf(',', '，', '、', ';', '；', '\n', '\r')
+
+private fun RuleConditionType.isKeywordCondition(): Boolean =
+    this == RuleConditionType.COUNTERPARTY_CONTAINS || this == RuleConditionType.NOTE_CONTAINS
+
 private fun conditionTypeLabel(type: RuleConditionType): String = when (type) {
+    RuleConditionType.COUNTERPARTY_CONTAINS -> "商户名含词"
     RuleConditionType.NOTE_CONTAINS -> "备注含词"
     RuleConditionType.TRANSACTION_TYPE -> "收支类型"
     RuleConditionType.TRANSACTION_SOURCE -> "来源平台"

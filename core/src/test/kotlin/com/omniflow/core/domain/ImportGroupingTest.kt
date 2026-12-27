@@ -14,6 +14,7 @@ import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.bucket
 import com.omniflow.core.domain.model.groupingKey
 import com.omniflow.core.domain.model.groups
+import com.omniflow.core.domain.model.groupsMatching
 import com.omniflow.core.domain.model.itemsIn
 import com.omniflow.core.domain.model.occurredDateBounds
 import com.omniflow.core.domain.model.supportsSourceGrouping
@@ -92,13 +93,27 @@ class ImportGroupingTest {
             isExcluded = true,
         )
         val pending = item("d", raw(ImportFormat.ALIPAY), categoryId = null)
+        val skipped = item("s", raw(ImportFormat.ALIPAY), categoryId = null, isSkipped = true)
         val ready = item("e", raw(ImportFormat.ALIPAY), categoryId = "category-1")
 
         assertEquals(ImportItemBucket.EXISTING, existing.bucket())
         assertEquals(ImportItemBucket.SUSPECTED_DUPLICATE, suspected.bucket())
         assertEquals(ImportItemBucket.NEUTRAL, neutral.bucket())
+        assertEquals(ImportItemBucket.SKIPPED, skipped.bucket())
         assertEquals(ImportItemBucket.PENDING, pending.bucket())
         assertEquals(ImportItemBucket.READY, ready.bucket())
+    }
+
+    @Test
+    fun groupsMatchingFiltersByCustomPredicate() {
+        val state = stateOf(
+            item("a", raw(ImportFormat.ALIPAY, sourceCategory = "餐饮美食"), isSkipped = false),
+            item("b", raw(ImportFormat.ALIPAY, sourceCategory = "餐饮美食"), isSkipped = true),
+            item("c", raw(ImportFormat.ALIPAY, sourceCategory = "交通出行"), isSkipped = false),
+        )
+        val activeGroups = state.groupsMatching(ImportGroupMode.SOURCE) { !it.isSkipped }
+        assertEquals(listOf("交通出行", "餐饮美食"), activeGroups.map { it.label })
+        assertEquals(listOf("a"), activeGroups.first { it.label == "餐饮美食" }.items.map { it.id })
     }
 
     @Test

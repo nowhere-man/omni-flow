@@ -145,4 +145,47 @@ class SqlDelightAccountRepositoryFinanceTest {
         assertEquals(Money(320_000_00), totalSummary.netAssets)
         assertEquals(Money(180_000_00), repo.totalCreditLimit(null))
     }
+
+    @Test
+    fun testActiveAccountsOrderedBySortOrderThenName() = runBlocking {
+        val db = createJvmDatabase()
+        val repo = SqlDelightAccountRepository(db) { Instant.fromEpochMilliseconds(1_000) }
+
+        val b = Account(
+            id = "acc-b",
+            name = "B卡",
+            type = AccountType.DEBIT_CARD,
+            iconKey = "card",
+            balance = Money.Zero,
+            includeInTotalAssets = true,
+            sortOrder = 2,
+        )
+        val a = Account(
+            id = "acc-a",
+            name = "A卡",
+            type = AccountType.DEBIT_CARD,
+            iconKey = "card",
+            balance = Money.Zero,
+            includeInTotalAssets = true,
+            sortOrder = 2,
+        )
+        val c = Account(
+            id = "acc-c",
+            name = "C卡",
+            type = AccountType.DEBIT_CARD,
+            iconKey = "card",
+            balance = Money.Zero,
+            includeInTotalAssets = true,
+            sortOrder = 1,
+        )
+        repo.create(b)
+        repo.create(a)
+        repo.create(c)
+
+        assertEquals(listOf("acc-c", "acc-a", "acc-b"), repo.activeAccounts().map { it.id })
+
+        repo.update(b.copy(sortOrder = 0))
+        assertEquals(listOf("acc-b", "acc-c", "acc-a"), repo.activeAccounts().map { it.id })
+        assertEquals(0, repo.account("acc-b")?.sortOrder)
+    }
 }

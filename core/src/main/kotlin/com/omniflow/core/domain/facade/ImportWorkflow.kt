@@ -8,6 +8,7 @@ import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.ImportSessionId
 import com.omniflow.core.domain.model.DateRange
+import com.omniflow.core.domain.model.RuleId
 import kotlinx.coroutines.flow.Flow
 
 interface ImportWorkflow {
@@ -20,6 +21,11 @@ interface ImportWorkflow {
     suspend fun editSkipped(
         sessionId: ImportSessionId,
         edit: ImportExcludeBatchEdit,
+    ): Result<ImportPreviewState>
+    /** 新建或更新规则后，重新套用规则到当前预览会话。 */
+    suspend fun reapplyRules(
+        sessionId: ImportSessionId,
+        forceRuleId: RuleId? = null,
     ): Result<ImportPreviewState>
     /** AI 建议失败后重试；没配置 AI 时原样返回当前会话。 */
     suspend fun resuggest(sessionId: ImportSessionId): Result<ImportPreviewState>

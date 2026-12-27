@@ -2,7 +2,12 @@ package com.omniflow.core.domain.model
 
 typealias RuleId = String
 
-enum class RuleConditionType { NOTE_CONTAINS, TRANSACTION_TYPE, TRANSACTION_SOURCE }
+enum class RuleConditionType {
+    COUNTERPARTY_CONTAINS,
+    NOTE_CONTAINS,
+    TRANSACTION_TYPE,
+    TRANSACTION_SOURCE,
+}
 
 enum class RuleActionType { SET_CATEGORY, SET_EXCLUDED, EXCLUDE }
 

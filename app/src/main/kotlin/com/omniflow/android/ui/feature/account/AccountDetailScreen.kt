@@ -211,7 +211,7 @@ internal fun AccountDetailScreen(
                     onBack()
                 }
             },
-            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit ->
+            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit, sortOrder ->
                 viewModel.updateAccount(
                     id = account.id,
                     name = name,
@@ -224,6 +224,7 @@ internal fun AccountDetailScreen(
                     roleId = roleId,
                     creditLimit = creditLimit,
                     availableLimit = availableLimit,
+                    sortOrder = sortOrder,
                 )
                 showEditSheet = false
             },

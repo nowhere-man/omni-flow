@@ -42,6 +42,24 @@ class CsvBillParserTest {
         assertTrue(jdRows.first().note!!.contains("京东平台商户"))
     }
 
+    @Test
+    fun parsesJdAmountWithRefundSuffix() {
+        val csv = """
+            交易时间,商户名称,交易说明,金额,收/付款方式,交易状态,收/支,交易分类,交易订单号,商家订单号,备注
+            2026-04-01 10:00:00,京东自营,日用品,70.32(已全额退款),白条,退款成功,不计收支,日用百货,ORDER1,M1,
+            2026-04-02 12:30:00,京东超市,零食,120.50（已退款20.00）,银行卡,交易成功,支出,食品酒饮,ORDER2,M2,
+        """.trimIndent()
+
+        val rows = parser.parse(ImportFormat.JD, csv).getOrThrow()
+
+        assertEquals(2, rows.size)
+        assertEquals(Money(7_032), rows[0].amount)
+        assertNull(rows[0].type)
+        assertTrue(rows[0].isExcluded)
+        assertEquals(Money(12_050), rows[1].amount)
+        assertEquals(TransactionType.EXPENSE, rows[1].type)
+    }
+
     private fun fixture(name: String): File {
         val file = File("../examples/$name").takeIf(File::exists) ?: File("examples/$name")
         assumeTrue("本地真实账单样例不存在：$name", file.exists())

@@ -184,7 +184,8 @@ private fun RuleChip(
 }
 
 private fun conditionText(type: RuleConditionType, value: String): String = when (type) {
-    RuleConditionType.NOTE_CONTAINS -> "含「$value」"
+    RuleConditionType.COUNTERPARTY_CONTAINS -> "商户含「$value」"
+    RuleConditionType.NOTE_CONTAINS -> "备注含「$value」"
     RuleConditionType.TRANSACTION_TYPE -> when (value) {
         TransactionType.INCOME.name -> "收入"
         TransactionType.EXPENSE.name -> "支出"

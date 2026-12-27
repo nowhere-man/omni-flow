@@ -176,7 +176,7 @@ internal fun AccountListScreen(
             account = null,
             roles = state.roles,
             onDismiss = { showNewAccountSheet = false },
-            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit ->
+            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit, sortOrder ->
                 viewModel.createAccount(
                     name = name,
                     type = type,
@@ -188,6 +188,7 @@ internal fun AccountListScreen(
                     roleId = roleId,
                     creditLimit = creditLimit,
                     availableLimit = availableLimit,
+                    sortOrder = sortOrder,
                 )
                 showNewAccountSheet = false
             },
