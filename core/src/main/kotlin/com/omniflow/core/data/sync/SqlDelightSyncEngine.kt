@@ -48,13 +48,21 @@ class SqlDelightSyncEngine(
     private var scheduledBackup: Job? = null
     @Volatile
     private var suppressAutoBackup: Boolean = false
+    @Volatile
+    private var hasSyncTarget: Boolean = false
 
     init {
+        scope.launch {
+            preferences.observe().collect { result ->
+                result.onSuccess { prefs ->
+                    hasSyncTarget = prefs.syncTarget != null
+                }
+            }
+        }
         scope.launch {
             merge(
                 database.backupQueries.allLedgersForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allAccountsForBackup().asFlow().drop(1).map { Unit },
-                database.backupQueries.allAccountBalanceRecordsForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allCategoriesForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allTagsForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allTransactionTagsForBackup().asFlow().drop(1).map { Unit },
@@ -67,7 +75,7 @@ class SqlDelightSyncEngine(
                 database.backupQueries.allReconciliationEntriesForBackup().asFlow().drop(1).map { Unit },
                 database.backupQueries.allMonthlyReconciliationMetasForBackup().asFlow().drop(1).map { Unit },
             ).collect {
-                if (!suppressAutoBackup) {
+                if (!suppressAutoBackup && hasSyncTarget) {
                     scheduleBackup()
                 }
             }

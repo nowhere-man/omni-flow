@@ -20,47 +20,46 @@ class SqlDelightBackupStore(
 ) : BackupStore {
     override suspend fun create(deviceId: String, backupId: String, createdAtMillis: Long): BackupRecord {
         val queries = database.backupQueries
+        val activeTransactions = queries.allTransactionsForBackup().executeAsList().filter { it.deleted_at == null }
+        val activeTxIds = activeTransactions.mapTo(mutableSetOf()) { it.id }
         val payload = JsonObject(
             mapOf(
                 "version" to JsonPrimitive(1),
-                "ledgers" to JsonArray(queries.allLedgersForBackup().executeAsList().map { row(
+                "ledgers" to JsonArray(queries.allLedgersForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.name, it.cover_key, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
-                "accounts" to JsonArray(queries.allAccountsForBackup().executeAsList().map { row(
+                "accounts" to JsonArray(queries.allAccountsForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.name, it.type, it.icon_key, it.card_number, it.note, it.balance_minor,
                     it.include_in_total_assets, it.created_at, it.updated_at, it.deleted_at,
                     it.credit_limit_minor, it.available_limit_minor, it.profit_loss_minor, it.owner_role,
                 ) }),
-                "accountBalanceRecords" to JsonArray(queries.allAccountBalanceRecordsForBackup().executeAsList().map { row(
-                    it.id, it.account_id, it.date, it.balance_minor, it.delta_minor, it.created_at,
-                ) }),
-                "categories" to JsonArray(queries.allCategoriesForBackup().executeAsList().map { row(
+                "categories" to JsonArray(queries.allCategoriesForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.ledger_id, it.parent_id, it.name, it.icon_key, it.type,
                     it.created_at, it.updated_at, it.deleted_at, it.sort_order,
                 ) }),
-                "tags" to JsonArray(queries.allTagsForBackup().executeAsList().map { row(
+                "tags" to JsonArray(queries.allTagsForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.ledger_id, it.name, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
-                "transactionTags" to JsonArray(queries.allTransactionTagsForBackup().executeAsList().map { row(
+                "transactionTags" to JsonArray(queries.allTransactionTagsForBackup().executeAsList().filter { it.transaction_id in activeTxIds }.map { row(
                     it.transaction_id, it.tag_id,
                 ) }),
-                "transactions" to JsonArray(queries.allTransactionsForBackup().executeAsList().map { row(
+                "transactions" to JsonArray(activeTransactions.map { row(
                     it.id, it.ledger_id, it.account_id, it.category_id, it.amount_minor, it.type,
                     it.occurred_at, it.note, it.is_excluded, it.external_source, it.external_id,
                     it.created_at, it.updated_at, it.deleted_at,
                 ) }),
-                "rules" to JsonArray(queries.allRulesForBackup().executeAsList().map { row(
+                "rules" to JsonArray(queries.allRulesForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.ledger_id, it.name, it.condition_type, it.condition_value, it.action_type,
                     it.action_value, it.priority, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
                 "categoryMemories" to JsonArray(queries.allCategoryMemoriesForBackup().executeAsList().map { row(
                     it.ledger_id, it.memory_key, it.category_id, it.updated_at,
                 ) }),
-                "budgets" to JsonArray(queries.allBudgetsForBackup().executeAsList().map { row(
+                "budgets" to JsonArray(queries.allBudgetsForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.ledger_id, it.category_id, it.amount_minor,
                     it.created_at, it.updated_at, it.deleted_at,
                 ) }),
-                "reminders" to JsonArray(queries.allRemindersForBackup().executeAsList().map { row(
+                "reminders" to JsonArray(queries.allRemindersForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.type, it.name, it.amount_minor, it.schedule_kind, it.schedule_value,
                     it.paused, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
@@ -76,7 +75,7 @@ class SqlDelightBackupStore(
                     it.period, it.role_incomes_json, it.notes,
                     it.created_at, it.updated_at,
                 ) }),
-                "accountRoles" to JsonArray(queries.allAccountRolesForBackup().executeAsList().map { row(
+                "accountRoles" to JsonArray(queries.allAccountRolesForBackup().executeAsList().filter { it.deleted_at == null }.map { row(
                     it.id, it.name, it.sort_order, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
             ),
@@ -103,7 +102,6 @@ class SqlDelightBackupStore(
             queries.clearRules()
             queries.clearTags()
             queries.clearCategories()
-            queries.clearAccountBalanceRecords()
             queries.clearAccounts()
             queries.clearLedgers()
             queries.clearReminders()
@@ -130,11 +128,6 @@ class SqlDelightBackupStore(
                     created_at = values.long(8),
                     updated_at = values.long(9),
                     deleted_at = values.nullableLong(10),
-                )
-            } }
-            root.rows("accountBalanceRecords").forEach { element -> element.jsonArray.let { values ->
-                queries.restoreAccountBalanceRecord(
-                    values.text(0), values.text(1), values.long(2), values.long(3), values.long(4), values.long(5),
                 )
             } }
             root.rows("categories").forEach { element -> element.jsonArray.let { values ->
@@ -240,7 +233,6 @@ private fun JsonArray.nullableLong(index: Int): Long? = nullableText(index)?.toL
 private val REQUIRED_SECTIONS = listOf(
     "ledgers",
     "accounts",
-    "accountBalanceRecords",
     "categories",
     "tags",
     "transactionTags",

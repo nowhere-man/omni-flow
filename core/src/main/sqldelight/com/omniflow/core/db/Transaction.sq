@@ -17,6 +17,8 @@ CREATE TABLE transaction_record (
 
 CREATE INDEX transaction_record_ledger_occurred_at ON transaction_record(ledger_id, occurred_at);
 CREATE INDEX transaction_record_occurred_at ON transaction_record(occurred_at);
+CREATE INDEX transaction_record_account_id ON transaction_record(account_id);
+CREATE INDEX transaction_record_category_id ON transaction_record(category_id);
 CREATE UNIQUE INDEX transaction_record_external_order ON transaction_record(external_source, external_id)
 WHERE external_source IS NOT NULL AND external_id IS NOT NULL AND deleted_at IS NULL;
 
@@ -153,6 +155,70 @@ WHERE transaction_record.deleted_at IS NULL
   AND transaction_record.occurred_at >= :start_inclusive
   AND transaction_record.occurred_at < :end_exclusive
   AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter);
+
+searchTransactionRows:
+SELECT
+    transaction_record.id,
+    transaction_record.ledger_id,
+    ledger.name AS ledger_name,
+    transaction_record.account_id,
+    account.name AS account_name,
+    transaction_record.category_id,
+    category.name AS category_name,
+    category.icon_key AS category_icon_key,
+    COALESCE(parent_category.id, category.id) AS primary_category_id,
+    COALESCE(parent_category.name, category.name) AS primary_category_name,
+    COALESCE(parent_category.icon_key, category.icon_key) AS primary_category_icon_key,
+    transaction_record.amount_minor,
+    transaction_record.type,
+    transaction_record.occurred_at,
+    transaction_record.note,
+    transaction_record.is_excluded,
+    transaction_record.external_source
+FROM transaction_record
+JOIN ledger ON ledger.id = transaction_record.ledger_id
+JOIN account ON account.id = transaction_record.account_id
+JOIN category ON category.id = transaction_record.category_id
+LEFT JOIN category AS parent_category ON parent_category.id = category.parent_id
+WHERE transaction_record.deleted_at IS NULL
+  AND transaction_record.occurred_at >= :start_inclusive
+  AND transaction_record.occurred_at < :end_exclusive
+  AND (:ledger_filter IS NULL OR transaction_record.ledger_id = :ledger_filter)
+  AND (:type_filter IS NULL OR transaction_record.type = :type_filter)
+  AND (:account_filter IS NULL OR transaction_record.account_id = :account_filter)
+  AND (:min_amount IS NULL OR transaction_record.amount_minor >= :min_amount)
+  AND (:max_amount IS NULL OR transaction_record.amount_minor <= :max_amount)
+  AND (:primary_category_filter IS NULL OR COALESCE(parent_category.id, category.id) = :primary_category_filter)
+  AND (:secondary_category_filter IS NULL OR transaction_record.category_id = :secondary_category_filter)
+ORDER BY transaction_record.occurred_at DESC;
+
+ledgerStatsSummary:
+SELECT
+    ledger_id,
+    COUNT(*) AS tx_count,
+    COALESCE(SUM(CASE WHEN type = 'EXPENSE' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS expense_minor,
+    COALESCE(SUM(CASE WHEN type = 'INCOME' AND is_excluded = 0 THEN amount_minor ELSE 0 END), 0) AS income_minor
+FROM transaction_record
+WHERE deleted_at IS NULL
+GROUP BY ledger_id;
+
+csvExportTransactions:
+SELECT
+    id,
+    ledger_id,
+    account_id,
+    category_id,
+    amount_minor,
+    type,
+    occurred_at,
+    note
+FROM transaction_record
+WHERE deleted_at IS NULL
+  AND (:start_inclusive IS NULL OR occurred_at >= :start_inclusive)
+  AND (:end_exclusive IS NULL OR occurred_at < :end_exclusive)
+  AND (:type_filter IS NULL OR type = :type_filter)
+  AND (:ledger_filter IS NULL OR ledger_id = :ledger_filter)
+ORDER BY occurred_at DESC;
 
 summaryInRange:
 SELECT

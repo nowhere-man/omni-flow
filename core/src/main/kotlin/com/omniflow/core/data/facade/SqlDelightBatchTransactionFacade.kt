@@ -266,21 +266,7 @@ class SqlDelightBatchTransactionFacade(
     private fun adjustBalance(accountId: String, delta: Long, timestamp: Long) {
         if (delta == 0L) return
         database.accountQueries.updateBalance(delta, timestamp, accountId)
-        val balance = database.accountQueries.accountBalance(accountId).executeAsOneOrNull()
+        database.accountQueries.accountBalance(accountId).executeAsOneOrNull()
             ?: error("关联账户不存在: $accountId")
-        database.accountQueries.insertAccountBalanceRecord(
-            id = ids.next(),
-            account_id = accountId,
-            date = dayStart(timestamp),
-            balance_minor = balance,
-            delta_minor = delta,
-            created_at = timestamp,
-        )
     }
-
-    private fun dayStart(timestamp: Long): Long = Instant.fromEpochMilliseconds(timestamp)
-        .toLocalDateTime(AppTimeZone)
-        .date
-        .atStartOfDayIn(AppTimeZone)
-        .toEpochMilliseconds()
 }

@@ -131,6 +131,10 @@ class SqlDelightReconciliationFacade(
                         id = accountId,
                     )
                 }
+                db.reconciliationQueries.deleteEntriesForPeriodAccount(
+                    period = entry.period,
+                    account_id = entry.accountId,
+                )
                 db.reconciliationQueries.insertEntry(
                     id = entry.id,
                     account_id = entry.accountId,

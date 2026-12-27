@@ -29,20 +29,26 @@ class SqlDelightReconciliationRepository(
 ) : ReconciliationRepository {
     private val json: Json = Json
     override suspend fun recordEntry(entry: ReconciliationEntry) {
-        database.reconciliationQueries.insertEntry(
-            id = entry.id,
-            account_id = entry.accountId,
-            period = entry.period,
-            date = entry.date.toEpochMilliseconds(),
-            credit_limit_minor = entry.creditLimit.minor,
-            available_limit_minor = entry.availableLimit?.minor,
-            debt_minor = entry.debt.minor,
-            deposit_minor = entry.deposit.minor,
-            investment_minor = entry.investment.minor,
-            profit_loss_minor = entry.profitLoss.minor,
-            owner_role = AccountRole.normalizeId(entry.ownerRole),
-            created_at = entry.createdAt.toEpochMilliseconds(),
-        )
+        database.transaction {
+            database.reconciliationQueries.deleteEntriesForPeriodAccount(
+                period = entry.period,
+                account_id = entry.accountId,
+            )
+            database.reconciliationQueries.insertEntry(
+                id = entry.id,
+                account_id = entry.accountId,
+                period = entry.period,
+                date = entry.date.toEpochMilliseconds(),
+                credit_limit_minor = entry.creditLimit.minor,
+                available_limit_minor = entry.availableLimit?.minor,
+                debt_minor = entry.debt.minor,
+                deposit_minor = entry.deposit.minor,
+                investment_minor = entry.investment.minor,
+                profit_loss_minor = entry.profitLoss.minor,
+                owner_role = AccountRole.normalizeId(entry.ownerRole),
+                created_at = entry.createdAt.toEpochMilliseconds(),
+            )
+        }
     }
 
     override suspend fun entriesForPeriod(period: String): List<ReconciliationEntry> =

@@ -93,7 +93,6 @@ class SqlDelightManagementFacadeTest {
         val account = accounts.activeAccounts().single()
         assertEquals("备用金", account.name)
         assertEquals(Money(350), account.balance)
-        assertEquals(2, database.backupQueries.allAccountBalanceRecordsForBackup().executeAsList().count { it.account_id == "account" })
     }
 
     @Test

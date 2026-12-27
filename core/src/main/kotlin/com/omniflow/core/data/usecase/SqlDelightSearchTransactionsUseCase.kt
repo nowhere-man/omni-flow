@@ -1,7 +1,7 @@
 package com.omniflow.core.data.usecase
 
 import com.omniflow.core.db.OmniFlowDatabase
-import com.omniflow.core.db.TransactionRowsInRange
+import com.omniflow.core.db.SearchTransactionRows
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.SearchResult
@@ -24,18 +24,30 @@ class SqlDelightSearchTransactionsUseCase(
         }
 
         val range = query.dateRange ?: ENTIRE_RANGE
-        val rows = database.transactionQueries.transactionRowsInRange(
+        val minAmount = query.amount.exact?.minor ?: query.amount.minimum?.minor
+        val maxAmount = query.amount.exact?.minor ?: query.amount.maximum?.minor
+        val rows = database.transactionQueries.searchTransactionRows(
             start_inclusive = range.startInclusive.toEpochMilliseconds(),
             end_exclusive = range.endExclusive.toEpochMilliseconds(),
             ledger_filter = query.scope.ledgerIdOrNull(),
+            type_filter = query.type?.name,
+            account_filter = query.accountId,
+            min_amount = minAmount,
+            max_amount = maxAmount,
+            primary_category_filter = query.primaryCategoryId,
+            secondary_category_filter = query.secondaryCategoryId,
         ).executeAsList()
-        val tagsByTransaction = database.transactionQueries.transactionTagsInRange(
-            start_inclusive = range.startInclusive.toEpochMilliseconds(),
-            end_exclusive = range.endExclusive.toEpochMilliseconds(),
-            ledger_filter = query.scope.ledgerIdOrNull(),
-        ).executeAsList()
-            .groupBy { it.transaction_id }
-            .mapValues { (_, tags) -> tags.map { TransactionTag(it.tag_id, it.tag_name) } }
+        val tagsByTransaction = if (rows.isEmpty()) {
+            emptyMap()
+        } else {
+            database.transactionQueries.transactionTagsInRange(
+                start_inclusive = range.startInclusive.toEpochMilliseconds(),
+                end_exclusive = range.endExclusive.toEpochMilliseconds(),
+                ledger_filter = query.scope.ledgerIdOrNull(),
+            ).executeAsList()
+                .groupBy { it.transaction_id }
+                .mapValues { (_, tags) -> tags.map { TransactionTag(it.tag_id, it.tag_name) } }
+        }
         val items = rows.asSequence()
             .map { row -> toSearchItem(row, tagsByTransaction[row.id].orEmpty()) }
             .filter { item -> matches(query, item) }
@@ -94,7 +106,7 @@ class SqlDelightSearchTransactionsUseCase(
             }
         }
 
-    private fun toSearchItem(row: TransactionRowsInRange, tags: List<TransactionTag>) = SearchTransactionItem(
+    private fun toSearchItem(row: SearchTransactionRows, tags: List<TransactionTag>) = SearchTransactionItem(
         transaction = TransactionListItem(
             id = row.id,
             ledgerId = row.ledger_id,

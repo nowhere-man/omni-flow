@@ -4,9 +4,6 @@ SELECT * FROM ledger ORDER BY created_at, id;
 allAccountsForBackup:
 SELECT * FROM account ORDER BY created_at, id;
 
-allAccountBalanceRecordsForBackup:
-SELECT * FROM account_balance_record ORDER BY created_at, id;
-
 allCategoriesForBackup:
 SELECT * FROM category ORDER BY parent_id, created_at, id;
 
@@ -76,9 +73,6 @@ DELETE FROM tag;
 clearCategories:
 DELETE FROM category;
 
-clearAccountBalanceRecords:
-DELETE FROM account_balance_record;
-
 clearAccounts:
 DELETE FROM account;
 
@@ -108,10 +102,6 @@ INSERT INTO account(
     :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role,
     :include_in_total_assets, :created_at, :updated_at, :deleted_at
 );
-
-restoreAccountBalanceRecord:
-INSERT INTO account_balance_record(id, account_id, date, balance_minor, delta_minor, created_at)
-VALUES (:id, :account_id, :date, :balance_minor, :delta_minor, :created_at);
 
 restoreCategory:
 INSERT INTO category(

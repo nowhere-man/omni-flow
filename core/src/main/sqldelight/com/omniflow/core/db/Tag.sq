@@ -15,6 +15,8 @@ CREATE TABLE transaction_tag (
     PRIMARY KEY (transaction_id, tag_id)
 );
 
+CREATE INDEX transaction_tag_tag_id ON transaction_tag(tag_id);
+
 activeTagsForLedger:
 SELECT * FROM tag WHERE ledger_id = :ledger_id AND deleted_at IS NULL ORDER BY name;
 

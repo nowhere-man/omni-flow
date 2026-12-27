@@ -45,3 +45,10 @@ DELETE FROM import_preview_item WHERE session_id = :session_id;
 
 deleteImportSession:
 DELETE FROM import_session WHERE id = :id;
+
+deleteExpiredPreviewItems:
+DELETE FROM import_preview_item
+WHERE session_id IN (SELECT id FROM import_session WHERE updated_at < :cutoff_millis);
+
+deleteExpiredImportSessions:
+DELETE FROM import_session WHERE updated_at < :cutoff_millis;

@@ -69,15 +69,6 @@ class SqlDelightLedgerRepository(
                 val delta = -row.balance_delta
                 if (delta != 0L) {
                     database.accountQueries.updateBalance(delta, timestamp, row.account_id)
-                    val balance = database.accountQueries.accountBalance(row.account_id).executeAsOne()
-                    database.accountQueries.insertAccountBalanceRecord(
-                        id = ids.next(),
-                        account_id = row.account_id,
-                        date = dayStart(timestamp),
-                        balance_minor = balance,
-                        delta_minor = delta,
-                        created_at = timestamp,
-                    )
                 }
             }
             database.ledgerQueries.archiveLedger(timestamp, ledgerId)

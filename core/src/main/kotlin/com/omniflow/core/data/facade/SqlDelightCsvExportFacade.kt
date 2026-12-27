@@ -16,19 +16,18 @@ class SqlDelightCsvExportFacade(
     private val timeZone: TimeZone = AppTimeZone,
 ) : CsvExportFacade {
     override suspend fun export(request: CsvExportRequest): Result<CsvExportResult> = runCatching {
-        val queries = database.backupQueries
-        val transactions = queries.allTransactionsForBackup().executeAsList()
-            .filter { it.deleted_at == null }
-            .filter { request.ledgerIds.isEmpty() || it.ledger_id in request.ledgerIds }
-            .filter { request.type == null || it.type == request.type.name }
-            .filter { row ->
-                request.dateRange?.let { range ->
-                    row.occurred_at >= range.startInclusive.toEpochMilliseconds() &&
-                        row.occurred_at < range.endExclusive.toEpochMilliseconds()
-                } ?: true
+        val singleLedgerFilter = request.ledgerIds.singleOrNull()
+        val transactions = database.transactionQueries.csvExportTransactions(
+            start_inclusive = request.dateRange?.startInclusive?.toEpochMilliseconds(),
+            end_exclusive = request.dateRange?.endExclusive?.toEpochMilliseconds(),
+            type_filter = request.type?.name,
+            ledger_filter = singleLedgerFilter,
+        ).executeAsList()
+            .let { rows ->
+                if (request.ledgerIds.size > 1) rows.filter { it.ledger_id in request.ledgerIds } else rows
             }
-            .sortedByDescending { it.occurred_at }
 
+        val queries = database.backupQueries
         val transactionIds = transactions.mapTo(mutableSetOf()) { it.id }
         val ledgersById = queries.allLedgersForBackup().executeAsList().associate { it.id to it.name }
         val accountsById = queries.allAccountsForBackup().executeAsList().associate { it.id to it.name }

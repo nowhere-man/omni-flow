@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.omniflow.core.db.OmniFlowDatabase
+import com.omniflow.core.domain.facade.LedgerSummaryStat
 import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -138,4 +139,14 @@ class SqlDelightManagementFacade(
         .asFlow()
         .mapToOneOrNull(Dispatchers.Default)
         .map { it?.min_occurred_at?.let(Instant::fromEpochMilliseconds) }
+
+    override suspend fun ledgerStats(): Result<Map<LedgerId, LedgerSummaryStat>> = runCatching {
+        database.transactionQueries.ledgerStatsSummary().executeAsList().associate { row ->
+            row.ledger_id to LedgerSummaryStat(
+                count = row.tx_count.toInt(),
+                expense = Money(row.expense_minor),
+                income = Money(row.income_minor),
+            )
+        }
+    }
 }

@@ -29,6 +29,13 @@ class SqlDelightInitialDataRepository(
     )
 
     override suspend fun seedIfNeeded() {
+        // 清理超过 24 小时未完成的孤儿导入预览会话，防止大 JSON 残留膨胀
+        val cutoffMillis = now().toEpochMilliseconds() - 24L * 60L * 60L * 1000L
+        database.transaction {
+            database.importSessionQueries.deleteExpiredPreviewItems(cutoffMillis)
+            database.importSessionQueries.deleteExpiredImportSessions(cutoffMillis)
+        }
+
         if (database.appPreferenceQueries.preference(AppPreferenceKey.InitialDataSeeded)
                 .executeAsOneOrNull() != null
         ) {

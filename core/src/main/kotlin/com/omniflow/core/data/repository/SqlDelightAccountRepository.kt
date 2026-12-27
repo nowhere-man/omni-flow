@@ -61,16 +61,6 @@ class SqlDelightAccountRepository(
                 created_at = timestamp,
                 updated_at = timestamp,
             )
-            if (account.balance != Money.Zero) {
-                database.accountQueries.insertAccountBalanceRecord(
-                    id = ids.next(),
-                    account_id = account.id,
-                    date = dayStart(timestamp),
-                    balance_minor = account.balance.minor,
-                    delta_minor = account.balance.minor,
-                    created_at = timestamp,
-                )
-            }
         }
     }
 
@@ -97,14 +87,6 @@ class SqlDelightAccountRepository(
             )
             if (account.balance.minor != previousBalance) {
                 database.accountQueries.setAccountBalance(account.balance.minor, timestamp, account.id)
-                database.accountQueries.insertAccountBalanceRecord(
-                    id = ids.next(),
-                    account_id = account.id,
-                    date = dayStart(timestamp),
-                    balance_minor = account.balance.minor,
-                    delta_minor = account.balance.minor - previousBalance,
-                    created_at = timestamp,
-                )
             }
         }
     }
@@ -117,7 +99,7 @@ class SqlDelightAccountRepository(
     ) {
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
-            val previousBalance = database.accountQueries.activeAccountBalance(accountId).executeAsOneOrNull()
+            database.accountQueries.activeAccountBalance(accountId).executeAsOneOrNull()
                 ?: error("账户不存在或已删除")
             database.accountQueries.quickUpdateAccountFinance(
                 balance_minor = balance.minor,
@@ -126,23 +108,13 @@ class SqlDelightAccountRepository(
                 updated_at = timestamp,
                 id = accountId,
             )
-            if (balance.minor != previousBalance) {
-                database.accountQueries.insertAccountBalanceRecord(
-                    id = ids.next(),
-                    account_id = accountId,
-                    date = dayStart(timestamp),
-                    balance_minor = balance.minor,
-                    delta_minor = balance.minor - previousBalance,
-                    created_at = timestamp,
-                )
-            }
         }
     }
 
     override suspend fun calibrate(accountId: AccountId, balance: Money) {
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
-            val previousBalance = database.accountQueries.activeAccountBalance(accountId)
+            database.accountQueries.activeAccountBalance(accountId)
                 .executeAsOneOrNull()
                 ?: error("账户不存在或已删除")
             database.accountQueries.setAccountBalance(
@@ -150,22 +122,8 @@ class SqlDelightAccountRepository(
                 updated_at = timestamp,
                 id = accountId,
             )
-            database.accountQueries.insertAccountBalanceRecord(
-                id = ids.next(),
-                account_id = accountId,
-                date = dayStart(timestamp),
-                balance_minor = balance.minor,
-                delta_minor = balance.minor - previousBalance,
-                created_at = timestamp,
-            )
         }
     }
-
-    private fun dayStart(timestamp: Long): Long = Instant.fromEpochMilliseconds(timestamp)
-        .toLocalDateTime(AppTimeZone)
-        .date
-        .atStartOfDayIn(AppTimeZone)
-        .toEpochMilliseconds()
 
     override suspend fun summary(roleId: RoleId?): AccountSummary {
         val accounts = activeAccounts()

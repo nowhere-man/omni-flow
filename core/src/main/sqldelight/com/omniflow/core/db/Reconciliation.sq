@@ -15,6 +15,7 @@ CREATE TABLE reconciliation_entry (
 
 CREATE INDEX idx_reconciliation_entry_period ON reconciliation_entry(period);
 CREATE INDEX idx_reconciliation_entry_account_id ON reconciliation_entry(account_id);
+CREATE INDEX idx_reconciliation_entry_period_account ON reconciliation_entry(period, account_id);
 
 CREATE TABLE monthly_reconciliation_meta (
     period TEXT NOT NULL PRIMARY KEY,
@@ -23,6 +24,9 @@ CREATE TABLE monthly_reconciliation_meta (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 );
+
+deleteEntriesForPeriodAccount:
+DELETE FROM reconciliation_entry WHERE period = :period AND account_id = :account_id;
 
 insertEntry:
 INSERT INTO reconciliation_entry(

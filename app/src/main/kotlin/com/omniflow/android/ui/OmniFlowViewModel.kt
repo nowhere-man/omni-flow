@@ -287,12 +287,13 @@ class OmniFlowViewModel(
     private fun loadLedgerStats(ledgerIds: List<String>) {
         ledgerStatsJob?.cancel()
         ledgerStatsJob = viewModelScope.launch {
+            val summaryMap = sharedApp.management.ledgerStats().getOrDefault(emptyMap())
             val stats = ledgerIds.associateWith { id ->
-                val result = sharedApp.search(TransactionSearchQuery(scope = LedgerScope.Single(id))).getOrNull()
+                val summary = summaryMap[id]
                 LedgerStat(
-                    count = result?.items?.size ?: 0,
-                    expense = result?.summary?.expenseTotal ?: Money.Zero,
-                    income = result?.summary?.incomeTotal ?: Money.Zero,
+                    count = summary?.count ?: 0,
+                    expense = summary?.expense ?: Money.Zero,
+                    income = summary?.income ?: Money.Zero,
                 )
             }
             _moreUiState.value = _moreUiState.value.copy(ledgerStats = stats)

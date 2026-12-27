@@ -16,17 +16,6 @@ CREATE TABLE account (
     deleted_at INTEGER
 );
 
-CREATE TABLE account_balance_record (
-    id TEXT NOT NULL PRIMARY KEY,
-    account_id TEXT NOT NULL REFERENCES account(id),
-    date INTEGER NOT NULL,
-    balance_minor INTEGER NOT NULL,
-    delta_minor INTEGER NOT NULL,
-    created_at INTEGER NOT NULL
-);
-
-CREATE INDEX account_balance_record_account_id ON account_balance_record(account_id);
-
 activeAccounts:
 SELECT * FROM account WHERE deleted_at IS NULL ORDER BY name;
 
@@ -89,9 +78,5 @@ WHERE id = :id AND deleted_at IS NULL;
 setAccountBalance:
 UPDATE account SET balance_minor = :balance_minor, updated_at = :updated_at
 WHERE id = :id AND deleted_at IS NULL;
-
-insertAccountBalanceRecord:
-INSERT INTO account_balance_record(id, account_id, date, balance_minor, delta_minor, created_at)
-VALUES (:id, :account_id, :date, :balance_minor, :delta_minor, :created_at);
 
 

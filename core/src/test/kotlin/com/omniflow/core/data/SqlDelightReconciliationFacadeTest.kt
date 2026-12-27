@@ -193,8 +193,8 @@ class SqlDelightReconciliationFacadeTest {
             ),
         )
 
-        // In database, there are 3 raw entries for 2026-03
-        assertEquals(3, reconciliationRepo.entriesForPeriod("2026-03").size)
+        // Overwrite semantics: only the latest entry for the same account & period is stored
+        assertEquals(1, reconciliationRepo.entriesForPeriod("2026-03").size)
 
         // In period snapshot: should ONLY count the latest entry (30,000.00), NOT 10k + 20k + 30k = 60k
         val snapshot = facade.observePeriodSnapshot("2026-03", null).first().getOrThrow()
