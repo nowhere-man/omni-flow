@@ -39,6 +39,7 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.RoleBadge
+import com.omniflow.android.ui.formatPercent
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -114,7 +115,7 @@ internal fun MonthlyReconciliationCard(
                         color = rateColor.copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = "储蓄率 ${String.format("%.1f%%", snapshot.savingsRatePercent)}",
+                            text = "储蓄率 ${formatPercent(snapshot.savingsRatePercent)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = rateColor,
@@ -497,7 +498,7 @@ internal fun AnnualSummaryCard(
                         color = color.copy(alpha = 0.14f),
                     ) {
                         Text(
-                            text = "储蓄率 ${String.format("%.1f%%", report.averageSavingsRate)}",
+                            text = "储蓄率 ${formatPercent(report.averageSavingsRate)}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = color,
@@ -673,7 +674,7 @@ internal fun AnnualSummaryCard(
                             text = when {
                                 hideAmount -> "••"
                                 incRate == null -> "--"
-                                else -> "${if (incRate >= 0) "+" else ""}${String.format("%.1f%%", incRate)}"
+                                else -> formatPercent(incRate, signed = true)
                             },
                             style = growthTextStyle,
                             color = when {
@@ -698,7 +699,7 @@ internal fun AnnualSummaryCard(
                             text = when {
                                 hideAmount -> "••"
                                 expRate == null -> "--"
-                                else -> "${if (expRate >= 0) "+" else ""}${String.format("%.1f%%", expRate)}"
+                                else -> formatPercent(expRate, signed = true)
                             },
                             style = growthTextStyle,
                             color = when {
@@ -723,7 +724,7 @@ internal fun AnnualSummaryCard(
                         Text(
                             text = when {
                                 hideAmount -> "••"
-                                netRate != null -> "${if (netRate >= 0) "+" else ""}${String.format("%.1f%%", netRate)}"
+                                netRate != null -> formatPercent(netRate, signed = true)
                                 growth.minor != 0L -> "${if (growth.minor > 0) "+" else ""}${AccountAggregator.formatAmount(growth, false)}"
                                 else -> "--"
                             },

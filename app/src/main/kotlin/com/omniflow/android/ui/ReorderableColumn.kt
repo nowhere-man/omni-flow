@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,7 +54,7 @@ internal fun <T> ReorderableColumn(
     val slotHeightPx = with(density) { slotHeight.toPx() }
     var ordered by remember(items, resetSignal) { mutableStateOf(items) }
     var draggedKey by remember { mutableStateOf<Any?>(null) }
-    var dragOffset by remember { mutableStateOf(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
     var changed by remember { mutableStateOf(false) }
 
     Box(modifier.fillMaxWidth().height(slotHeight * ordered.size.coerceAtLeast(1).toFloat())) {

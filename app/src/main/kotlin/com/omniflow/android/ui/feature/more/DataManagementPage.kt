@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,7 +74,7 @@ fun DataManagementPage(
     } else {
         state.preferences.backupRetention
     }
-    var retention by remember(initialRetention) { mutableStateOf(initialRetention) }
+    var retention by remember(initialRetention) { mutableIntStateOf(initialRetention) }
     var pendingRestore by remember { mutableStateOf<RemoteBackupMeta?>(null) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }

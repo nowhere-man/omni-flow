@@ -43,6 +43,7 @@ import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.RoleBadge
 import com.omniflow.android.ui.feature.account.roleAccentColor
+import com.omniflow.android.ui.formatPercent
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -336,7 +337,7 @@ private fun TypeBreakdownContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = String.format("%.1f%%", item.ratio * 100f),
+                        text = formatPercent((item.ratio * 100f).toDouble()),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

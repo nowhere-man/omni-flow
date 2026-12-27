@@ -33,6 +33,7 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -259,9 +260,9 @@ private fun formatCompactRmb(minor: Long): String {
     val yuan = minor / 100.0
     val absYuan = abs(yuan)
     val sign = if (yuan < 0) "-" else ""
-    return when {
-        absYuan >= 10_000.0 -> "${sign}${String.format("%.1f万", absYuan / 10_000.0)}"
-        absYuan >= 1_000.0 -> "${sign}${String.format("%.1fk", absYuan / 1_000.0)}"
-        else -> "${sign}${absYuan.roundToInt()}"
+    return sign + when {
+        absYuan >= 10_000.0 -> String.format(Locale.US, "%.1f万", absYuan / 10_000.0)
+        absYuan >= 1_000.0 -> String.format(Locale.US, "%.1fk", absYuan / 1_000.0)
+        else -> absYuan.roundToInt().toString()
     }
 }

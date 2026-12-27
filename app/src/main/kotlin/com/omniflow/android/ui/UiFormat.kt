@@ -37,6 +37,9 @@ internal fun Money.asWholeAmount(): String {
 
 internal fun Money.asCompactRmb(): String = "¥${(minor / 100).grouped()}"
 
+internal fun formatPercent(value: Double, signed: Boolean = false): String =
+    String.format(Locale.US, if (signed) "%+.1f%%" else "%.1f%%", value)
+
 /** 三位分组，长金额不加分隔符读起来很吃力。 */
 internal fun Long.grouped(): String {
     val negative = this < 0
