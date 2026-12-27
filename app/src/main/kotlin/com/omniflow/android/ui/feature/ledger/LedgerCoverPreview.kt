@@ -105,7 +105,7 @@ fun LedgerCoverPreview(
                 }
             }
 
-            // 默认徽章 (扁平 MD3 风格)
+            // 默认 / 归档徽章 (扁平 MD3 风格)
             if (isDefault) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -118,6 +118,21 @@ fun LedgerCoverPreview(
                         text = "默认",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            } else if (isArchived) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp),
+                ) {
+                    Text(
+                        text = "已归档",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }

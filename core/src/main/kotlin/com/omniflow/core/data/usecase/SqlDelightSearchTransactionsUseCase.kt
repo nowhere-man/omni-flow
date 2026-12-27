@@ -54,7 +54,7 @@ class SqlDelightSearchTransactionsUseCase(
         if (query.secondaryCategoryId != null && transaction.categoryId != query.secondaryCategoryId) return false
         if (query.tagId != null && item.tags.none { it.id == query.tagId }) return false
         if (query.tagNames.isNotEmpty() && item.tags.none { tag -> query.tagNames.contains(tag.name) }) return false
-        if (query.accountId != null && transaction.accountId != query.accountId && transaction.targetAccountId != query.accountId) return false
+        if (query.accountId != null && transaction.accountId != query.accountId) return false
         if (!matchesAmount(query, transaction.amount)) return false
         if (!contains(transaction.primaryCategoryName, query.primaryCategoryText)) return false
         if (query.secondaryCategoryText.isNotBlank() && (
@@ -91,7 +91,6 @@ class SqlDelightSearchTransactionsUseCase(
             when (item.transaction.type) {
                 TransactionType.EXPENSE -> total.copy(expenseTotal = total.expenseTotal + item.transaction.amount)
                 TransactionType.INCOME -> total.copy(incomeTotal = total.incomeTotal + item.transaction.amount)
-                TransactionType.TRANSFER -> total
             }
         }
 
@@ -112,8 +111,6 @@ class SqlDelightSearchTransactionsUseCase(
             note = row.note,
             isExcluded = row.is_excluded != 0L,
             source = row.external_source?.let(TransactionSource::valueOf),
-            targetAccountId = row.target_account_id,
-            targetAccountName = row.target_account_name,
         ),
         primaryCategoryId = row.primary_category_id,
         primaryCategoryName = row.primary_category_name,

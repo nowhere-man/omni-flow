@@ -30,8 +30,7 @@ class ReconciliationCalculatorTest {
         val notesOnly = empty.copy(
             meta = MonthlyReconciliationMeta(
                 period = "2026-12",
-                husbandIncome = Money.Zero,
-                wifeIncome = Money.Zero,
+                roleIncomes = emptyMap(),
                 notes = "12月备忘：准备过年开销",
                 updatedAt = now(),
             ),
@@ -42,8 +41,7 @@ class ReconciliationCalculatorTest {
         val husbandIncomeOnly = empty.copy(
             meta = MonthlyReconciliationMeta(
                 period = "2026-12",
-                husbandIncome = Money(10_000_00),
-                wifeIncome = Money.Zero,
+                roleIncomes = mapOf(AccountRole.DEFAULT_HUSBAND_ID to Money(10_000_00)),
                 notes = "",
                 updatedAt = now(),
             ),
@@ -54,8 +52,7 @@ class ReconciliationCalculatorTest {
         val wifeIncomeOnly = empty.copy(
             meta = MonthlyReconciliationMeta(
                 period = "2026-12",
-                husbandIncome = Money.Zero,
-                wifeIncome = Money(8_000_00),
+                roleIncomes = mapOf(AccountRole.DEFAULT_WIFE_ID to Money(8_000_00)),
                 notes = "",
                 updatedAt = now(),
             ),
@@ -70,7 +67,7 @@ class ReconciliationCalculatorTest {
                         id = "e1",
                         period = "2026-12",
                         accountId = "acc-1",
-                        ownerRole = AccountRole.HUSBAND,
+                        ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                         date = now(),
                         deposit = Money(50_000_00),
                         debt = Money.Zero,
@@ -105,7 +102,7 @@ class ReconciliationCalculatorTest {
                 deposit = Money(100_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
             ReconciliationEntry(
@@ -119,7 +116,7 @@ class ReconciliationCalculatorTest {
                 deposit = Money.Zero,
                 investment = Money(50_000_00),
                 profitLoss = Money(2_000_00),
-                ownerRole = AccountRole.WIFE,
+                ownerRole = AccountRole.DEFAULT_WIFE_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
             // Month 2: Only acc-deposit updated to 112k; acc-invest not updated -> should carry forward 50k
@@ -134,15 +131,17 @@ class ReconciliationCalculatorTest {
                 deposit = Money(112_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(2_000),
             ),
         )
         val metas = mapOf(
             "2026-02" to MonthlyReconciliationMeta(
                 period = "2026-02",
-                husbandIncome = Money(20_000_00),
-                wifeIncome = Money(10_000_00),
+                roleIncomes = mapOf(
+                    AccountRole.DEFAULT_HUSBAND_ID to Money(20_000_00),
+                    AccountRole.DEFAULT_WIFE_ID to Money(10_000_00),
+                ),
                 notes = "",
                 updatedAt = now(),
             ),
@@ -170,7 +169,7 @@ class ReconciliationCalculatorTest {
         assertEquals(Money.Zero, investItem.deltaFromPrevious)
 
         // Role-scoped effectiveIncome: WIFE sees 10k, not combined 30k
-        val wifeSnapshots = ReconciliationCalculator.computeChronologicalSnapshots(entries, metas, AccountRole.WIFE, now)
+        val wifeSnapshots = ReconciliationCalculator.computeChronologicalSnapshots(entries, metas, AccountRole.DEFAULT_WIFE_ID, now)
         val wifeFeb = wifeSnapshots.getValue("2026-02")
         assertEquals(Money(10_000_00), wifeFeb.effectiveIncome)
         assertEquals(Money(50_000_00), wifeFeb.investmentValue)
@@ -195,7 +194,7 @@ class ReconciliationCalculatorTest {
             creditLimit = Money.Zero,
             availableLimit = null,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             includeInTotalAssets = true,
         )
         accountRepo.create(acc)
@@ -239,7 +238,7 @@ class ReconciliationCalculatorTest {
             creditLimit = Money.Zero,
             availableLimit = null,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             includeInTotalAssets = true,
         )
         accountRepo.create(acc)

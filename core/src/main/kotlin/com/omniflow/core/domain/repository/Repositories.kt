@@ -3,6 +3,7 @@ package com.omniflow.core.domain.repository
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.CategoryId
@@ -46,9 +47,17 @@ interface AccountRepository {
         availableLimit: Money?,
         profitLoss: Money,
     )
-    suspend fun summary(role: AccountRole? = null): AccountSummary
-    suspend fun totalCreditLimit(role: AccountRole? = null): Money
+    suspend fun summary(roleId: RoleId? = null): AccountSummary
+    suspend fun totalCreditLimit(roleId: RoleId? = null): Money
     suspend fun archive(accountId: AccountId)
+}
+
+interface AccountRoleRepository {
+    suspend fun activeRoles(): List<AccountRole>
+    fun observeActiveRoles(): kotlinx.coroutines.flow.Flow<List<AccountRole>>
+    suspend fun create(name: String): AccountRole
+    suspend fun rename(roleId: RoleId, newName: String)
+    suspend fun delete(roleId: RoleId, fallbackRoleId: RoleId)
 }
 
 interface ReconciliationRepository {

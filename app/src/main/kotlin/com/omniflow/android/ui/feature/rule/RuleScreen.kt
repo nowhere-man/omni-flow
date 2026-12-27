@@ -110,8 +110,8 @@ fun RuleScreen(
             if (orderedRules.isEmpty()) {
                 OmniEmptyState(
                     status = "暂无自动规则",
-                    value = "创建规则后，导入账单时将自动完成分类或排除记账",
-                    actionLabel = "新建第一条规则",
+                    value = "",
+                    actionLabel = "新建规则",
                     onAction = { showTemplatePicker = true },
                     modifier = Modifier.weight(1f),
                 )

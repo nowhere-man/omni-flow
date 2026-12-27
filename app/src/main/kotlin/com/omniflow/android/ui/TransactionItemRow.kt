@@ -181,7 +181,7 @@ internal fun AmountText(
     val sign = when (type) {
         TransactionType.EXPENSE -> "-"
         TransactionType.INCOME -> "+"
-        TransactionType.TRANSFER, null -> ""
+        null -> ""
     }
     Text(
         "$sign${amount.asPlainAmount()}",
@@ -199,7 +199,7 @@ internal fun AmountText(
 internal fun amountColor(type: TransactionType?): Color = when (type) {
     TransactionType.EXPENSE -> expenseColor()
     TransactionType.INCOME -> incomeColor()
-    TransactionType.TRANSFER, null -> MaterialTheme.colorScheme.onSurfaceVariant
+    null -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 // 收支语义色固定，不跟随主题色，也不用 error/tertiary——那两个会随主题色漂移，

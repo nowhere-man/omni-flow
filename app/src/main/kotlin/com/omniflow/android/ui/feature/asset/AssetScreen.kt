@@ -16,8 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,10 +40,11 @@ import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.feature.account.RoleManageSheet
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
-import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.RoleId
 
 @Composable
 internal fun AssetScreen(
@@ -49,10 +55,12 @@ internal fun AssetScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
+    var showRoleManageSheet by remember { mutableStateOf(false) }
 
     AssetScreenContent(
         state = state,
         onSelectRole = viewModel::selectRole,
+        onOpenRoleManage = { showRoleManageSheet = true },
         onToggleBreakdown = viewModel::toggleBreakdownSelection,
         onToggleHideAmount = viewModel::toggleHideAmount,
         onToggleExcluded = viewModel::toggleExcludedExpanded,
@@ -62,12 +70,24 @@ internal fun AssetScreen(
         onBack = onBack,
         modifier = modifier,
     )
+
+    if (showRoleManageSheet) {
+        RoleManageSheet(
+            roles = state.roles,
+            onAddRole = viewModel::addRole,
+            onRenameRole = viewModel::renameRole,
+            onDeleteRole = viewModel::deleteRole,
+            onDismiss = { showRoleManageSheet = false },
+            errorMessage = state.error,
+        )
+    }
 }
 
 @Composable
 internal fun AssetScreenContent(
     state: AssetUiState,
-    onSelectRole: (AccountRole?) -> Unit,
+    onSelectRole: (RoleId?) -> Unit,
+    onOpenRoleManage: () -> Unit = {},
     onToggleBreakdown: (String) -> Unit,
     onToggleHideAmount: () -> Unit,
     onToggleExcluded: () -> Unit,
@@ -107,19 +127,31 @@ internal fun AssetScreenContent(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilterChip(
-                        selected = state.selectedRole == null,
+                        selected = state.selectedRoleId == null,
                         onClick = { onSelectRole(null) },
                         label = { Text("家庭合并") },
                     )
-                    AccountRole.entries.forEach { role ->
+                    state.roles.forEach { role ->
                         FilterChip(
-                            selected = state.selectedRole == role,
-                            onClick = { onSelectRole(role) },
-                            label = { Text(role.label) },
+                            selected = state.selectedRoleId == role.id,
+                            onClick = { onSelectRole(role.id) },
+                            label = { Text(role.name) },
                         )
                     }
+                    AssistChip(
+                        onClick = onOpenRoleManage,
+                        label = { Text("管理角色") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
                 }
             }
 
@@ -127,7 +159,7 @@ internal fun AssetScreenContent(
                 item(key = "empty_state") {
                     OmniEmptyState(
                         status = "暂无资产数据",
-                        value = "添加账户并开启「计入总资产」后，即可查看家庭资产全景与结构分布",
+                        value = "",
                         actionLabel = "去管理账户",
                         onAction = onOpenAccounts,
                         modifier = Modifier.padding(top = 40.dp),
@@ -138,7 +170,7 @@ internal fun AssetScreenContent(
                 item(key = "asset_hero") {
                     AssetHeroCard(
                         overview = overview,
-                        selectedRole = state.selectedRole,
+                        selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                         hideAmount = state.hideAmount,
                         deltaLabel = state.latestSnapshotPeriod,
                         netWorthDelta = state.netWorthDeltaFromLastSnapshot,
@@ -162,7 +194,7 @@ internal fun AssetScreenContent(
                 }
 
                 // 4. Family Member Comparison Card (shown in combined household view)
-                if (state.selectedRole == null && overview.roleBreakdowns.size > 1) {
+                if (state.selectedRoleId == null && overview.roleBreakdowns.size > 1) {
                     item(key = "member_comparison") {
                         FamilyMemberComparisonCard(
                             roleBreakdowns = overview.roleBreakdowns,
@@ -188,6 +220,7 @@ internal fun AssetScreenContent(
                                 item {
                                     AssetAccountRow(
                                         account = acc,
+                                        roleName = state.roleNameFor(acc.ownerRole),
                                         hideAmount = state.hideAmount,
                                         onClick = { onOpenAccount(acc.id) },
                                     )
@@ -218,6 +251,7 @@ internal fun AssetScreenContent(
                                 item {
                                     AssetAccountRow(
                                         account = inv,
+                                        roleName = state.roleNameFor(inv.ownerRole),
                                         hideAmount = state.hideAmount,
                                         onClick = { onOpenAccount(inv.id) },
                                     )
@@ -247,6 +281,7 @@ internal fun AssetScreenContent(
                                 item {
                                     AssetAccountRow(
                                         account = card,
+                                        roleName = state.roleNameFor(card.ownerRole),
                                         hideAmount = state.hideAmount,
                                         onClick = { onOpenAccount(card.id) },
                                     )

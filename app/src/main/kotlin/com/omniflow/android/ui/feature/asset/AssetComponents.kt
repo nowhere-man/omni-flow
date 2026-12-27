@@ -46,6 +46,7 @@ import com.omniflow.android.ui.designsystem.tokens.chartColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.RoleBadge
+import com.omniflow.android.ui.feature.account.roleAccentColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -55,11 +56,12 @@ import com.omniflow.core.domain.model.AssetBreakdownItem
 import com.omniflow.core.domain.model.AssetOverview
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.RoleAssetBreakdown
+import com.omniflow.core.domain.model.RoleId
 
 @Composable
 internal fun AssetHeroCard(
     overview: AssetOverview,
-    selectedRole: AccountRole?,
+    selectedRoleName: String?,
     hideAmount: Boolean,
     deltaLabel: String?,
     netWorthDelta: Money?,
@@ -86,7 +88,7 @@ internal fun AssetHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (selectedRole == null) "家庭净资产" else "${selectedRole.label}净资产",
+                    text = if (selectedRoleName == null) "家庭净资产" else "${selectedRoleName}净资产",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -426,13 +428,13 @@ internal fun AssetStructureCard(
 }
 
 /**
- * 家庭成员资产对比卡：在家庭合并视角下直观呈现丈夫 / 妻子 / 家庭公用三方分布，点击即可切换至该成员视角。
+ * 家庭成员资产对比卡：在家庭合并视角下动态呈现各角色资产分布，点击即可切换至该成员视角。
  */
 @Composable
 internal fun FamilyMemberComparisonCard(
     roleBreakdowns: List<RoleAssetBreakdown>,
     hideAmount: Boolean,
-    onSelectRole: (AccountRole) -> Unit,
+    onSelectRole: (RoleId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -444,35 +446,20 @@ internal fun FamilyMemberComparisonCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "成员资产分布",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "点击切换视角",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = "成员资产分布",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
 
             roleBreakdowns.forEach { member ->
-                val accentColor = when (member.role) {
-                    AccountRole.HUSBAND -> MaterialTheme.colorScheme.primary
-                    AccountRole.WIFE -> MaterialTheme.colorScheme.tertiary
-                    AccountRole.FAMILY -> MaterialTheme.colorScheme.secondary
-                }
+                val accentColor = roleAccentColor(member.roleId)
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectRole(member.role) }
+                        .clickable { onSelectRole(member.roleId) }
                         .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -485,7 +472,7 @@ internal fun FamilyMemberComparisonCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            RoleBadge(role = member.role)
+                            RoleBadge(roleId = member.roleId, roleName = member.roleName)
                             Text(
                                 text = "净资产 ${AccountAggregator.formatAmount(member.netAssets, hideAmount)}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -575,6 +562,7 @@ internal fun AssetAccountRow(
     hideAmount: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
 ) {
     val isCredit = account.type == AccountType.CREDIT_CARD
     val isInvest = account.type == AccountType.INVESTMENT
@@ -632,7 +620,7 @@ internal fun AssetAccountRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    RoleBadge(role = account.ownerRole)
+                    RoleBadge(roleId = account.ownerRole, roleName = roleName)
                 }
                 if (isCredit && account.creditLimit.minor > 0) {
                     Text(

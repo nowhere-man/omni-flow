@@ -2,17 +2,32 @@ package com.omniflow.core.domain.model
 
 import kotlinx.datetime.Instant
 
-enum class AccountRole(val label: String) {
-    HUSBAND("丈夫"),
-    WIFE("妻子"),
-    FAMILY("家庭公用");
-
+/**
+ * 动态账户归属角色（可自由增删改名称；默认预置 丈夫/妻子/家庭公用）。
+ */
+data class AccountRole(
+    val id: RoleId,
+    val name: String,
+    val sortOrder: Int = 0,
+) {
     companion object {
-        fun fromString(value: String?): AccountRole = when (value?.trim()?.uppercase()) {
-            "WIFE", "妻子", "女主人" -> WIFE
-            "FAMILY", "家庭", "家庭公用" -> FAMILY
-            else -> HUSBAND
-        }
+        const val DEFAULT_HUSBAND_ID: RoleId = "HUSBAND"
+        const val DEFAULT_WIFE_ID: RoleId = "WIFE"
+        const val DEFAULT_FAMILY_ID: RoleId = "FAMILY"
+
+        val DefaultRoles: List<AccountRole> = listOf(
+            AccountRole(DEFAULT_HUSBAND_ID, "丈夫", 0),
+            AccountRole(DEFAULT_WIFE_ID, "妻子", 1),
+            AccountRole(DEFAULT_FAMILY_ID, "家庭公用", 2),
+        )
+
+        fun normalizeId(value: String?): RoleId =
+            value?.trim()?.takeIf(String::isNotEmpty) ?: DEFAULT_HUSBAND_ID
+
+        fun displayNameFor(roleId: RoleId, roles: List<AccountRole>): String =
+            roles.firstOrNull { it.id == roleId }?.name
+                ?: DefaultRoles.firstOrNull { it.id == roleId }?.name
+                ?: roleId
     }
 }
 
@@ -27,7 +42,7 @@ data class ReconciliationEntry(
     val deposit: Money,
     val investment: Money,
     val profitLoss: Money,
-    val ownerRole: AccountRole,
+    val ownerRole: RoleId,
     val createdAt: Instant,
 ) {
     val netValue: Money get() = Money(deposit.minor + investment.minor - debt.minor)
@@ -45,25 +60,25 @@ data class AccountSnapshotItem(
 
 data class MonthlyReconciliationMeta(
     val period: String, // "YYYY-MM"
-    val husbandIncome: Money,
-    val wifeIncome: Money,
+    val roleIncomes: Map<RoleId, Money> = emptyMap(),
     val notes: String,
     val updatedAt: Instant,
 ) {
-    val totalIncome: Money get() = husbandIncome + wifeIncome
+    val totalIncome: Money get() = Money(roleIncomes.values.sumOf { it.minor })
+    fun incomeFor(roleId: RoleId): Money = roleIncomes[roleId] ?: Money.Zero
 }
 
 data class MonthlyLedgerIncomeReference(
     val period: String,
-    val husbandIncome: Money,
-    val wifeIncome: Money,
-    val familyIncome: Money,
+    val roleIncomes: Map<RoleId, Money> = emptyMap(),
 ) {
-    val totalIncome: Money get() = husbandIncome + wifeIncome + familyIncome
+    val totalIncome: Money get() = Money(roleIncomes.values.sumOf { it.minor })
+    fun incomeFor(roleId: RoleId): Money = roleIncomes[roleId] ?: Money.Zero
 }
 
 data class RoleReconciliationSummary(
-    val role: AccountRole,
+    val roleId: RoleId,
+    val roleName: String,
     val depositAssets: Money,
     val investmentValue: Money,
     val totalAssets: Money,
@@ -74,8 +89,9 @@ data class RoleReconciliationSummary(
     val creditLimit: Money,
 ) {
     companion object {
-        fun empty(role: AccountRole) = RoleReconciliationSummary(
-            role = role,
+        fun empty(roleId: RoleId, roleName: String = roleId) = RoleReconciliationSummary(
+            roleId = roleId,
+            roleName = roleName,
             depositAssets = Money.Zero,
             investmentValue = Money.Zero,
             totalAssets = Money.Zero,
@@ -98,9 +114,7 @@ data class PeriodReconciliationSnapshot(
     val previousNetAssets: Money?,
     val effectiveIncome: Money,
     val totalCreditLimit: Money,
-    val husbandSummary: RoleReconciliationSummary,
-    val wifeSummary: RoleReconciliationSummary,
-    val familySummary: RoleReconciliationSummary = RoleReconciliationSummary.empty(AccountRole.FAMILY),
+    val roleSummaries: List<RoleReconciliationSummary> = emptyList(),
     val meta: MonthlyReconciliationMeta,
     val derivedExpense: Money,
     val netSavings: Money,
@@ -111,6 +125,7 @@ data class PeriodReconciliationSnapshot(
     val accountEntries: List<ReconciliationEntry> get() = accountItems.map { it.entry }
     val confirmedAccountCount: Int get() = accountItems.count { !it.isCarriedForward }
     val carriedForwardAccountCount: Int get() = accountItems.count { it.isCarriedForward }
+    fun summaryFor(roleId: RoleId): RoleReconciliationSummary? = roleSummaries.firstOrNull { it.roleId == roleId }
 }
 
 data class NetWorthPoint(
@@ -127,8 +142,7 @@ data class ReconciliationAnnualReport(
     val monthlySnapshots: List<PeriodReconciliationSnapshot>,
     val netWorthPoints: List<NetWorthPoint>,
     val totalAnnualIncome: Money,
-    val husbandAnnualIncome: Money = Money.Zero,
-    val wifeAnnualIncome: Money = Money.Zero,
+    val roleAnnualIncomes: Map<RoleId, Money> = emptyMap(),
     val totalAnnualExpense: Money,
     val totalAnnualSavings: Money,
     val yearStartNetAssets: Money?,

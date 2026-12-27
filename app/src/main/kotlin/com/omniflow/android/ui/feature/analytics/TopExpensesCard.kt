@@ -84,7 +84,7 @@ fun TopExpensesCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (selectedType == TransactionType.EXPENSE) "大额支出排行" else "大额收入排行",
+                    text = if (selectedType == TransactionType.EXPENSE) "支出排行" else "收入排行",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 )
 

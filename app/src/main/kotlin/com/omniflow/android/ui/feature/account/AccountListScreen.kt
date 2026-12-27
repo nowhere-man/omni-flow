@@ -25,8 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -58,6 +60,7 @@ import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.CreditBufferSummary
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.RoleId
 
 @Composable
 internal fun AccountListScreen(
@@ -68,6 +71,7 @@ internal fun AccountListScreen(
 ) {
     val state by viewModel.listState.collectAsState()
     var showNewAccountSheet by remember { mutableStateOf(false) }
+    var showRoleManageSheet by remember { mutableStateOf(false) }
     var excludedExpanded by remember { mutableStateOf(false) }
 
     val activeAccounts = state.filteredAccounts.filter { it.deletedAt == null }
@@ -104,7 +108,8 @@ internal fun AccountListScreen(
             item(key = "credit_buffer_hero") {
                 CreditBufferHeroCard(
                     creditBuffer = state.creditBuffer,
-                    selectedRole = state.selectedRole,
+                    roles = state.roles,
+                    selectedRoleId = state.selectedRoleId,
                     hideAmount = state.hideAmount,
                 )
             }
@@ -116,19 +121,31 @@ internal fun AccountListScreen(
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FilterChip(
-                        selected = state.selectedRole == null,
+                        selected = state.selectedRoleId == null,
                         onClick = { viewModel.selectRole(null) },
                         label = { Text("全部") },
                     )
-                    AccountRole.entries.forEach { role ->
+                    state.roles.forEach { role ->
                         FilterChip(
-                            selected = state.selectedRole == role,
-                            onClick = { viewModel.selectRole(role) },
-                            label = { Text(role.label) },
+                            selected = state.selectedRoleId == role.id,
+                            onClick = { viewModel.selectRole(role.id) },
+                            label = { Text(role.name) },
                         )
                     }
+                    AssistChip(
+                        onClick = { showRoleManageSheet = true },
+                        label = { Text("管理角色") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
                 }
             }
 
@@ -146,7 +163,7 @@ internal fun AccountListScreen(
                 item {
                     OmniEmptyState(
                         status = "暂无相关账户",
-                        value = "点击下方按钮添加新账户或切换角色筛选",
+                        value = "",
                         actionLabel = "新建账户",
                         onAction = { showNewAccountSheet = true },
                         modifier = Modifier.padding(top = 24.dp),
@@ -162,6 +179,7 @@ internal fun AccountListScreen(
                         OmniBankCard(
                             account = account,
                             hideAmount = state.hideAmount,
+                            roleName = state.roleNameFor(account.ownerRole),
                             onClick = { onOpenAccount(account.id) },
                         )
                     }
@@ -212,6 +230,7 @@ internal fun AccountListScreen(
                                         OmniBankCard(
                                             account = account,
                                             hideAmount = state.hideAmount,
+                                            roleName = state.roleNameFor(account.ownerRole),
                                             onClick = { onOpenAccount(account.id) },
                                             modifier = Modifier.fillMaxWidth(),
                                             alpha = 0.85f,
@@ -233,8 +252,9 @@ internal fun AccountListScreen(
     if (showNewAccountSheet) {
         AccountSheet(
             account = null,
+            roles = state.roles,
             onDismiss = { showNewAccountSheet = false },
-            onSave = { name, type, icon, card, note, balance, included, role, creditLimit, availableLimit ->
+            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit ->
                 viewModel.createAccount(
                     name = name,
                     type = type,
@@ -243,7 +263,7 @@ internal fun AccountListScreen(
                     note = note,
                     balance = balance,
                     includeInTotalAssets = included,
-                    role = role,
+                    roleId = roleId,
                     creditLimit = creditLimit,
                     availableLimit = availableLimit,
                 )
@@ -251,30 +271,31 @@ internal fun AccountListScreen(
             },
         )
     }
+
+    if (showRoleManageSheet) {
+        RoleManageSheet(
+            roles = state.roles,
+            onAddRole = viewModel::addRole,
+            onRenameRole = viewModel::renameRole,
+            onDeleteRole = viewModel::deleteRole,
+            onDismiss = { showRoleManageSheet = false },
+            errorMessage = state.error,
+        )
+    }
 }
 
 @Composable
 private fun CreditBufferHeroCard(
     creditBuffer: CreditBufferSummary,
-    selectedRole: AccountRole?,
+    roles: List<AccountRole>,
+    selectedRoleId: RoleId?,
     hideAmount: Boolean,
 ) {
-    val displayLimit = when (selectedRole) {
-        AccountRole.HUSBAND -> creditBuffer.husband.limit
-        AccountRole.WIFE -> creditBuffer.wife.limit
-        AccountRole.FAMILY -> creditBuffer.family.limit
-        null -> creditBuffer.totalLimit
-    }
-
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val roleColor = { role: AccountRole ->
-        when (role) {
-            AccountRole.HUSBAND -> primary
-            AccountRole.WIFE -> tertiary
-            AccountRole.FAMILY -> secondary
-        }
+    val selectedRoleName = selectedRoleId?.let { AccountRole.displayNameFor(it, roles) }
+    val displayLimit = if (selectedRoleId == null) {
+        creditBuffer.totalLimit
+    } else {
+        creditBuffer.portionFor(selectedRoleId)?.limit ?: Money.Zero
     }
 
     ElevatedCard(
@@ -309,7 +330,7 @@ private fun CreditBufferHeroCard(
                         )
                     }
                     Text(
-                        text = if (selectedRole == null) "家庭授信总储备" else "${selectedRole.label}授信储备",
+                        text = if (selectedRoleName == null) "家庭授信总储备" else "${selectedRoleName}授信储备",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -323,8 +344,7 @@ private fun CreditBufferHeroCard(
             }
 
             if (creditBuffer.totalLimit.minor > 0) {
-                if (selectedRole == null) {
-                    // Split bar - 3 segments
+                if (selectedRoleId == null) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier
@@ -338,30 +358,32 @@ private fun CreditBufferHeroCard(
                                         modifier = Modifier
                                             .weight(portion.ratio)
                                             .fillMaxHeight()
-                                            .background(roleColor(portion.role)),
+                                            .background(roleAccentColor(portion.roleId)),
                                     )
                                 }
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            creditBuffer.portions.forEach { portion ->
+                            creditBuffer.portions.filter { it.limit.minor > 0L }.forEach { portion ->
                                 Text(
-                                    text = "${portion.role.label} ${if (hideAmount) "••" else portion.limit.asRmb()} (${portion.percentage}%)",
+                                    text = "${portion.roleName} ${if (hideAmount) "••" else portion.limit.asRmb()} (${portion.percentage}%)",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = roleColor(portion.role),
+                                    color = roleAccentColor(portion.roleId),
                                 )
                             }
                         }
                     }
                 } else {
-                    val portion = creditBuffer.portionFor(selectedRole)
-                    val color = roleColor(selectedRole)
+                    val portion = creditBuffer.portionFor(selectedRoleId)
+                    val color = roleAccentColor(selectedRoleId)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         LinearProgressIndicator(
-                            progress = { portion.ratio },
+                            progress = { portion?.ratio ?: 0f },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
@@ -370,16 +392,11 @@ private fun CreditBufferHeroCard(
                             trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             strokeCap = StrokeCap.Round,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "${selectedRole.label} ${if (hideAmount) "••" else portion.limit.asRmb()} (${portion.percentage}%)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = color,
-                            )
-                        }
+                        Text(
+                            text = "${selectedRoleName ?: ""} ${if (hideAmount) "••" else (portion?.limit ?: Money.Zero).asRmb()} (${portion?.percentage ?: 0}%)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = color,
+                        )
                     }
                 }
             }

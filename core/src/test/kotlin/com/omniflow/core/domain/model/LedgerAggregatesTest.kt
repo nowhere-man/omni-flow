@@ -28,20 +28,18 @@ class LedgerAggregatesTest {
     )
 
     @Test
-    fun calculateOverview_aggregatesIncomeExpenseAndExcludesTransfers() {
+    fun calculateOverview_aggregatesIncomeExpenseAndExcludesDeletedOrExcluded() {
         val txs = listOf(
             createTx("1", Money(3500), TransactionType.EXPENSE), // 35.00
             createTx("2", Money(1500), TransactionType.EXPENSE), // 15.00
             createTx("3", Money(10000), TransactionType.INCOME), // 100.00
-            createTx("4", Money(5000), TransactionType.TRANSFER), // 内部转账：不计入收支
             createTx("5", Money(2000), TransactionType.EXPENSE, isExcluded = true), // 排除的交易
             createTx("6", Money(8000), TransactionType.INCOME, deleted = true), // 软删除的交易
         )
 
         val overview = LedgerAggregator.calculateOverview(txs)
 
-        // 有效交易笔数：1, 2, 3, 4 (转账计入笔数，但收支不计入)
-        assertEquals(4, overview.transactionCount)
+        assertEquals(3, overview.transactionCount)
         assertEquals(Money(10000), overview.totalIncome)
         assertEquals(Money(5000), overview.totalExpense)
         assertEquals(Money(5000), overview.netBalance) // 100.00 - 50.00 = 50.00

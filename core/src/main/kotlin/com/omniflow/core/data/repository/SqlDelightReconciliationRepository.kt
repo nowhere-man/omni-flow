@@ -9,17 +9,25 @@ import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.ReconciliationEntry
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.repository.ReconciliationRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 class SqlDelightReconciliationRepository(
     private val database: OmniFlowDatabase,
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReconciliationRepository {
+    private val json: Json = Json
     override suspend fun recordEntry(entry: ReconciliationEntry) {
         database.reconciliationQueries.insertEntry(
             id = entry.id,
@@ -32,7 +40,7 @@ class SqlDelightReconciliationRepository(
             deposit_minor = entry.deposit.minor,
             investment_minor = entry.investment.minor,
             profit_loss_minor = entry.profitLoss.minor,
-            owner_role = entry.ownerRole.name,
+            owner_role = AccountRole.normalizeId(entry.ownerRole),
             created_at = entry.createdAt.toEpochMilliseconds(),
         )
     }
@@ -54,10 +62,13 @@ class SqlDelightReconciliationRepository(
 
     override suspend fun upsertMeta(meta: MonthlyReconciliationMeta) {
         val timestamp = now().toEpochMilliseconds()
+        val nonZero = meta.roleIncomes.filterValues { it.minor != 0L }
+        val encodedJson = JsonObject(
+            nonZero.mapValues { (_, amount) -> JsonPrimitive(amount.minor) },
+        ).toString()
         database.reconciliationQueries.upsertMeta(
             period = meta.period,
-            husband_income_minor = meta.husbandIncome.minor,
-            wife_income_minor = meta.wifeIncome.minor,
+            role_incomes_json = encodedJson,
             notes = meta.notes,
             created_at = timestamp,
             updated_at = timestamp,
@@ -87,15 +98,27 @@ class SqlDelightReconciliationRepository(
         deposit = Money(row.deposit_minor),
         investment = Money(row.investment_minor),
         profitLoss = Money(row.profit_loss_minor),
-        ownerRole = AccountRole.fromString(row.owner_role),
+        ownerRole = AccountRole.normalizeId(row.owner_role),
         createdAt = Instant.fromEpochMilliseconds(row.created_at),
     )
 
     private fun toDomainMeta(row: Monthly_reconciliation_meta): MonthlyReconciliationMeta = MonthlyReconciliationMeta(
         period = row.period,
-        husbandIncome = Money(row.husband_income_minor),
-        wifeIncome = Money(row.wife_income_minor),
+        roleIncomes = decodeRoleIncomes(row.role_incomes_json),
         notes = row.notes,
         updatedAt = Instant.fromEpochMilliseconds(row.updated_at),
     )
+
+    private fun decodeRoleIncomes(rawJson: String): Map<RoleId, Money> {
+        if (rawJson.isBlank()) return emptyMap()
+        val obj = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull() ?: return emptyMap()
+        return buildMap {
+            obj.forEach { (key, value) ->
+                val minor = value.jsonPrimitive.longOrNull ?: return@forEach
+                if (minor != 0L) {
+                    put(AccountRole.normalizeId(key), Money(minor))
+                }
+            }
+        }
+    }
 }

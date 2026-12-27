@@ -170,23 +170,15 @@ internal fun ExpandableMonthLedgerCard(
                     }
 
                     if (snapshot.isRecorded) {
-                        Text(
-                            text = "${AccountRole.HUSBAND.label}：净值 ${AccountAggregator.formatAmount(snapshot.husbandSummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.husbandSummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.husbandSummary.totalLiabilities, hideAmount)}）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${AccountRole.WIFE.label}：净值 ${AccountAggregator.formatAmount(snapshot.wifeSummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.wifeSummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.wifeSummary.totalLiabilities, hideAmount)}）",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (snapshot.familySummary.totalAssets.minor > 0 || snapshot.familySummary.totalLiabilities.minor > 0) {
-                            Text(
-                                text = "${AccountRole.FAMILY.label}：净值 ${AccountAggregator.formatAmount(snapshot.familySummary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(snapshot.familySummary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(snapshot.familySummary.totalLiabilities, hideAmount)}）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        snapshot.roleSummaries
+                            .filter { it.totalAssets.minor > 0L || it.totalLiabilities.minor > 0L || it.income.minor > 0L }
+                            .forEach { summary ->
+                                Text(
+                                    text = "${summary.roleName}：净值 ${AccountAggregator.formatAmount(summary.netAssets, hideAmount)}（资产 ${AccountAggregator.formatAmount(summary.totalAssets, hideAmount)} · 负债 ${AccountAggregator.formatAmount(summary.totalLiabilities, hideAmount)}）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                     }
 
                     Text(

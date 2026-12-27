@@ -12,6 +12,7 @@ import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
+import com.omniflow.core.domain.model.RoleId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,7 +33,8 @@ data class ReconciliationUiState(
     val currentPeriod: String = "",
     val selectedYear: Int = 2026,
     val selectedPeriod: String = "2026-12",
-    val selectedRole: AccountRole? = null,
+    val roles: List<AccountRole> = AccountRole.DefaultRoles,
+    val selectedRoleId: RoleId? = null,
     val viewMode: ReconciliationViewMode = ReconciliationViewMode.MONTHLY,
     val hideAmount: Boolean = false,
     val showUnrecordedMonthsInAnnual: Boolean = false,
@@ -47,6 +49,7 @@ data class ReconciliationUiState(
     val error: String? = null,
 ) {
     val isCurrentPeriod: Boolean get() = selectedPeriod == currentPeriod
+    fun roleNameFor(roleId: RoleId): String = AccountRole.displayNameFor(roleId, roles)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -60,14 +63,14 @@ class ReconciliationViewModel(
     private data class QueryParams(
         val year: Int,
         val period: String,
-        val role: AccountRole?,
+        val roleId: RoleId?,
     )
 
     private val queryFlow = MutableStateFlow(
         QueryParams(
             year = today.year,
             period = currentPeriod,
-            role = null,
+            roleId = null,
         ),
     )
 
@@ -88,22 +91,29 @@ class ReconciliationViewModel(
             queryFlow.flatMapLatest { params ->
                 combine(
                     sharedApp.management.observeAccounts(),
+                    sharedApp.management.observeAccountRoles(),
                     sharedApp.reconciliation.observeAllPeriods(),
-                    sharedApp.reconciliation.observeAnnualReport(params.year, params.role),
-                    sharedApp.reconciliation.observePeriodSnapshot(params.period, params.role),
-                ) { accountsResult, periods, annualResult, periodResult ->
+                    sharedApp.reconciliation.observeAnnualReport(params.year, params.roleId),
+                    sharedApp.reconciliation.observePeriodSnapshot(params.period, params.roleId),
+                ) { accountsResult, rolesResult, periods, annualResult, periodResult ->
                     CombinedReconciliationData(
                         params = params,
                         accountsResult = accountsResult,
+                        rolesResult = rolesResult,
                         periods = periods,
                         annualResult = annualResult,
                         periodResult = periodResult,
                     )
                 }
             }.collect { data ->
+                val roles = data.rolesResult.getOrDefault(AccountRole.DefaultRoles)
+                val effectiveRoleId = data.params.roleId?.takeIf { id -> roles.any { it.id == id } }
+                if (effectiveRoleId != data.params.roleId) {
+                    queryFlow.update { it.copy(roleId = effectiveRoleId) }
+                }
                 val allAccounts = data.accountsResult.getOrNull().orEmpty().filter { it.deletedAt == null }
                 val includedScoped = allAccounts.filter {
-                    it.includeInTotalAssets && (data.params.role == null || it.ownerRole == data.params.role)
+                    it.includeInTotalAssets && (effectiveRoleId == null || it.ownerRole == effectiveRoleId)
                 }
                 val yearsFromPeriods = data.periods.mapNotNull { it.take(4).toIntOrNull() }
                 val years = (yearsFromPeriods + listOf(today.year, today.year - 1, data.params.year))
@@ -118,7 +128,8 @@ class ReconciliationViewModel(
                     it.copy(
                         selectedYear = data.params.year,
                         selectedPeriod = data.params.period,
-                        selectedRole = data.params.role,
+                        roles = roles,
+                        selectedRoleId = effectiveRoleId,
                         availableYears = years,
                         recordedPeriods = data.periods.toSet(),
                         scopedAccounts = includedScoped,
@@ -155,8 +166,38 @@ class ReconciliationViewModel(
         queryFlow.update { it.copy(year = nextYear, period = nextPeriod) }
     }
 
-    fun selectRole(role: AccountRole?) {
-        queryFlow.update { it.copy(role = role) }
+    fun selectRole(roleId: RoleId?) {
+        queryFlow.update { it.copy(roleId = roleId) }
+    }
+
+    fun addRole(name: String) {
+        viewModelScope.launch {
+            runCatching { sharedApp.accountRoles.create(name) }
+                .onFailure { err -> _state.update { it.copy(error = err.message) } }
+                .onSuccess { _state.update { it.copy(error = null) } }
+        }
+    }
+
+    fun renameRole(roleId: RoleId, newName: String) {
+        viewModelScope.launch {
+            runCatching { sharedApp.accountRoles.rename(roleId, newName) }
+                .onFailure { err -> _state.update { it.copy(error = err.message) } }
+                .onSuccess { _state.update { it.copy(error = null) } }
+        }
+    }
+
+    fun deleteRole(roleId: RoleId, fallbackRoleId: RoleId) {
+        viewModelScope.launch {
+            runCatching { sharedApp.accountRoles.delete(roleId, fallbackRoleId) }
+                .onFailure { err -> _state.update { it.copy(error = err.message) } }
+                .onSuccess {
+                    if (queryFlow.value.roleId == roleId) {
+                        selectRole(null)
+                    } else {
+                        _state.update { it.copy(error = null) }
+                    }
+                }
+        }
     }
 
     fun setViewMode(mode: ReconciliationViewMode) {
@@ -236,14 +277,13 @@ class ReconciliationViewModel(
         }
     }
 
-    fun updateMonthlyIncome(husbandIncome: Money, wifeIncome: Money) {
+    fun updateMonthlyIncome(roleIncomes: Map<RoleId, Money>) {
         val period = _state.value.selectedPeriod
         val notes = _state.value.periodSnapshot?.meta?.notes.orEmpty()
         viewModelScope.launch {
             sharedApp.reconciliation.updateMonthlyMeta(
                 period = period,
-                husbandIncome = husbandIncome,
-                wifeIncome = wifeIncome,
+                roleIncomes = roleIncomes,
                 notes = notes,
             ).onFailure { err -> _state.update { it.copy(error = err.message) } }
         }
@@ -252,6 +292,7 @@ class ReconciliationViewModel(
     private data class CombinedReconciliationData(
         val params: QueryParams,
         val accountsResult: Result<List<Account>>,
+        val rolesResult: Result<List<AccountRole>>,
         val periods: List<String>,
         val annualResult: Result<ReconciliationAnnualReport>,
         val periodResult: Result<PeriodReconciliationSnapshot?>,

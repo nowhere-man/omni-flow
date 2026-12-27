@@ -50,6 +50,7 @@ import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.surfaceCard
 import com.omniflow.android.ui.surfaceInset
@@ -65,7 +66,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
 
 private val FieldHeight = 44.dp
-private val SearchTypeOptions = listOf(null, TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
+private val SearchTypeOptions = listOf(null, TransactionType.EXPENSE, TransactionType.INCOME)
 
 @Composable
 fun SearchFilterPanel(
@@ -104,7 +105,6 @@ fun SearchFilterPanel(
                                     null -> "全部"
                                     TransactionType.EXPENSE -> "支出"
                                     TransactionType.INCOME -> "收入"
-                                    TransactionType.TRANSFER -> "转账"
                                 },
                                 maxLines = 1,
                             )
@@ -114,19 +114,32 @@ fun SearchFilterPanel(
             }
 
             // 账本与账户
+            var showLedgerPicker by remember { mutableStateOf(false) }
+            val ledgerLabel = when (val scope = state.query.scope) {
+                LedgerScope.All -> "所有账本"
+                is LedgerScope.Single -> state.ledgers.firstOrNull { it.id == scope.ledgerId }?.name ?: "账本"
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterMenu(
-                    label = when (val scope = state.query.scope) {
-                        LedgerScope.All -> "所有账本"
-                        is LedgerScope.Single -> state.ledgers.firstOrNull { it.id == scope.ledgerId }?.name ?: "账本"
-                    },
-                    allLabel = "所有账本",
-                    values = state.ledgers,
-                    valueLabel = Ledger::name,
-                    onAll = { onScope(LedgerScope.All) },
-                    onSelected = { onScope(LedgerScope.Single(it.id)) },
-                    modifier = Modifier.weight(1f),
-                )
+                Surface(
+                    onClick = { showLedgerPicker = true },
+                    modifier = Modifier.weight(1f).height(FieldHeight),
+                    shape = OmniShapeTokens.mediumSmall,
+                    color = surfaceInset(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            ledgerLabel,
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
+                    }
+                }
                 FilterMenu(
                     label = state.accounts.firstOrNull { it.id == state.query.accountId }?.name ?: "所有账户",
                     allLabel = "所有账户",
@@ -135,6 +148,16 @@ fun SearchFilterPanel(
                     onAll = { onAccount(null) },
                     onSelected = { onAccount(it.id) },
                     modifier = Modifier.weight(1f),
+                )
+            }
+            if (showLedgerPicker) {
+                LedgerCoverPickerSheet(
+                    ledgers = state.ledgers,
+                    selectedLedgerId = (state.query.scope as? LedgerScope.Single)?.ledgerId,
+                    isAllSelected = state.query.scope is LedgerScope.All,
+                    onSelectAll = { onScope(LedgerScope.All) },
+                    onSelectLedger = { onScope(LedgerScope.Single(it.id)) },
+                    onDismiss = { showLedgerPicker = false },
                 )
             }
 

@@ -24,7 +24,7 @@ class SqlDelightQingziInteropFacade(
             } ?: true }
         val transactionIds = transactions.mapTo(mutableSetOf()) { it.id }
         val ledgerIds = transactions.mapTo(mutableSetOf()) { it.ledger_id }
-        val accountIds = transactions.flatMap { listOfNotNull(it.account_id, it.target_account_id) }.toMutableSet()
+        val accountIds = transactions.map { it.account_id }.toMutableSet()
         val categoryIds = transactions.mapTo(mutableSetOf()) { it.category_id }
         val transactionTags = queries.allTransactionTagsForBackup().executeAsList()
             .filter { it.transaction_id in transactionIds }
@@ -56,7 +56,6 @@ class SqlDelightQingziInteropFacade(
                     "type" to JsonPrimitive(
                         when (row.type) {
                             "INCOME" -> 0
-                            "TRANSFER" -> 2
                             else -> 1
                         },
                     ),
@@ -69,7 +68,6 @@ class SqlDelightQingziInteropFacade(
                     put("id", JsonPrimitive(row.id))
                     put("bookID", JsonPrimitive(row.ledger_id))
                     put("accountID", JsonPrimitive(row.account_id))
-                    row.target_account_id?.let { put("targetAccountID", JsonPrimitive(it)) }
                     put("categoryID", JsonPrimitive(row.category_id))
                     put("markIDs", JsonPrimitive(tagsByTransaction[row.id].orEmpty().joinToString(",") { it.tag_id }))
                     put("value", JsonPrimitive(amount(row.amount_minor)))

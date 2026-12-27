@@ -17,8 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,6 +47,7 @@ import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.feature.account.RoleManageSheet
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountRole
 import kotlinx.coroutines.delay
@@ -62,6 +65,7 @@ internal fun ReconciliationScreen(
     var showIncomeSheet by remember { mutableStateOf(false) }
     var showNotesSheet by remember { mutableStateOf(false) }
     var showPeriodPicker by remember { mutableStateOf(false) }
+    var showRoleManageSheet by remember { mutableStateOf(false) }
     var auditTargetAccounts by remember { mutableStateOf<List<Account>?>(null) }
     var auditInitialIndex by remember { mutableStateOf(0) }
 
@@ -203,19 +207,31 @@ internal fun ReconciliationScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilterChip(
-                            selected = state.selectedRole == null,
+                            selected = state.selectedRoleId == null,
                             onClick = { viewModel.selectRole(null) },
                             label = { Text("家庭合并") },
                         )
-                        AccountRole.entries.forEach { role ->
+                        state.roles.forEach { role ->
                             FilterChip(
-                                selected = state.selectedRole == role,
-                                onClick = { viewModel.selectRole(role) },
-                                label = { Text(role.label) },
+                                selected = state.selectedRoleId == role.id,
+                                onClick = { viewModel.selectRole(role.id) },
+                                label = { Text(role.name) },
                             )
                         }
+                        AssistChip(
+                            onClick = { showRoleManageSheet = true },
+                            label = { Text("管理角色") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Tune,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -271,7 +287,7 @@ internal fun ReconciliationScreen(
                     item(key = "monthly_hero") {
                         MonthlyScorecardHero(
                             snapshot = snapshot,
-                            selectedRole = state.selectedRole,
+                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                             hideAmount = state.hideAmount,
                             onEditIncome = {
                                 viewModel.loadLedgerIncomeReference()
@@ -283,24 +299,12 @@ internal fun ReconciliationScreen(
                     // 5. Account Snapshot Breakdown List (no longer a black box!)
                     if (state.scopedAccounts.isNotEmpty()) {
                         item(key = "accounts_snapshot_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "本期账户快照明细",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "点击单行修正",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                            Text(
+                                text = "本期账户快照明细",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            )
                         }
 
                         item(key = "accounts_snapshot_group") {
@@ -309,6 +313,7 @@ internal fun ReconciliationScreen(
                                     item {
                                         AccountSnapshotRow(
                                             account = acc,
+                                            roleName = state.roleNameFor(acc.ownerRole),
                                             item = itemsByAccount[acc.id],
                                             hideAmount = state.hideAmount,
                                             onClick = {
@@ -324,7 +329,7 @@ internal fun ReconciliationScreen(
                         item(key = "no_accounts_empty") {
                             OmniEmptyState(
                                 status = "暂无可对账账户",
-                                value = "请先在账户管理中添加计入总资产的账户",
+                                value = "",
                                 actionLabel = "去管理账户",
                                 onAction = onOpenAccounts,
                             )
@@ -335,7 +340,8 @@ internal fun ReconciliationScreen(
                     item(key = "role_breakdown") {
                         RoleBreakdownCard(
                             snapshot = snapshot,
-                            selectedRole = state.selectedRole,
+                            selectedRoleId = state.selectedRoleId,
+                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                             hideAmount = state.hideAmount,
                         )
                     }
@@ -355,7 +361,9 @@ internal fun ReconciliationScreen(
                     item(key = "annual_summary") {
                         AnnualSummaryCard(
                             report = report,
-                            selectedRole = state.selectedRole,
+                            roles = state.roles,
+                            selectedRoleId = state.selectedRoleId,
+                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                             hideAmount = state.hideAmount,
                         )
                     }
@@ -404,7 +412,7 @@ internal fun ReconciliationScreen(
                         item(key = "annual_empty") {
                             OmniEmptyState(
                                 status = "${state.selectedYear}年暂无对账记录",
-                                value = "切换到「月度对账」完成一键快照或逐项盘点后，即可查看年度台账",
+                                value = "",
                                 actionLabel = "去本月对账",
                                 onAction = {
                                     viewModel.selectPeriod(state.currentPeriod)
@@ -436,6 +444,7 @@ internal fun ReconciliationScreen(
             period = state.selectedPeriod,
             isCurrentPeriod = state.isCurrentPeriod,
             accounts = targets,
+            roles = state.roles,
             initialIndex = auditInitialIndex,
             existingItemsByAccountId = itemsByAccount,
             onDismiss = { auditTargetAccounts = null },
@@ -455,11 +464,22 @@ internal fun ReconciliationScreen(
         val snap = state.periodSnapshot
         MonthlyIncomeSheet(
             period = state.selectedPeriod,
-            initialHusbandIncome = snap?.meta?.husbandIncome ?: com.omniflow.core.domain.model.Money.Zero,
-            initialWifeIncome = snap?.meta?.wifeIncome ?: com.omniflow.core.domain.model.Money.Zero,
+            roles = state.roles,
+            initialRoleIncomes = snap?.meta?.roleIncomes.orEmpty(),
             ledgerRef = state.ledgerIncomeRef,
             onDismiss = { showIncomeSheet = false },
-            onSave = { h, w -> viewModel.updateMonthlyIncome(h, w) },
+            onSave = viewModel::updateMonthlyIncome,
+        )
+    }
+
+    if (showRoleManageSheet) {
+        RoleManageSheet(
+            roles = state.roles,
+            onAddRole = viewModel::addRole,
+            onRenameRole = viewModel::renameRole,
+            onDeleteRole = viewModel::deleteRole,
+            onDismiss = { showRoleManageSheet = false },
+            errorMessage = state.error,
         )
     }
 

@@ -7,6 +7,7 @@ import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AppPreferenceKey
@@ -54,12 +55,25 @@ class SqlDelightManagementFacade(
                     creditLimit = Money(it.credit_limit_minor),
                     availableLimit = it.available_limit_minor?.let(::Money),
                     profitLoss = Money(it.profit_loss_minor),
-                    ownerRole = com.omniflow.core.domain.model.AccountRole.fromString(it.owner_role),
+                    ownerRole = AccountRole.normalizeId(it.owner_role),
                     includeInTotalAssets = it.include_in_total_assets != 0L,
                     deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
                 )
             }
         } }
+
+    override fun observeAccountRoles(): Flow<Result<List<AccountRole>>> = database.accountRoleQueries.activeRoles()
+        .asFlow()
+        .mapToList(Dispatchers.Default)
+        .map { rows ->
+            runCatching {
+                if (rows.isEmpty()) {
+                    AccountRole.DefaultRoles
+                } else {
+                    rows.map { AccountRole(id = it.id, name = it.name, sortOrder = it.sort_order.toInt()) }
+                }
+            }
+        }
 
     override fun observeAccountSummary(): Flow<Result<AccountSummary>> = observeAccounts()
         .map { result ->

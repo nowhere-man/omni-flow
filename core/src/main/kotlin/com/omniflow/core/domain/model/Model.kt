@@ -4,11 +4,12 @@ import kotlinx.datetime.Instant
 
 typealias LedgerId = String
 typealias AccountId = String
+typealias RoleId = String
 typealias CategoryId = String
 typealias TagId = String
 typealias TransactionId = String
 
-enum class TransactionType { EXPENSE, INCOME, TRANSFER }
+enum class TransactionType { EXPENSE, INCOME }
 
 enum class AccountType { CASH, DEBIT_CARD, CREDIT_CARD, E_WALLET, INVESTMENT }
 
@@ -37,7 +38,7 @@ data class Account(
     val creditLimit: Money = Money.Zero,
     val availableLimit: Money? = null,
     val profitLoss: Money = Money.Zero,
-    val ownerRole: AccountRole = AccountRole.HUSBAND,
+    val ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
     val includeInTotalAssets: Boolean,
     val deletedAt: Instant? = null,
 ) {
@@ -83,7 +84,6 @@ data class Transaction(
     val externalId: String?,
     val tagIds: Set<TagId> = emptySet(),
     val deletedAt: Instant? = null,
-    val targetAccountId: AccountId? = null,
 )
 
 data class AccountSummary(

@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 class SqlDelightBatchTransactionFacadeTest {
 
     @Test
-    fun batchDeleteRevertsBalancesIncludingTransfer() = runBlocking {
+    fun batchDeleteRevertsBalances() = runBlocking {
         val database = createJvmDatabase()
         seed(database)
         val repo = SqlDelightTransactionRepository(database)
@@ -23,31 +23,21 @@ class SqlDelightBatchTransactionFacadeTest {
 
         repo.create(transaction("expense", TransactionType.EXPENSE, Money(200)))
         repo.create(transaction("income", TransactionType.INCOME, Money(500)))
-        repo.create(
-            transaction("transfer", TransactionType.TRANSFER, Money(100), categoryId = "")
-                .copy(targetAccountId = "account-b"),
-        )
 
         val balanceA = database.accountQueries.accountBalance("account-a").executeAsOne()
-        val balanceB = database.accountQueries.accountBalance("account-b").executeAsOne()
-        assertEquals(200L, balanceA) // -200 + 500 - 100 = 200
-        assertEquals(100L, balanceB) // +100
+        assertEquals(300L, balanceA)
 
-        val result = facade.delete(listOf("expense", "income", "transfer")).getOrThrow()
-        assertEquals(3, result.totalCount)
-        assertEquals(3, result.processedCount)
+        val result = facade.delete(listOf("expense", "income")).getOrThrow()
+        assertEquals(2, result.totalCount)
+        assertEquals(2, result.processedCount)
         assertEquals(0, result.skippedCount)
 
-        // 双账户余额均已完全回退
         assertEquals(0L, database.accountQueries.accountBalance("account-a").executeAsOne())
-        assertEquals(0L, database.accountQueries.accountBalance("account-b").executeAsOne())
-
-        // 交易已全部归档
         assertEquals(0, database.transactionQueries.transactionsForLedger("ledger-1").executeAsList().size)
     }
 
     @Test
-    fun batchUpdateAccountAdjustsBalancesAndSkipsTransfer() = runBlocking {
+    fun batchUpdateAccountAdjustsBalances() = runBlocking {
         val database = createJvmDatabase()
         seed(database)
         val repo = SqlDelightTransactionRepository(database)
@@ -55,30 +45,17 @@ class SqlDelightBatchTransactionFacadeTest {
 
         repo.create(transaction("expense", TransactionType.EXPENSE, Money(150)))
         repo.create(transaction("income", TransactionType.INCOME, Money(400)))
-        repo.create(
-            transaction("transfer", TransactionType.TRANSFER, Money(50), categoryId = "")
-                .copy(targetAccountId = "account-b"),
-        )
 
-        // account-a: -150 + 400 - 50 = 200
-        // account-b: +50
-        assertEquals(200L, database.accountQueries.accountBalance("account-a").executeAsOne())
-        assertEquals(50L, database.accountQueries.accountBalance("account-b").executeAsOne())
+        assertEquals(250L, database.accountQueries.accountBalance("account-a").executeAsOne())
+        assertEquals(0L, database.accountQueries.accountBalance("account-b").executeAsOne())
 
-        val result = facade.updateAccount(listOf("expense", "income", "transfer"), "account-b").getOrThrow()
-        assertEquals(3, result.totalCount)
+        val result = facade.updateAccount(listOf("expense", "income"), "account-b").getOrThrow()
+        assertEquals(2, result.totalCount)
         assertEquals(2, result.processedCount)
-        assertEquals(1, result.skippedCount) // transfer 跳过
+        assertEquals(0, result.skippedCount)
 
-        // account-a: 之前 -150, +400 回退，还剩 transfer 的 -50 => -50
-        assertEquals(-50L, database.accountQueries.accountBalance("account-a").executeAsOne())
-        // account-b: 之前 50，新迁入 -150, +400 => 50 - 150 + 400 = 300
-        assertEquals(300L, database.accountQueries.accountBalance("account-b").executeAsOne())
-
-        // transfer 的账户未被破坏
-        val transferRecord = database.transactionQueries.activeTransaction("transfer").executeAsOne()
-        assertEquals("account-a", transferRecord.account_id)
-        assertEquals("account-b", transferRecord.target_account_id)
+        assertEquals(0L, database.accountQueries.accountBalance("account-a").executeAsOne())
+        assertEquals(250L, database.accountQueries.accountBalance("account-b").executeAsOne())
     }
 
     @Test
@@ -112,7 +89,7 @@ class SqlDelightBatchTransactionFacadeTest {
     }
 
     @Test
-    fun transferSkippedInBatchCategoryAndAccountReportingSkippedCount() = runBlocking {
+    fun mismatchedTypeSkippedInBatchCategoryReportingSkippedCount() = runBlocking {
         val database = createJvmDatabase()
         seed(database)
         val repo = SqlDelightTransactionRepository(database)
@@ -120,32 +97,14 @@ class SqlDelightBatchTransactionFacadeTest {
 
         repo.create(transaction("expense", TransactionType.EXPENSE, Money(100)))
         repo.create(transaction("income", TransactionType.INCOME, Money(200)))
-        repo.create(
-            transaction("transfer-1", TransactionType.TRANSFER, Money(50), categoryId = "")
-                .copy(targetAccountId = "account-b"),
-        )
-        repo.create(
-            transaction("transfer-2", TransactionType.TRANSFER, Money(60), categoryId = "")
-                .copy(targetAccountId = "account-b"),
-        )
 
-        // 批量改分类：2 笔 transfer 跳过，类型不匹配的 income 跳过
         val catResult = facade.updateCategory(
-            listOf("expense", "income", "transfer-1", "transfer-2"),
+            listOf("expense", "income"),
             "cat-expense-2",
         ).getOrThrow()
-        assertEquals(4, catResult.totalCount)
+        assertEquals(2, catResult.totalCount)
         assertEquals(1, catResult.processedCount)
-        assertEquals(3, catResult.skippedCount) // 2 笔 transfer + 1 笔类型不匹配的 income
-
-        // 批量改账户：2 笔 transfer 跳过
-        val accResult = facade.updateAccount(
-            listOf("expense", "income", "transfer-1", "transfer-2"),
-            "account-b",
-        ).getOrThrow()
-        assertEquals(4, accResult.totalCount)
-        assertEquals(2, accResult.processedCount)
-        assertEquals(2, accResult.skippedCount) // 2 笔 transfer 跳过
+        assertEquals(1, catResult.skippedCount)
     }
 
     @Test

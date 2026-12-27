@@ -18,8 +18,7 @@ CREATE INDEX idx_reconciliation_entry_account_id ON reconciliation_entry(account
 
 CREATE TABLE monthly_reconciliation_meta (
     period TEXT NOT NULL PRIMARY KEY,
-    husband_income_minor INTEGER NOT NULL DEFAULT 0,
-    wife_income_minor INTEGER NOT NULL DEFAULT 0,
+    role_incomes_json TEXT NOT NULL DEFAULT '',
     notes TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
@@ -44,8 +43,8 @@ allEntries:
 SELECT * FROM reconciliation_entry ORDER BY period ASC, date ASC;
 
 upsertMeta:
-INSERT OR REPLACE INTO monthly_reconciliation_meta(period, husband_income_minor, wife_income_minor, notes, created_at, updated_at)
-VALUES (:period, :husband_income_minor, :wife_income_minor, :notes, :created_at, :updated_at);
+INSERT OR REPLACE INTO monthly_reconciliation_meta(period, role_incomes_json, notes, created_at, updated_at)
+VALUES (:period, :role_incomes_json, :notes, :created_at, :updated_at);
 
 metaForPeriod:
 SELECT * FROM monthly_reconciliation_meta WHERE period = :period;

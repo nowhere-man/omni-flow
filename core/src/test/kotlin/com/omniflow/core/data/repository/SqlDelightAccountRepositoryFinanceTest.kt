@@ -6,6 +6,7 @@ import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.RoleId
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Instant
 import kotlin.test.Test
@@ -27,7 +28,7 @@ class SqlDelightAccountRepositoryFinanceTest {
         balance: Money,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
-        ownerRole: AccountRole = AccountRole.HUSBAND,
+        ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
         id: String = "acc-" + name.hashCode(),
     ): Account {
         val acc = Account(
@@ -83,14 +84,14 @@ class SqlDelightAccountRepositoryFinanceTest {
             balance = Money.Zero,
             creditLimit = Money(100_000_00),
             availableLimit = Money(70_000_00), // debt = 30,000.00
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
         val hDebit = createTestAccount(
             repo = repo,
             name = "丈夫储蓄卡",
             type = AccountType.DEBIT_CARD,
             balance = Money(50_000_00), // asset = 50,000.00
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
         val wCard = createTestAccount(
             repo = repo,
@@ -99,43 +100,43 @@ class SqlDelightAccountRepositoryFinanceTest {
             balance = Money.Zero,
             creditLimit = Money(80_000_00),
             availableLimit = Money(60_000_00), // debt = 20,000.00
-            ownerRole = AccountRole.WIFE,
+            ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
         val wDebit = createTestAccount(
             repo = repo,
             name = "妻子储蓄卡",
             type = AccountType.DEBIT_CARD,
             balance = Money(120_000_00), // asset = 120,000.00
-            ownerRole = AccountRole.WIFE,
+            ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
         val fDebit = createTestAccount(
             repo = repo,
             name = "家庭公共账户",
             type = AccountType.DEBIT_CARD,
             balance = Money(200_000_00), // asset = 200,000.00
-            ownerRole = AccountRole.FAMILY,
+            ownerRole = AccountRole.DEFAULT_FAMILY_ID,
         )
 
         // Husband Summary: assets = 50k, liab = 30k, net = 20k
-        val hSummary = repo.summary(AccountRole.HUSBAND)
+        val hSummary = repo.summary(AccountRole.DEFAULT_HUSBAND_ID)
         assertEquals(Money(50_000_00), hSummary.assets)
         assertEquals(Money(30_000_00), hSummary.liabilities)
         assertEquals(Money(20_000_00), hSummary.netAssets)
-        assertEquals(Money(100_000_00), repo.totalCreditLimit(AccountRole.HUSBAND))
+        assertEquals(Money(100_000_00), repo.totalCreditLimit(AccountRole.DEFAULT_HUSBAND_ID))
 
         // Wife Summary: assets = 120k, liab = 20k, net = 100k
-        val wSummary = repo.summary(AccountRole.WIFE)
+        val wSummary = repo.summary(AccountRole.DEFAULT_WIFE_ID)
         assertEquals(Money(120_000_00), wSummary.assets)
         assertEquals(Money(20_000_00), wSummary.liabilities)
         assertEquals(Money(100_000_00), wSummary.netAssets)
-        assertEquals(Money(80_000_00), repo.totalCreditLimit(AccountRole.WIFE))
+        assertEquals(Money(80_000_00), repo.totalCreditLimit(AccountRole.DEFAULT_WIFE_ID))
 
         // Family Summary: assets = 200k, liab = 0, net = 200k
-        val fSummary = repo.summary(AccountRole.FAMILY)
+        val fSummary = repo.summary(AccountRole.DEFAULT_FAMILY_ID)
         assertEquals(Money(200_000_00), fSummary.assets)
         assertEquals(Money.Zero, fSummary.liabilities)
         assertEquals(Money(200_000_00), fSummary.netAssets)
-        assertEquals(Money.Zero, repo.totalCreditLimit(AccountRole.FAMILY))
+        assertEquals(Money.Zero, repo.totalCreditLimit(AccountRole.DEFAULT_FAMILY_ID))
 
         // Total Combined Summary (role = null): assets = 370k, liab = 50k, net = 320k
         val totalSummary = repo.summary(null)

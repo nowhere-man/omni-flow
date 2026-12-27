@@ -9,6 +9,7 @@ import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.repository.AccountRepository
 import com.omniflow.core.domain.util.UuidGenerator
 import kotlinx.datetime.Clock
@@ -33,7 +34,7 @@ class SqlDelightAccountRepository(
             creditLimit = Money(it.credit_limit_minor),
             availableLimit = it.available_limit_minor?.let(::Money),
             profitLoss = Money(it.profit_loss_minor),
-            ownerRole = AccountRole.fromString(it.owner_role),
+            ownerRole = AccountRole.normalizeId(it.owner_role),
             includeInTotalAssets = it.include_in_total_assets != 0L,
             deletedAt = it.deleted_at?.let(Instant::fromEpochMilliseconds),
         )
@@ -55,7 +56,7 @@ class SqlDelightAccountRepository(
                 credit_limit_minor = account.creditLimit.minor,
                 available_limit_minor = account.availableLimit?.minor,
                 profit_loss_minor = account.profitLoss.minor,
-                owner_role = account.ownerRole.name,
+                owner_role = AccountRole.normalizeId(account.ownerRole),
                 include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
                 created_at = timestamp,
                 updated_at = timestamp,
@@ -89,7 +90,7 @@ class SqlDelightAccountRepository(
                 credit_limit_minor = account.creditLimit.minor,
                 available_limit_minor = account.availableLimit?.minor,
                 profit_loss_minor = account.profitLoss.minor,
-                owner_role = account.ownerRole.name,
+                owner_role = AccountRole.normalizeId(account.ownerRole),
                 include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
                 updated_at = timestamp,
                 id = account.id,
@@ -166,15 +167,15 @@ class SqlDelightAccountRepository(
         .atStartOfDayIn(AppTimeZone)
         .toEpochMilliseconds()
 
-    override suspend fun summary(role: AccountRole?): AccountSummary {
+    override suspend fun summary(roleId: RoleId?): AccountSummary {
         val accounts = activeAccounts()
-        val filtered = if (role == null) accounts else accounts.filter { it.ownerRole == role }
+        val filtered = if (roleId == null) accounts else accounts.filter { it.ownerRole == roleId }
         return AccountAggregator.calculateSummary(filtered)
     }
 
-    override suspend fun totalCreditLimit(role: AccountRole?): Money {
+    override suspend fun totalCreditLimit(roleId: RoleId?): Money {
         val accounts = activeAccounts()
-        val filtered = if (role == null) accounts else accounts.filter { it.ownerRole == role }
+        val filtered = if (roleId == null) accounts else accounts.filter { it.ownerRole == roleId }
         val sum = filtered.filter { it.type == AccountType.CREDIT_CARD }
             .sumOf { it.creditLimit.minor }
         return Money(sum)

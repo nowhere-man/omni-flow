@@ -99,7 +99,6 @@ data class TransactionRecordDetailUiState(
     val transaction: Transaction? = null,
     val ledgerName: String = "",
     val accountName: String = "",
-    val targetAccountName: String? = null,
     val primaryCategoryName: String = "",
     val secondaryCategoryName: String? = null,
     val categoryIconKey: String? = null,
@@ -119,7 +118,6 @@ data class TransactionEditorUiState(
     val tags: List<Tag> = emptyList(),
     val ledgerId: String? = null,
     val accountId: String? = null,
-    val targetAccountId: String? = null,
     val categoryId: String? = null,
     val selectedTagIds: Set<String> = emptySet(),
     val type: TransactionType = TransactionType.EXPENSE,
@@ -495,7 +493,6 @@ class OmniFlowViewModel(
                 transaction = detail.transaction,
                 ledgerName = detail.ledgerName,
                 accountName = detail.accountName,
-                targetAccountName = detail.targetAccountName,
                 primaryCategoryName = detail.primaryCategoryName,
                 secondaryCategoryName = detail.secondaryCategoryName,
                 categoryIconKey = detail.categoryIconKey,
@@ -535,7 +532,6 @@ class OmniFlowViewModel(
             accounts = accounts,
             ledgerId = selectedLedger,
             accountId = defaultAccount,
-            targetAccountId = accounts.firstOrNull { it.id != defaultAccount }?.id,
             occurredAt = LocalDateTime(
                 date ?: now.date,
                 LocalTime(now.hour, now.minute),
@@ -560,7 +556,6 @@ class OmniFlowViewModel(
                     accounts = _transactionUiState.value.accounts,
                     ledgerId = transaction.ledgerId,
                     accountId = transaction.accountId,
-                    targetAccountId = transaction.targetAccountId,
                     categoryId = transaction.categoryId,
                     selectedTagIds = transaction.tagIds,
                     type = transaction.type,
@@ -578,21 +573,11 @@ class OmniFlowViewModel(
     fun setTransactionType(type: TransactionType) {
         val current = _transactionUiState.value
         val category = current.categories.firstOrNull { it.id == current.categoryId }
-        val wasTransfer = current.type == TransactionType.TRANSFER
-        val isTransfer = type == TransactionType.TRANSFER
-        val targetAcc = if (isTransfer) {
-            current.targetAccountId
-                ?: current.accounts.firstOrNull { it.id != current.accountId }?.id
-        } else null
+        val resolvedCategoryId = category?.takeIf { it.type == type }?.id
+            ?: current.categories.firstOrNull { it.parentId == null && it.type == type }?.id
         _transactionUiState.value = current.copy(
             type = type,
-            targetAccountId = targetAcc,
-            isExcluded = when {
-                isTransfer -> true
-                wasTransfer -> false
-                else -> current.isExcluded
-            },
-            categoryId = if (isTransfer) null else category?.takeIf { it.type == type }?.id,
+            categoryId = resolvedCategoryId,
         )
     }
     fun setTransactionLedger(ledgerId: String?) {
@@ -600,14 +585,7 @@ class OmniFlowViewModel(
         observeEditorLedger(ledgerId)
     }
     fun setTransactionAccount(accountId: String?) {
-        val currentTarget = _transactionUiState.value.targetAccountId
-        val newTarget = if (currentTarget == accountId) {
-            _transactionUiState.value.accounts.firstOrNull { it.id != accountId }?.id
-        } else currentTarget
-        _transactionUiState.value = _transactionUiState.value.copy(accountId = accountId, targetAccountId = newTarget)
-    }
-    fun setTransactionTargetAccount(accountId: String?) {
-        _transactionUiState.value = _transactionUiState.value.copy(targetAccountId = accountId)
+        _transactionUiState.value = _transactionUiState.value.copy(accountId = accountId)
     }
     fun setTransactionCategory(categoryId: String?) {
         _transactionUiState.value = _transactionUiState.value.copy(categoryId = categoryId)
@@ -686,20 +664,18 @@ class OmniFlowViewModel(
         _transactionUiState.value = state.copy(isSaving = true, error = null)
         viewModelScope.launch {
             val existing = editingTransaction
-            val isTransfer = state.type == TransactionType.TRANSFER
             val result = if (existing == null) {
                 sharedApp.createTransaction(
                     CreateTransactionCommand(
                         id = UUID.randomUUID().toString(),
                         ledgerId = state.ledgerId,
                         accountId = state.accountId,
-                        targetAccountId = if (isTransfer) state.targetAccountId else null,
-                        categoryId = if (isTransfer) null else state.categoryId,
+                        categoryId = state.categoryId,
                         amount = amount,
                         type = state.type,
                         occurredAt = state.occurredAt,
                         note = state.note,
-                        isExcluded = if (isTransfer) true else state.isExcluded,
+                        isExcluded = state.isExcluded,
                         tagIds = state.selectedTagIds,
                     ),
                 )
@@ -708,13 +684,12 @@ class OmniFlowViewModel(
                     existing.copy(
                         ledgerId = state.ledgerId ?: existing.ledgerId,
                         accountId = state.accountId ?: existing.accountId,
-                        targetAccountId = if (isTransfer) (state.targetAccountId ?: existing.targetAccountId) else null,
-                        categoryId = if (isTransfer) "" else (state.categoryId ?: existing.categoryId),
+                        categoryId = state.categoryId ?: existing.categoryId,
                         amount = amount,
                         type = state.type,
                         occurredAt = state.occurredAt,
                         note = state.note,
-                        isExcluded = if (isTransfer) true else state.isExcluded,
+                        isExcluded = state.isExcluded,
                         tagIds = state.selectedTagIds,
                     ),
                 )
@@ -723,13 +698,14 @@ class OmniFlowViewModel(
                 val latest = _transactionUiState.value
                 if (saveAgain) {
                     editingTransaction = null
+                    val defaultCategoryId = latest.categories.firstOrNull { it.parentId == null && it.type == latest.type }?.id
                     _transactionUiState.value = latest.copy(
                         editingId = null,
                         amountInput = "",
-                        categoryId = null,
+                        categoryId = defaultCategoryId,
                         selectedTagIds = emptySet(),
                         note = "",
-                        isExcluded = latest.type == TransactionType.TRANSFER,
+                        isExcluded = false,
                         isSaving = false,
                     )
                 } else {
@@ -753,7 +729,17 @@ class OmniFlowViewModel(
         }
         editorCategoriesJob = viewModelScope.launch {
             sharedApp.management.observeCategories(ledgerId).collect { result ->
-                _transactionUiState.value = _transactionUiState.value.copy(categories = result.getOrDefault(emptyList()))
+                val categories = result.getOrDefault(emptyList())
+                val current = _transactionUiState.value
+                val validSelected = current.categoryId?.takeIf { id ->
+                    categories.any { it.id == id && it.type == current.type }
+                }
+                val resolvedCategoryId = validSelected
+                    ?: categories.firstOrNull { it.parentId == null && it.type == current.type }?.id
+                _transactionUiState.value = current.copy(
+                    categories = categories,
+                    categoryId = resolvedCategoryId,
+                )
             }
         }
         editorTagsJob = viewModelScope.launch {

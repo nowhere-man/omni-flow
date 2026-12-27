@@ -82,63 +82,47 @@ class AccountAggregatesTest {
 
     @Test
     fun calculateCreditPortions_preciseThreeWayNumerics_50k30k20k() {
-        // Precise numerical assertions: 50k / 30k / 20k -> 50% / 30% / 20%, sum = 100%
-        val husbandLimit = Money(50_000_00)
-        val wifeLimit = Money(30_000_00)
-        val familyLimit = Money(20_000_00)
-
+        val roles = AccountRole.DefaultRoles
         val summary = AccountAggregator.calculateCreditPortions(
-            husbandLimit = husbandLimit,
-            wifeLimit = wifeLimit,
-            familyLimit = familyLimit,
+            listOf(
+                roles[0] to Money(50_000_00),
+                roles[1] to Money(30_000_00),
+                roles[2] to Money(20_000_00),
+            ),
         )
 
         assertEquals(Money(100_000_00), summary.totalLimit)
 
-        assertEquals(AccountRole.HUSBAND, summary.husband.role)
-        assertEquals(Money(50_000_00), summary.husband.limit)
-        assertEquals(0.5f, summary.husband.ratio)
-        assertEquals(50, summary.husband.percentage)
+        val husband = summary.portionFor(AccountRole.DEFAULT_HUSBAND_ID)!!
+        assertEquals(Money(50_000_00), husband.limit)
+        assertEquals(0.5f, husband.ratio)
+        assertEquals(50, husband.percentage)
 
-        assertEquals(AccountRole.WIFE, summary.wife.role)
-        assertEquals(Money(30_000_00), summary.wife.limit)
-        assertEquals(0.3f, summary.wife.ratio)
-        assertEquals(30, summary.wife.percentage)
+        val wife = summary.portionFor(AccountRole.DEFAULT_WIFE_ID)!!
+        assertEquals(Money(30_000_00), wife.limit)
+        assertEquals(0.3f, wife.ratio)
+        assertEquals(30, wife.percentage)
 
-        assertEquals(AccountRole.FAMILY, summary.family.role)
-        assertEquals(Money(20_000_00), summary.family.limit)
-        assertEquals(0.2f, summary.family.ratio)
-        assertEquals(20, summary.family.percentage)
+        val family = summary.portionFor(AccountRole.DEFAULT_FAMILY_ID)!!
+        assertEquals(Money(20_000_00), family.limit)
+        assertEquals(0.2f, family.ratio)
+        assertEquals(20, family.percentage)
 
-        // 三方百分比和必须为 100%
-        val totalPercentage = summary.husband.percentage + summary.wife.percentage + summary.family.percentage
-        assertEquals(100, totalPercentage)
-
-        // 三方比例和必须为 1.0f
-        val totalRatio = summary.husband.ratio + summary.wife.ratio + summary.family.ratio
-        assertEquals(1.0f, totalRatio, 0.0001f)
-
-        // portionFor 检索一致性
-        assertEquals(summary.husband, summary.portionFor(AccountRole.HUSBAND))
-        assertEquals(summary.wife, summary.portionFor(AccountRole.WIFE))
-        assertEquals(summary.family, summary.portionFor(AccountRole.FAMILY))
+        assertEquals(100, summary.portions.sumOf { it.percentage })
+        assertEquals(1.0f, summary.portions.sumOf { it.ratio.toDouble() }.toFloat(), 0.0001f)
     }
 
     @Test
     fun calculateCreditPortions_zeroTotal_returnsZeroRatios() {
         val summary = AccountAggregator.calculateCreditPortions(
-            husbandLimit = Money.Zero,
-            wifeLimit = Money.Zero,
-            familyLimit = Money.Zero,
+            AccountRole.DefaultRoles.map { it to Money.Zero },
         )
 
         assertEquals(Money.Zero, summary.totalLimit)
-        assertEquals(0f, summary.husband.ratio)
-        assertEquals(0, summary.husband.percentage)
-        assertEquals(0f, summary.wife.ratio)
-        assertEquals(0, summary.wife.percentage)
-        assertEquals(0f, summary.family.ratio)
-        assertEquals(0, summary.family.percentage)
+        summary.portions.forEach { portion ->
+            assertEquals(0f, portion.ratio)
+            assertEquals(0, portion.percentage)
+        }
     }
 
     @Test
@@ -151,7 +135,7 @@ class AccountAggregatesTest {
                 iconKey = "card",
                 balance = Money.Zero,
                 creditLimit = Money(50_000_00),
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 includeInTotalAssets = true,
             ),
             Account(
@@ -161,7 +145,7 @@ class AccountAggregatesTest {
                 iconKey = "card",
                 balance = Money.Zero,
                 creditLimit = Money(30_000_00),
-                ownerRole = AccountRole.WIFE,
+                ownerRole = AccountRole.DEFAULT_WIFE_ID,
                 includeInTotalAssets = true,
             ),
             Account(
@@ -171,7 +155,7 @@ class AccountAggregatesTest {
                 iconKey = "card",
                 balance = Money.Zero,
                 creditLimit = Money(20_000_00),
-                ownerRole = AccountRole.FAMILY,
+                ownerRole = AccountRole.DEFAULT_FAMILY_ID,
                 includeInTotalAssets = true,
             ),
             Account(
@@ -180,8 +164,8 @@ class AccountAggregatesTest {
                 type = AccountType.DEBIT_CARD,
                 iconKey = "card",
                 balance = Money(80_000_00),
-                creditLimit = Money(100_000_00), // 非信用卡额度不计
-                ownerRole = AccountRole.HUSBAND,
+                creditLimit = Money(100_000_00),
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 includeInTotalAssets = true,
             ),
             Account(
@@ -191,18 +175,18 @@ class AccountAggregatesTest {
                 iconKey = "card",
                 balance = Money.Zero,
                 creditLimit = Money(60_000_00),
-                ownerRole = AccountRole.WIFE,
+                ownerRole = AccountRole.DEFAULT_WIFE_ID,
                 includeInTotalAssets = true,
-                deletedAt = Clock.System.now(), // 已删除不计
+                deletedAt = Clock.System.now(),
             ),
         )
 
         val summary = AccountAggregator.calculateCreditBuffer(accounts)
 
         assertEquals(Money(100_000_00), summary.totalLimit)
-        assertEquals(50, summary.husband.percentage)
-        assertEquals(30, summary.wife.percentage)
-        assertEquals(20, summary.family.percentage)
-        assertEquals(100, summary.husband.percentage + summary.wife.percentage + summary.family.percentage)
+        assertEquals(50, summary.portionFor(AccountRole.DEFAULT_HUSBAND_ID)?.percentage)
+        assertEquals(30, summary.portionFor(AccountRole.DEFAULT_WIFE_ID)?.percentage)
+        assertEquals(20, summary.portionFor(AccountRole.DEFAULT_FAMILY_ID)?.percentage)
+        assertEquals(100, summary.portions.sumOf { it.percentage })
     }
 }

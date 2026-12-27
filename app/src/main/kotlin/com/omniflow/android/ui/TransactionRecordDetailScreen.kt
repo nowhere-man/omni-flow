@@ -119,7 +119,6 @@ internal fun TransactionRecordDetailSheet(
                                 when (transaction.type) {
                                     TransactionType.EXPENSE -> "-${transaction.amount.asPlainAmount()}"
                                     TransactionType.INCOME -> "+${transaction.amount.asPlainAmount()}"
-                                    TransactionType.TRANSFER -> transaction.amount.asPlainAmount()
                                 },
                                 style = OmniText.amountHero,
                                 color = amountColor(transaction.type),
@@ -135,17 +134,11 @@ internal fun TransactionRecordDetailSheet(
                             when (transaction.type) {
                                 TransactionType.EXPENSE -> "支出"
                                 TransactionType.INCOME -> "收入"
-                                TransactionType.TRANSFER -> "转账"
                             },
                         )
-                        if (transaction.type == TransactionType.TRANSFER) {
-                            DetailRow(Icons.Default.AccountBalanceWallet, "转出账户", state.accountName)
-                            DetailRow(Icons.Default.AccountBalanceWallet, "转入账户", state.targetAccountName ?: "未设置")
-                        } else {
-                            DetailRow(Icons.AutoMirrored.Filled.Label, "一级分类", state.primaryCategoryName)
-                            DetailRow(Icons.AutoMirrored.Filled.Label, "二级分类", state.secondaryCategoryName ?: "未设置")
-                            DetailRow(Icons.Default.AccountBalanceWallet, "账户", state.accountName)
-                        }
+                        DetailRow(Icons.AutoMirrored.Filled.Label, "一级分类", state.primaryCategoryName)
+                        DetailRow(Icons.AutoMirrored.Filled.Label, "二级分类", state.secondaryCategoryName ?: "未设置")
+                        DetailRow(Icons.Default.AccountBalanceWallet, "账户", state.accountName)
                         DetailRow(
                             Icons.Default.CalendarMonth,
                             "日期",

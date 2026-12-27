@@ -18,8 +18,6 @@ import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.R
+import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
@@ -65,11 +64,13 @@ internal fun LedgerScopePill(
     onAll: (() -> Unit)?,
     onSelected: (Ledger) -> Unit,
     modifier: Modifier = Modifier,
+    selectedLedgerId: String? = null,
+    isAllSelected: Boolean = false,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
     Box(modifier) {
         Surface(
-            onClick = { expanded = true },
+            onClick = { showPicker = true },
             shape = CircleShape,
             color = surfaceInset(),
         ) {
@@ -83,18 +84,16 @@ internal fun LedgerScopePill(
                 Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
             }
         }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            onAll?.let { all ->
-                DropdownMenuItem({ Text("所有账本") }, onClick = { expanded = false; all() })
-            }
-            ledgers.forEach { ledger ->
-                DropdownMenuItem(
-                    { Text(ledger.name) },
-                    onClick = { expanded = false; onSelected(ledger) },
-                    leadingIcon = { LedgerCoverBox(ledger.coverKey, Modifier.size(26.dp), iconSize = 15) },
-                )
-            }
-        }
+    }
+    if (showPicker) {
+        LedgerCoverPickerSheet(
+            ledgers = ledgers,
+            selectedLedgerId = selectedLedgerId,
+            isAllSelected = isAllSelected,
+            onSelectAll = onAll,
+            onSelectLedger = onSelected,
+            onDismiss = { showPicker = false },
+        )
     }
 }
 
@@ -113,6 +112,8 @@ internal fun LedgerScopePill(
     onAll = { onScope(LedgerScope.All) },
     onSelected = { onScope(LedgerScope.Single(it.id)) },
     modifier = modifier,
+    selectedLedgerId = (scope as? LedgerScope.Single)?.ledgerId,
+    isAllSelected = scope is LedgerScope.All,
 )
 
 /** 周期切换：两个箭头顶在两端，标签居中，首页和统计页同一套。 */

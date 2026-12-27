@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.android.ui.surfaceInset
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.Ledger
@@ -106,52 +107,17 @@ fun BatchAccountPickerDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BatchLedgerPickerDialog(
     ledgers: List<Ledger>,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    OmniSheetScaffold(
+    LedgerCoverPickerSheet(
+        ledgers = ledgers,
+        selectedLedgerId = null,
         title = "批量修改账本",
+        onSelectLedger = { onSelect(it.id) },
         onDismiss = onDismiss,
-        cancelText = "取消",
-        onCancel = onDismiss,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                "请选择要移入的目标账本：",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            ledgers.forEach { ledger ->
-                Surface(
-                    onClick = { onSelect(ledger.id) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = OmniShapeTokens.small,
-                    color = surfaceInset(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = ledger.name,
-                            style = OmniText.bodyRow,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
+    )
 }

@@ -103,8 +103,8 @@ internal fun TagScreen(
                 if (activeTags.isEmpty()) {
                     item {
                         OmniEmptyState(
-                            status = "该账本还没有标签",
-                            value = "创建标签，为流水添加多维分析视角",
+                            status = "暂无标签",
+                            value = "",
                             actionLabel = "新建标签",
                             onAction = { showNew = true },
                             modifier = Modifier.padding(top = 40.dp),

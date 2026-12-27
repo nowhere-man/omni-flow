@@ -1,5 +1,6 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountSnapshotItem
@@ -9,6 +10,7 @@ import com.omniflow.core.domain.model.NetWorthPoint
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
 import com.omniflow.core.domain.model.ReconciliationEntry
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.RoleReconciliationSummary
 import kotlinx.datetime.Instant
 import kotlin.math.max
@@ -18,9 +20,10 @@ internal object ReconciliationCalculator {
     fun computeChronologicalSnapshots(
         allEntries: List<ReconciliationEntry>,
         allMetas: Map<String, MonthlyReconciliationMeta>,
-        role: AccountRole?,
+        roleId: RoleId?,
         now: () -> Instant,
         activeAccountIds: Set<AccountId>? = null,
+        roles: List<AccountRole> = AccountRole.DefaultRoles,
     ): Map<String, PeriodReconciliationSnapshot> {
         val entriesByPeriod: Map<String, List<ReconciliationEntry>> = allEntries.groupBy { it.period }
         val allPeriodsSorted: List<String> = (entriesByPeriod.keys + allMetas.keys).toSet().toList().sorted()
@@ -32,30 +35,26 @@ internal object ReconciliationCalculator {
 
         for (p in allPeriodsSorted) {
             val rawEntries = entriesByPeriod[p] ?: emptyList()
-            // Deduplicate per account within each period, keeping the latest by date
             val directEntriesByAccount: Map<AccountId, ReconciliationEntry> = rawEntries
                 .groupBy { it.accountId }
                 .mapValues { (_, list) -> list.maxBy { it.date } }
 
             val meta = allMetas[p] ?: MonthlyReconciliationMeta(
                 period = p,
-                husbandIncome = Money.Zero,
-                wifeIncome = Money.Zero,
+                roleIncomes = emptyMap(),
                 notes = "",
                 updatedAt = now(),
             )
 
             val hasDirectEntries = directEntriesByAccount.isNotEmpty()
-            val hasIncome = meta.husbandIncome.minor > 0L || meta.wifeIncome.minor > 0L
+            val hasIncome = meta.totalIncome.minor > 0L
             val isRecorded = hasDirectEntries || hasIncome
 
             if (!isRecorded) {
-                // Notes-only period: keep as unrecorded so it never zeroes out year-end net worth or corrupts delta
-                periodSnapshots[p] = emptySnapshot(p, now).copy(meta = meta)
+                periodSnapshots[p] = emptySnapshot(p, now, roles).copy(meta = meta)
                 continue
             }
 
-            // Build effective account items with carry-forward for active accounts not updated this period
             val carriedKeys = if (activeAccountIds != null) {
                 latestEntryByAccount.keys.filterTo(mutableSetOf()) { it in activeAccountIds }
             } else {
@@ -77,60 +76,46 @@ internal object ReconciliationCalculator {
                 )
             }
 
-            // Advance carry-forward state with direct entries
             latestEntryByAccount.putAll(directEntriesByAccount)
 
-            val husbandSummary = aggregateRole(AccountRole.HUSBAND, allAccountItems, meta.husbandIncome)
-            val wifeSummary = aggregateRole(AccountRole.WIFE, allAccountItems, meta.wifeIncome)
-            val familySummary = aggregateRole(AccountRole.FAMILY, allAccountItems, Money.Zero)
+            val referencedRoleIds = buildSet {
+                allAccountItems.forEach { add(it.entry.ownerRole) }
+                meta.roleIncomes.keys.forEach { add(it) }
+                if (roleId != null) add(roleId)
+            }
+            val effectiveRoles = AccountAggregator.resolveEffectiveRoles(roles, referencedRoleIds)
+            val roleSummaries = effectiveRoles.map { r ->
+                aggregateRole(r, allAccountItems, meta.incomeFor(r.id))
+            }
 
-            val scoped = when (role) {
-                AccountRole.HUSBAND -> SnapshotScopeMetrics(
-                    deposit = husbandSummary.depositAssets,
-                    investment = husbandSummary.investmentValue,
-                    assets = husbandSummary.totalAssets,
-                    liabilities = husbandSummary.totalLiabilities,
-                    netAssets = husbandSummary.netAssets,
-                    creditLimit = husbandSummary.creditLimit,
-                    income = husbandSummary.income,
-                    items = allAccountItems.filter { it.entry.ownerRole == AccountRole.HUSBAND },
+            val scoped = if (roleId != null) {
+                val target = roleSummaries.firstOrNull { it.roleId == roleId }
+                    ?: RoleReconciliationSummary.empty(roleId, AccountRole.displayNameFor(roleId, effectiveRoles))
+                SnapshotScopeMetrics(
+                    deposit = target.depositAssets,
+                    investment = target.investmentValue,
+                    assets = target.totalAssets,
+                    liabilities = target.totalLiabilities,
+                    netAssets = target.netAssets,
+                    creditLimit = target.creditLimit,
+                    income = target.income,
+                    items = allAccountItems.filter { it.entry.ownerRole == roleId },
                 )
-                AccountRole.WIFE -> SnapshotScopeMetrics(
-                    deposit = wifeSummary.depositAssets,
-                    investment = wifeSummary.investmentValue,
-                    assets = wifeSummary.totalAssets,
-                    liabilities = wifeSummary.totalLiabilities,
-                    netAssets = wifeSummary.netAssets,
-                    creditLimit = wifeSummary.creditLimit,
-                    income = wifeSummary.income,
-                    items = allAccountItems.filter { it.entry.ownerRole == AccountRole.WIFE },
+            } else {
+                val dep = roleSummaries.sumOf { it.depositAssets.minor }
+                val inv = roleSummaries.sumOf { it.investmentValue.minor }
+                val liab = roleSummaries.sumOf { it.totalLiabilities.minor }
+                val limit = roleSummaries.sumOf { it.creditLimit.minor }
+                SnapshotScopeMetrics(
+                    deposit = Money(dep),
+                    investment = Money(inv),
+                    assets = Money(dep + inv),
+                    liabilities = Money(liab),
+                    netAssets = Money((dep + inv) - liab),
+                    creditLimit = Money(limit),
+                    income = meta.totalIncome,
+                    items = allAccountItems,
                 )
-                AccountRole.FAMILY -> SnapshotScopeMetrics(
-                    deposit = familySummary.depositAssets,
-                    investment = familySummary.investmentValue,
-                    assets = familySummary.totalAssets,
-                    liabilities = familySummary.totalLiabilities,
-                    netAssets = familySummary.netAssets,
-                    creditLimit = familySummary.creditLimit,
-                    income = Money.Zero,
-                    items = allAccountItems.filter { it.entry.ownerRole == AccountRole.FAMILY },
-                )
-                null -> {
-                    val dep = husbandSummary.depositAssets.minor + wifeSummary.depositAssets.minor + familySummary.depositAssets.minor
-                    val inv = husbandSummary.investmentValue.minor + wifeSummary.investmentValue.minor + familySummary.investmentValue.minor
-                    val liab = husbandSummary.totalLiabilities.minor + wifeSummary.totalLiabilities.minor + familySummary.totalLiabilities.minor
-                    val limit = husbandSummary.creditLimit.minor + wifeSummary.creditLimit.minor + familySummary.creditLimit.minor
-                    SnapshotScopeMetrics(
-                        deposit = Money(dep),
-                        investment = Money(inv),
-                        assets = Money(dep + inv),
-                        liabilities = Money(liab),
-                        netAssets = Money((dep + inv) - liab),
-                        creditLimit = Money(limit),
-                        income = meta.totalIncome,
-                        items = allAccountItems,
-                    )
-                }
             }
 
             val prevNet = previousNetAssets
@@ -141,7 +126,6 @@ internal object ReconciliationCalculator {
             }
             previousNetAssets = scoped.netAssets
 
-            // Update per-account previous net map for next recorded period
             allAccountItems.forEach { item ->
                 previousPeriodNetByAccount[item.accountId] = item.netValue
             }
@@ -166,9 +150,7 @@ internal object ReconciliationCalculator {
                 previousNetAssets = prevNet,
                 effectiveIncome = scoped.income,
                 totalCreditLimit = scoped.creditLimit,
-                husbandSummary = husbandSummary,
-                wifeSummary = wifeSummary,
-                familySummary = familySummary,
+                roleSummaries = roleSummaries,
                 meta = meta,
                 derivedExpense = derivedExpense,
                 netSavings = netSavings,
@@ -183,15 +165,16 @@ internal object ReconciliationCalculator {
 
     fun buildAnnualReport(
         year: Int,
-        role: AccountRole?,
+        roleId: RoleId?,
         periodSnapshots: Map<String, PeriodReconciliationSnapshot>,
         now: () -> Instant,
+        roles: List<AccountRole> = AccountRole.DefaultRoles,
     ): ReconciliationAnnualReport {
         val yearPrefix = "$year-"
         val monthlySnapshots = (1..12).map { monthNum ->
             val monthStr = monthNum.toString().padStart(2, '0')
             val periodKey = "$yearPrefix$monthStr"
-            periodSnapshots[periodKey] ?: emptySnapshot(periodKey, now)
+            periodSnapshots[periodKey] ?: emptySnapshot(periodKey, now, roles)
         }
 
         val netWorthPoints = mutableListOf<NetWorthPoint>()
@@ -226,8 +209,13 @@ internal object ReconciliationCalculator {
 
         val recordedSnapshots = monthlySnapshots.filter(::isRecordedSnapshot)
         val totalAnnualIncome = Money(recordedSnapshots.sumOf { it.effectiveIncome.minor })
-        val husbandAnnualIncome = Money(recordedSnapshots.sumOf { it.husbandSummary.income.minor })
-        val wifeAnnualIncome = Money(recordedSnapshots.sumOf { it.wifeSummary.income.minor })
+        val roleAnnualIncomes = buildMap {
+            val allRoleIds = recordedSnapshots.flatMap { snap -> snap.roleSummaries.map { it.roleId } }.distinct()
+            for (rId in allRoleIds) {
+                val sum = recordedSnapshots.sumOf { it.summaryFor(rId)?.income?.minor ?: 0L }
+                if (sum != 0L) put(rId, Money(sum))
+            }
+        }
         val totalAnnualExpense = Money(recordedSnapshots.sumOf { it.derivedExpense.minor })
         val totalAnnualSavings = Money(recordedSnapshots.sumOf { it.netSavings.minor })
 
@@ -251,8 +239,7 @@ internal object ReconciliationCalculator {
             monthlySnapshots = monthlySnapshots,
             netWorthPoints = netWorthPoints,
             totalAnnualIncome = totalAnnualIncome,
-            husbandAnnualIncome = husbandAnnualIncome,
-            wifeAnnualIncome = wifeAnnualIncome,
+            roleAnnualIncomes = roleAnnualIncomes,
             totalAnnualExpense = totalAnnualExpense,
             totalAnnualSavings = totalAnnualSavings,
             yearStartNetAssets = yearStartNetAssets,
@@ -265,9 +252,13 @@ internal object ReconciliationCalculator {
     }
 
     fun isRecordedSnapshot(s: PeriodReconciliationSnapshot): Boolean =
-        s.isRecorded || s.accountItems.isNotEmpty() || s.meta.husbandIncome.minor > 0L || s.meta.wifeIncome.minor > 0L
+        s.isRecorded || s.accountItems.isNotEmpty() || s.meta.totalIncome.minor > 0L
 
-    fun emptySnapshot(period: String, now: () -> Instant): PeriodReconciliationSnapshot =
+    fun emptySnapshot(
+        period: String,
+        now: () -> Instant,
+        roles: List<AccountRole> = AccountRole.DefaultRoles,
+    ): PeriodReconciliationSnapshot =
         PeriodReconciliationSnapshot(
             period = period,
             depositAssets = Money.Zero,
@@ -278,13 +269,10 @@ internal object ReconciliationCalculator {
             previousNetAssets = null,
             effectiveIncome = Money.Zero,
             totalCreditLimit = Money.Zero,
-            husbandSummary = RoleReconciliationSummary.empty(AccountRole.HUSBAND),
-            wifeSummary = RoleReconciliationSummary.empty(AccountRole.WIFE),
-            familySummary = RoleReconciliationSummary.empty(AccountRole.FAMILY),
+            roleSummaries = roles.map { RoleReconciliationSummary.empty(it.id, it.name) },
             meta = MonthlyReconciliationMeta(
                 period = period,
-                husbandIncome = Money.Zero,
-                wifeIncome = Money.Zero,
+                roleIncomes = emptyMap(),
                 notes = "",
                 updatedAt = now(),
             ),
@@ -308,7 +296,7 @@ internal object ReconciliationCalculator {
 
         for (item in items) {
             val e = item.entry
-            if (e.ownerRole != role) continue
+            if (e.ownerRole != role.id) continue
             deposit += e.deposit.minor
             invest += e.investment.minor
             liab += e.debt.minor
@@ -318,7 +306,8 @@ internal object ReconciliationCalculator {
 
         val totalAssets = deposit + invest
         return RoleReconciliationSummary(
-            role = role,
+            roleId = role.id,
+            roleName = role.name,
             depositAssets = Money(deposit),
             investmentValue = Money(invest),
             totalAssets = Money(totalAssets),

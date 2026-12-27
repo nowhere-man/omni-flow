@@ -202,10 +202,8 @@ fun OmniFlowApp(
         pageCount = { MainDestination.entries.size },
     )
     val destination = MainDestination.entries[pagerState.targetPage]
-    val isEditor = navigationState.currentRoute == OmniRoute.TransactionEditor
+    var showTransactionEditor by rememberSaveable { mutableStateOf(false) }
     val editorSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showDiscardDialog by remember { mutableStateOf(false) }
-    var restoreEditorSheet by remember { mutableStateOf(false) }
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
     var lastBackPressedAt by remember { mutableLongStateOf(0L) }
     val darkTheme = when (homeState.appearanceMode) {
@@ -216,7 +214,7 @@ fun OmniFlowApp(
     val context = LocalContext.current
     val showBatchResultToast: (BatchOperationResult, String) -> Unit = { result, actionName ->
         val msg = if (result.skippedCount > 0) {
-            "已成功$actionName ${result.processedCount} 笔（跳过 ${result.skippedCount} 笔转账）"
+            "已成功$actionName ${result.processedCount} 笔（跳过 ${result.skippedCount} 笔）"
         } else {
             "已成功$actionName ${result.processedCount} 笔"
         }
@@ -237,7 +235,7 @@ fun OmniFlowApp(
     }
     LaunchedEffect(transactionState.completed) {
         if (transactionState.completed) {
-            navigationState.goBack()
+            showTransactionEditor = false
             viewModel.consumeTransactionCompletion()
         }
     }
@@ -250,22 +248,9 @@ fun OmniFlowApp(
         val target = navigationState.topLevelRoute.toMainDestination().ordinal
         if (pagerState.currentPage != target) pagerState.animateScrollToPage(target)
     }
-    // 有草稿时下滑关闭只弹确认框、不出栈，此时弹层已经滑到隐藏位，选「继续编辑」要把它推回来。
-    LaunchedEffect(restoreEditorSheet) {
-        if (restoreEditorSheet) {
-            editorSheetState.show()
-            restoreEditorSheet = false
-        }
-    }
     fun handleBack() {
-        if (isEditor) {
-            val hasDraft = transactionState.editingId != null ||
-                transactionState.amountInput.isNotBlank() ||
-                transactionState.note.isNotBlank() ||
-                transactionState.categoryId != null ||
-                transactionState.selectedTagIds.isNotEmpty() ||
-                transactionState.isExcluded
-            if (hasDraft) showDiscardDialog = true else navigationState.goBack()
+        if (showTransactionEditor) {
+            showTransactionEditor = false
         } else if (!navigationState.goBack()) {
             val now = SystemClock.elapsedRealtime()
             if (now - lastBackPressedAt <= 2_000L) {
@@ -315,11 +300,11 @@ fun OmniFlowApp(
             },
             floatingActionButton = {
                 // 记账按钮只在首页出现：统计、搜索、更多这三页没有「在这里新增一笔」的语境
-                if (!useNavigationRail && !isEditor && destination == MainDestination.HOME) {
+                if (!useNavigationRail && !showTransactionEditor && destination == MainDestination.HOME) {
                     FloatingActionButton(
                         onClick = {
                             viewModel.startNewTransaction()
-                            navigationState.navigate(OmniRoute.TransactionEditor)
+                            showTransactionEditor = true
                         },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -395,31 +380,6 @@ fun OmniFlowApp(
                     onRetry = analyticsViewModel::retry,
                     modifier = Modifier.padding(padding),
                 )
-                OmniRoute.TransactionEditor -> ModalBottomSheet(
-                    onDismissRequest = ::handleBack,
-                    sheetState = editorSheetState,
-                    contentWindowInsets = { WindowInsets(0) },
-                    dragHandle = null,
-                ) {
-                    TransactionEditorScreen(
-                        state = transactionState,
-                        onType = viewModel::setTransactionType,
-                        onLedger = viewModel::setTransactionLedger,
-                        onAccount = viewModel::setTransactionAccount,
-                        onTargetAccount = viewModel::setTransactionTargetAccount,
-                        onCategory = viewModel::setTransactionCategory,
-                        onReorderPrimary = viewModel::reorderTransactionPrimaryCategories,
-                        onCreateSecondary = viewModel::createTransactionSecondaryCategory,
-                        onTag = viewModel::toggleTransactionTag,
-                        onNote = viewModel::setTransactionNote,
-                        onDate = viewModel::setTransactionDate,
-                        onExcluded = viewModel::setTransactionExcluded,
-                        onAmountKey = viewModel::pressAmountKey,
-                        onSaveAgain = { viewModel.saveTransaction(true) },
-                        onDone = { viewModel.saveTransaction(false) },
-                        sheetHeight = sheetHeight,
-                    )
-                }
                 OmniRoute.Search -> SearchScreen(
                     state = searchState,
                     onKeyword = viewModel::setSearchKeyword,
@@ -528,7 +488,7 @@ fun OmniFlowApp(
                         onEdit = { id ->
                             navigationState.goBack()
                             viewModel.editTransaction(id)
-                            navigationState.navigate(OmniRoute.TransactionEditor)
+                            showTransactionEditor = true
                         },
                         onDelete = {
                             viewModel.deleteTransactionRecordDetail { navigationState.goBack() }
@@ -582,7 +542,7 @@ fun OmniFlowApp(
                         },
                         onAdd = {
                             viewModel.startNewTransaction()
-                            navigationState.navigate(OmniRoute.TransactionEditor)
+                            showTransactionEditor = true
                         },
                     )
                 }
@@ -606,21 +566,30 @@ fun OmniFlowApp(
                 }
             }
         }
-        if (showDiscardDialog) {
-            AlertDialog(
-                onDismissRequest = { showDiscardDialog = false; restoreEditorSheet = true },
-                title = { Text("放弃未保存的交易？") },
-                text = { Text("当前输入还没有保存，返回后将丢失这些内容。") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showDiscardDialog = false
-                        navigationState.goBack()
-                    }) { Text("放弃") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDiscardDialog = false; restoreEditorSheet = true }) { Text("继续编辑") }
-                },
-            )
+        if (showTransactionEditor) {
+            ModalBottomSheet(
+                onDismissRequest = ::handleBack,
+                sheetState = editorSheetState,
+                contentWindowInsets = { WindowInsets(0) },
+                dragHandle = null,
+            ) {
+                TransactionEditorScreen(
+                    state = transactionState,
+                    onType = viewModel::setTransactionType,
+                    onLedger = viewModel::setTransactionLedger,
+                    onAccount = viewModel::setTransactionAccount,
+                    onCategory = viewModel::setTransactionCategory,
+                    onReorderPrimary = viewModel::reorderTransactionPrimaryCategories,
+                    onCreateSecondary = viewModel::createTransactionSecondaryCategory,
+                    onTag = viewModel::toggleTransactionTag,
+                    onNote = viewModel::setTransactionNote,
+                    onDate = viewModel::setTransactionDate,
+                    onAmountKey = viewModel::pressAmountKey,
+                    onSaveAgain = { viewModel.saveTransaction(true) },
+                    onDone = { viewModel.saveTransaction(false) },
+                    sheetHeight = sheetHeight,
+                )
+            }
         }
         }
     }
@@ -649,7 +618,6 @@ private fun AnimatedContentTransitionScope<*>.popTransition(): ContentTransform 
  * 关闭时用最短的淡出，"完成"之后要立刻消失。
  */
 private fun sheetMetadata(key: NavKey): Map<String, Any> = when (key) {
-    OmniRoute.TransactionEditor,
     is OmniRoute.TransactionDetail,
     is OmniRoute.DateDetail,
     is OmniRoute.SummaryDetail,
@@ -797,17 +765,14 @@ private fun HomeScreen(
                     item {
                         OmniEmptyState(
                             message = "先创建一个账本",
-                            subtitle = "账本准备好后，就可以开始记录每一笔交易。",
                             actionLabel = "管理账本",
                             onAction = onManageLedgers,
                         )
                     }
                 } else if (home.groups.isEmpty()) {
-                    // 本月没有账单时只留一句状态说明，右下角本来就有记账按钮，不必再放一个
                     item {
                         OmniEmptyState(
                             message = "本月还没有账单",
-                            subtitle = "点击右下角记账按钮添加第一笔交易",
                         )
                     }
                 } else {

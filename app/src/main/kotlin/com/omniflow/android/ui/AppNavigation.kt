@@ -36,9 +36,6 @@ sealed interface OmniRoute : NavKey {
     data object More : OmniRoute
 
     @Serializable
-    data object TransactionEditor : OmniRoute
-
-    @Serializable
     data class TransactionDetail(val id: String) : OmniRoute
 
     @Serializable

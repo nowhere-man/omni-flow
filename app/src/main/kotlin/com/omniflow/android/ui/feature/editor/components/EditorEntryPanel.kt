@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,26 +17,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -49,10 +52,9 @@ import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.surfaceCard
-import com.omniflow.android.ui.surfaceInset
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
-import com.omniflow.core.domain.model.TransactionType
+import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
@@ -65,60 +67,162 @@ fun TransactionEntryPanel(
     selectedSecondary: Category?,
     secondaryCategories: List<Category>,
     onSecondary: (String?) -> Unit,
-    onAddSecondary: () -> Unit,
+    onCreateSecondary: (String) -> Unit,
     onNote: (String) -> Unit,
     onDate: (Instant) -> Unit,
     onNoteFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dateTime = state.occurredAt.toLocalDateTime(AppTimeZone)
+    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val dateLabel = if (dateTime.date == today) "今天" else "${dateTime.monthNumber}月${dateTime.dayOfMonth}日"
     val amountColor = amountColor(state.type)
-    val isTransfer = state.type == TransactionType.TRANSFER
+    var showDatePicker by remember { mutableStateOf(false) }
+    var creatingSecondary by remember(primary?.id) { mutableStateOf(false) }
+    var newSecondaryName by remember(primary?.id) { mutableStateOf("") }
+    var secondaryEverFocused by remember(creatingSecondary) { mutableStateOf(false) }
+    val secondaryFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+
+    fun commitSecondary() {
+        val trimmed = newSecondaryName.trim()
+        creatingSecondary = false
+        newSecondaryName = ""
+        onNoteFocusChanged(false)
+        if (trimmed.isNotEmpty()) {
+            onCreateSecondary(trimmed)
+        }
+    }
+
+    LaunchedEffect(creatingSecondary) {
+        if (creatingSecondary) {
+            secondaryFocusRequester.requestFocus()
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(OmniRadius.medium),
         color = surfaceCard(),
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (isTransfer) {
-                    val fromName = state.accounts.firstOrNull { it.id == state.accountId }?.name ?: "转出"
-                    val toName = state.accounts.firstOrNull { it.id == state.targetAccountId }?.name ?: "转入"
-                    Text(
-                        text = "转账：$fromName → $toName",
-                        style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    if (primary != null) {
-                        val catColors = categoryBadgeColors(primary.iconKey)
-                        Surface(
-                            modifier = Modifier.size(28.dp),
-                            shape = CircleShape,
-                            color = catColors.container,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(getCategoryIcon(primary.iconKey), contentDescription = null, Modifier.size(18.dp), tint = catColors.content)
-                            }
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 1. 一级分类 - 二级分类（无则点「新二级分类」新增） + 右侧金额
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (primary != null) {
+                    val catColors = categoryBadgeColors(primary.iconKey)
+                    Surface(
+                        modifier = Modifier.size(26.dp),
+                        shape = CircleShape,
+                        color = catColors.container,
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = getCategoryIcon(primary.iconKey),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = catColors.content,
+                            )
                         }
-                        Spacer(Modifier.width(6.dp))
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = primary.name,
+                            style = OmniText.bodyRow.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = " - ",
+                            style = OmniText.bodyRow,
+                            color = mutedContent(),
+                        )
+                        if (creatingSecondary) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (newSecondaryName.isEmpty()) {
+                                    Text(
+                                        text = "输入二级分类",
+                                        style = OmniText.bodyRow,
+                                        color = mutedContent().copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = newSecondaryName,
+                                    onValueChange = { newSecondaryName = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(secondaryFocusRequester)
+                                        .onFocusChanged { focusState ->
+                                            if (focusState.isFocused) {
+                                                secondaryEverFocused = true
+                                                onNoteFocusChanged(true)
+                                            } else if (secondaryEverFocused) {
+                                                commitSecondary()
+                                            }
+                                        },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            commitSecondary()
+                                            focusManager.clearFocus()
+                                        },
+                                    ),
+                                    textStyle = TextStyle(
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = OmniText.bodyRow.fontSize,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                )
+                            }
+                        } else if (selectedSecondary != null) {
+                            Text(
+                                text = selectedSecondary.name,
+                                style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable { onSecondary(primary.id) },
+                            )
+                        } else {
+                            Text(
+                                text = "新二级分类",
+                                style = OmniText.bodyRow,
+                                color = mutedContent().copy(alpha = 0.7f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.clickable {
+                                    newSecondaryName = ""
+                                    creatingSecondary = true
+                                    onNoteFocusChanged(true)
+                                },
+                            )
+                        }
+                    }
+                } else {
                     Text(
-                        text = primary?.let { p -> selectedSecondary?.let { "${p.name} - ${it.name}" } ?: p.name } ?: "先选择分类",
-                        style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
-                        color = if (primary == null) mutedContent() else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "先选择分类",
+                        style = OmniText.bodyRow,
+                        color = mutedContent(),
                         modifier = Modifier.weight(1f),
                     )
                 }
+
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = state.amountInput.ifBlank { "0" },
+                    text = "¥${state.amountInput.ifBlank { "0" }}",
                     style = OmniText.amountHero,
                     color = amountColor,
                     maxLines = 1,
@@ -129,126 +233,127 @@ fun TransactionEntryPanel(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
-            if (!isTransfer && primary != null) {
+            // 2. 已有二级分类紧凑横滑行
+            if (primary != null && secondaryCategories.isNotEmpty()) {
                 Row(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     secondaryCategories.forEach { category ->
-                        FilterChip(
-                            selected = category.id == selectedSecondary?.id,
-                            onClick = { onSecondary(if (category.id == selectedSecondary?.id) primary.id else category.id) },
-                            label = { Text(category.name, maxLines = 1) },
-                        )
-                    }
-                    Surface(
-                        onClick = onAddSecondary,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Add, contentDescription = "新建二级分类", modifier = Modifier.size(18.dp))
+                        val isSelected = category.id == selectedSecondary?.id
+                        Surface(
+                            onClick = { onSecondary(if (isSelected) primary.id else category.id) },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                },
+                            ),
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = category.name,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(
+            // 3. 轻盈无框备注输入 + 紧凑日期胶囊
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp),
-                    color = surfaceInset(),
-                    shape = MaterialTheme.shapes.small,
+                        .padding(vertical = 2.dp),
                 ) {
-                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.EditNote,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (state.note.isBlank()) {
+                        Text(
+                            text = "备注",
+                            color = mutedContent().copy(alpha = 0.65f),
+                            style = MaterialTheme.typography.bodyMedium,
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (state.note.isBlank()) {
-                                Text("备注", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                            }
-                            BasicTextField(
-                                value = state.note,
-                                onValueChange = onNote,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onFocusChanged { onNoteFocusChanged(it.isFocused) },
-                                singleLine = true,
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                textStyle = TextStyle(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                ),
-                            )
-                        }
                     }
+                    BasicTextField(
+                        value = state.note,
+                        onValueChange = onNote,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { onNoteFocusChanged(it.isFocused) },
+                        singleLine = true,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        textStyle = TextStyle(
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        ),
+                    )
                 }
-                Spacer(Modifier.width(6.dp))
-                var showDatePicker by remember { mutableStateOf(false) }
+
+                Spacer(Modifier.width(8.dp))
+
                 Surface(
                     onClick = { showDatePicker = true },
-                    modifier = Modifier.height(34.dp),
-                    color = surfaceInset(),
-                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.height(28.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(8.dp),
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 10.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = "选择日期", modifier = Modifier.size(16.dp))
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = "选择日期",
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
-                            "${dateTime.monthNumber}月${dateTime.dayOfMonth}日",
-                            style = MaterialTheme.typography.labelLarge,
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                         )
                     }
                 }
-                if (showDatePicker) {
-                    OmniDatePickerDialog(
-                        initialDate = dateTime.date,
-                        onDateSelected = { selectedDate ->
-                            onDate(LocalDateTime(selectedDate, dateTime.time).toInstant(AppTimeZone))
-                        },
-                        onDismissRequest = { showDatePicker = false },
-                    )
-                }
             }
         }
     }
-}
 
-@Composable
-fun NoteInputBar(onDone: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 2.dp,
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "输入备注后点完成回到数字键盘",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onDone) { Text("完成") }
-        }
+    if (showDatePicker) {
+        OmniDatePickerDialog(
+            initialDate = dateTime.date,
+            onDateSelected = { selectedDate ->
+                onDate(LocalDateTime(selectedDate, dateTime.time).toInstant(AppTimeZone))
+            },
+            onDismissRequest = { showDatePicker = false },
+        )
     }
 }

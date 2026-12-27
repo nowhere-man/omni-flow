@@ -25,7 +25,7 @@ class SqlDelightInitialDataRepository(
         val creditLimitYuan: Long,
         val availableLimitYuan: Long?,
         val balanceYuan: Long,
-        val role: AccountRole,
+        val roleId: String,
     )
 
     override suspend fun seedIfNeeded() {
@@ -54,7 +54,18 @@ class SqlDelightInitialDataRepository(
                 updated_at = timestamp,
             )
 
-            // 1. Seed categories
+            // 1. Seed default account roles
+            AccountRole.DefaultRoles.forEach { role ->
+                database.accountRoleQueries.insertRoleIgnore(
+                    id = role.id,
+                    name = role.name,
+                    sort_order = role.sortOrder.toLong(),
+                    created_at = timestamp,
+                    updated_at = timestamp,
+                )
+            }
+
+            // 2. Seed categories
             SystemDefaults.categoryTemplates.forEach { category ->
                 database.categoryQueries.insertCategory(
                     id = ids.next(),
@@ -68,11 +79,11 @@ class SqlDelightInitialDataRepository(
                 )
             }
 
-            // 2. Seed sample family accounts
+            // 3. Seed sample family accounts
             val accountSeeds = listOf(
-                FamilyAccountSeed("示例账户-信用卡1", AccountType.CREDIT_CARD, "credit-card", 10_000, 8_000, 2_000, AccountRole.HUSBAND),
-                FamilyAccountSeed("示例账户-信用卡2", AccountType.CREDIT_CARD, "credit-card", 10_000, 9_000, 1_000, AccountRole.WIFE),
-                FamilyAccountSeed("示例账户-储蓄卡", AccountType.DEBIT_CARD, "banknote", 0, null, 5_000, AccountRole.FAMILY),
+                FamilyAccountSeed("示例账户-信用卡1", AccountType.CREDIT_CARD, "credit-card", 10_000, 8_000, 2_000, AccountRole.DEFAULT_HUSBAND_ID),
+                FamilyAccountSeed("示例账户-信用卡2", AccountType.CREDIT_CARD, "credit-card", 10_000, 9_000, 1_000, AccountRole.DEFAULT_WIFE_ID),
+                FamilyAccountSeed("示例账户-储蓄卡", AccountType.DEBIT_CARD, "banknote", 0, null, 5_000, AccountRole.DEFAULT_FAMILY_ID),
             )
 
             accountSeeds.forEach { seed ->
@@ -91,7 +102,7 @@ class SqlDelightInitialDataRepository(
                     credit_limit_minor = creditLimitMinor,
                     available_limit_minor = availableLimitMinor,
                     profit_loss_minor = 0L,
-                    owner_role = seed.role.name,
+                    owner_role = seed.roleId,
                     include_in_total_assets = 1L,
                     created_at = timestamp,
                     updated_at = timestamp,
@@ -116,7 +127,7 @@ class SqlDelightInitialDataRepository(
                     deposit_minor = depositMinor,
                     investment_minor = investmentMinor,
                     profit_loss_minor = 0L,
-                    owner_role = seed.role.name,
+                    owner_role = seed.roleId,
                     created_at = timestamp,
                 )
             }

@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.LedgerCoverBox
 import com.omniflow.android.ui.OmniRadius
 import com.omniflow.android.ui.TransactionRow
 import com.omniflow.android.ui.asRmb
@@ -228,7 +227,7 @@ private fun LedgerOverviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                LedgerCoverBox(ledger.coverKey, Modifier.size(56.dp), iconSize = 28)
+                OmniLedgerBadge(ledger.coverKey, Modifier.size(56.dp), ledgerId = ledger.id, iconSize = 28.dp)
                 Spacer(Modifier.size(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

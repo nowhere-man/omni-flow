@@ -12,6 +12,7 @@ import com.omniflow.core.data.facade.SqlDelightBudgetFacade
 import com.omniflow.core.data.facade.SqlDelightReminderFacade
 import com.omniflow.core.data.local.createDatabase
 import com.omniflow.core.data.repository.SqlDelightAccountRepository
+import com.omniflow.core.data.repository.SqlDelightAccountRoleRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryMemoryRepository
 import com.omniflow.core.data.repository.SqlDelightCategoryRepository
 import com.omniflow.core.data.repository.SqlDelightImportSessionRepository
@@ -79,6 +80,7 @@ class SharedApp(
     private val database = createDatabase(driver)
     private val ledgers = SqlDelightLedgerRepository(database)
     private val accounts = SqlDelightAccountRepository(database)
+    val accountRoles: com.omniflow.core.domain.repository.AccountRoleRepository = SqlDelightAccountRoleRepository(database)
     private val categories = SqlDelightCategoryRepository(database)
     private val tags = SqlDelightTagRepository(database)
     private val rules = SqlDelightRuleRepository(database)
@@ -94,6 +96,7 @@ class SharedApp(
         reconciliationRepository = reconciliationRepository,
         accountRepository = accounts,
         database = database,
+        accountRoleRepository = accountRoles,
     )
     val preferences: AppPreferenceFacade = preferenceFacade
     val reminders: ReminderFacade = SqlDelightReminderFacade(database)

@@ -21,14 +21,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import com.omniflow.android.ui.OmniTextField
-import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -59,8 +55,8 @@ import com.omniflow.core.domain.model.Category
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-private val MaxCategoryCell = 72.dp
-private val MinCategoryCell = 56.dp
+private val MaxCategoryCell = 78.dp
+private val MinCategoryCell = 66.dp
 
 @Composable
 fun PagedCategoryGrid(
@@ -225,28 +221,33 @@ fun CategoryTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
         tonalElevation = if (dragging) 8.dp else 0.dp,
         onClick = onClick,
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
             ) {
                 val badgeColors = categoryBadgeColors(category.iconKey)
                 Surface(
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(36.dp),
                     shape = CircleShape,
-                    color = if (selected) Color.Transparent else badgeColors.container,
+                    color = if (selected) MaterialTheme.colorScheme.surface else badgeColors.container,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = getCategoryIcon(category.iconKey),
                             contentDescription = null,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = if (selected) MaterialTheme.colorScheme.primary else badgeColors.content,
                         )
                     }
@@ -256,41 +257,10 @@ fun CategoryTile(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
-        }
-    }
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-fun NewSecondaryCategoryDialog(
-    primaryName: String,
-    onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    OmniSheetScaffold(
-        title = "$primaryName · 新建二级分类",
-        onDismiss = onDismiss,
-        saveText = "创建",
-        saveEnabled = name.isNotBlank(),
-        onSave = { onCreate(name.trim()) },
-        cancelText = "取消",
-        onCancel = onDismiss,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OmniTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = "分类名称",
-            )
         }
     }
 }

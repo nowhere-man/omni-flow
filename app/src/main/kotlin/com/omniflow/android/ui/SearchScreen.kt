@@ -86,7 +86,7 @@ internal fun SearchScreen(
     onBatchChangeLedger: (List<String>, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    var filtersExpanded by rememberSaveable { mutableStateOf(true) }
     val focusManager = LocalFocusManager.current
     val hasInput = state.query.hasFilters ||
         state.minimumAmountText.isNotBlank() ||
@@ -181,7 +181,6 @@ internal fun SearchScreen(
                     item {
                         OmniEmptyState(
                             message = "开始搜索",
-                            subtitle = "输入关键词或选择筛选条件，点「搜索」开始",
                             icon = Icons.Default.Search,
                         )
                     }
@@ -192,7 +191,6 @@ internal fun SearchScreen(
                         item {
                             OmniEmptyState(
                                 message = "没有符合条件的交易",
-                                subtitle = "尝试调整关键词或筛选条件后重试",
                             )
                         }
                     }

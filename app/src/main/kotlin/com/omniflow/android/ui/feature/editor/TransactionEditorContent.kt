@@ -21,17 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.TransactionEditorUiState
-import com.omniflow.android.ui.feature.editor.components.EditorActionButtons
 import com.omniflow.android.ui.feature.editor.components.EditorAttributeRow
 import com.omniflow.android.ui.feature.editor.components.EditorKeypad
-import com.omniflow.android.ui.feature.editor.components.NewSecondaryCategoryDialog
-import com.omniflow.android.ui.feature.editor.components.NoteInputBar
 import com.omniflow.android.ui.feature.editor.components.PagedCategoryGrid
 import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
 import com.omniflow.android.ui.mutedContent
@@ -45,14 +41,12 @@ fun TransactionEditorContent(
     onType: (TransactionType) -> Unit,
     onLedger: (String?) -> Unit,
     onAccount: (Account) -> Unit,
-    onTargetAccount: (Account) -> Unit,
     onCategory: (String?) -> Unit,
     onReorderPrimary: (List<String>) -> Unit,
     onCreateSecondary: (String) -> Unit,
     onTag: (String) -> Unit,
     onNote: (String) -> Unit,
     onDate: (Instant) -> Unit,
-    onExcluded: (Boolean) -> Unit,
     onAmountKey: (String) -> Unit,
     onSaveAgain: () -> Unit,
     onDone: () -> Unit,
@@ -65,12 +59,8 @@ fun TransactionEditorContent(
     val secondaryCategories = state.categories.filter { it.parentId == primaryId && it.type == state.type }
     val selectedPrimary = state.categories.firstOrNull { it.id == primaryId }
     val selectedSecondary = selectedCategory?.takeIf { it.parentId != null }
-    var showSecondaryDialog by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
     var noteFocused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
     val categoryRows = if (sheetHeight < 700.dp) 2 else 3
-    val isTransfer = state.type == TransactionType.TRANSFER
 
     Column(
         modifier = modifier
@@ -89,11 +79,12 @@ fun TransactionEditorContent(
                 ledgers = state.ledgers,
                 onAll = null,
                 onSelected = { onLedger(it.id) },
+                selectedLedgerId = state.ledgerId,
             )
 
-            // M3 SingleChoiceSegmentedButtonRow：支出 / 收入 / 转账
+            // M3 SingleChoiceSegmentedButtonRow：支出 / 收入
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
+                val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
                 options.forEachIndexed { index, type ->
                     SegmentedButton(
                         selected = state.type == type,
@@ -104,7 +95,6 @@ fun TransactionEditorContent(
                                 when (type) {
                                     TransactionType.EXPENSE -> "支出"
                                     TransactionType.INCOME -> "收入"
-                                    TransactionType.TRANSFER -> "转账"
                                 }
                             )
                         },
@@ -112,35 +102,25 @@ fun TransactionEditorContent(
                 }
             }
 
-            if (isTransfer) {
-                // 转账模式隐藏分类网格，展示简要说明并留出呼吸间距
+            if (primaryCategories.isEmpty()) {
+                Text("选择账本后加载分类", style = OmniText.caption, color = mutedContent())
                 Spacer(Modifier.weight(1f))
             } else {
-                if (primaryCategories.isEmpty()) {
-                    Text("选择账本后加载分类", style = OmniText.caption, color = mutedContent())
-                    Spacer(Modifier.weight(1f))
-                } else {
-                    PagedCategoryGrid(
-                        categories = primaryCategories,
-                        selectedId = primaryId,
-                        onSelected = onCategory,
-                        onReordered = onReorderPrimary,
-                        resetSignal = state.error,
-                        rowsPerPage = categoryRows,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+                PagedCategoryGrid(
+                    categories = primaryCategories,
+                    selectedId = primaryId,
+                    onSelected = onCategory,
+                    onReordered = onReorderPrimary,
+                    resetSignal = state.error,
+                    rowsPerPage = categoryRows,
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             EditorAttributeRow(
                 state = state,
                 onAccount = onAccount,
-                onTargetAccount = onTargetAccount,
                 onTag = onTag,
-                moreExpanded = showMoreMenu,
-                onMoreExpanded = { showMoreMenu = it },
-                onDate = onDate,
-                onExcluded = onExcluded,
             )
 
             TransactionEntryPanel(
@@ -149,7 +129,7 @@ fun TransactionEditorContent(
                 selectedSecondary = selectedSecondary,
                 secondaryCategories = secondaryCategories,
                 onSecondary = onCategory,
-                onAddSecondary = { showSecondaryDialog = true },
+                onCreateSecondary = onCreateSecondary,
                 onNote = onNote,
                 onDate = onDate,
                 onNoteFocusChanged = { noteFocused = it },
@@ -157,43 +137,23 @@ fun TransactionEditorContent(
             Spacer(Modifier.height(4.dp))
         }
 
-        if (noteFocused) {
-            NoteInputBar(onDone = { focusManager.clearFocus() })
-        } else {
+        if (!noteFocused) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 2.dp,
+                tonalElevation = 1.dp,
             ) {
-                Column(
+                EditorKeypad(
+                    isSaving = state.isSaving,
+                    onKey = onAmountKey,
+                    onSaveAgain = onSaveAgain,
+                    onDone = onDone,
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    EditorKeypad(
-                        enabled = !state.isSaving,
-                        onKey = onAmountKey,
-                    )
-                    EditorActionButtons(
-                        isSaving = state.isSaving,
-                        onSaveAgain = onSaveAgain,
-                        onDone = onDone,
-                    )
-                }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                )
             }
         }
-    }
-
-    if (showSecondaryDialog) {
-        NewSecondaryCategoryDialog(
-            primaryName = state.categories.firstOrNull { it.id == primaryId }?.name.orEmpty(),
-            onDismiss = { showSecondaryDialog = false },
-            onCreate = { name ->
-                onCreateSecondary(name)
-                showSecondaryDialog = false
-            },
-        )
     }
 }

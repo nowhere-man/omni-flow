@@ -85,7 +85,7 @@ fun CategoryDiffCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "分类支出增减",
+                    text = "支出对比",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 )
                 Text(
@@ -104,7 +104,7 @@ fun CategoryDiffCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "暂无上期对比数据，下期此时将自动生成环比增减分析",
+                        text = "暂无上期对比数据",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

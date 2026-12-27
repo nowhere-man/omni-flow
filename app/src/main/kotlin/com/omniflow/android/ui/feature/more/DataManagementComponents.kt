@@ -129,7 +129,7 @@ internal fun SyncStatusHubCard(
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("测试并拉取")
+                    Text("测试并同步")
                 }
             }
         }
@@ -175,11 +175,13 @@ internal fun WebDavConfigCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("WebDAV 服务配置", style = OmniText.titleRow)
-                    Text(
-                        if (endpoint.isNotBlank()) "已配置 · 保留 $retention 份快照" else "私有云存储全量加密快照",
-                        style = OmniText.caption,
-                        color = mutedContent(),
-                    )
+                    if (endpoint.isNotBlank()) {
+                        Text(
+                            "已配置 · 保留 $retention 份快照",
+                            style = OmniText.caption,
+                            color = mutedContent(),
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleExpand) {
                     Icon(
@@ -201,7 +203,6 @@ internal fun WebDavConfigCard(
                         onValueChange = onEndpointChange,
                         label = "服务器地址",
                         placeholder = "https://dav.jianguoyun.com/dav/",
-                        supportingText = "支持坚果云、Nextcloud、Alist 等 WebDAV 服务",
                         leadingIcon = Icons.Default.CloudSync,
                     )
                     OmniTextField(

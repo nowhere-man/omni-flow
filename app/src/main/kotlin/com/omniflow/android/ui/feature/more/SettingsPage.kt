@@ -20,8 +20,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Receipt
@@ -40,7 +38,6 @@ import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.designsystem.components.OmniSettingsControlRow
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
-import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
@@ -94,8 +91,7 @@ fun SettingsPage(
                     }
                     item {
                         OmniSettingsControlRow(
-                            title = "深浅外观",
-                            subtitle = "跟随系统或固定浅色、深色",
+                            title = "主题",
                             icon = Icons.Default.DarkMode,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
@@ -122,7 +118,6 @@ fun SettingsPage(
                     item {
                         OmniSettingsControlRow(
                             title = "主题强调色",
-                            subtitle = "按钮、选中态与高亮使用的主色",
                             icon = Icons.Default.Palette,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
@@ -175,8 +170,7 @@ fun SettingsPage(
                 OmniSettingsGroup {
                     item {
                         OmniSettingsControlRow(
-                            title = "首页交易列表呈现",
-                            subtitle = "卡片视图或紧凑列表",
+                            title = "交易明细样式",
                             icon = Icons.Default.Receipt,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
@@ -201,13 +195,12 @@ fun SettingsPage(
                     }
                     item {
                         OmniSettingsControlRow(
-                            title = "首页默认账本范围",
-                            subtitle = "打开首页时默认展示的账本",
+                            title = "默认账本范围",
                             icon = Icons.AutoMirrored.Filled.MenuBook,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                listOf("全部账本", "当前单账本").forEachIndexed { index, label ->
+                                listOf("全部账本", "当前账本").forEachIndexed { index, label ->
                                     val isAll = state.preferences.homeLedgerScope is LedgerScope.All
                                     val isSelected = if (index == 0) isAll else !isAll
                                     SegmentedButton(
@@ -226,28 +219,6 @@ fun SettingsPage(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            // 分组 3：系统与存储偏好（只读说明）
-            item {
-                OmniSettingsGroup {
-                    item {
-                        OmniSettingsRow(
-                            title = "快照轮转保留",
-                            subtitle = "WebDAV 同步时自动保留最近 ${state.preferences.backupRetention} 份全量快照",
-                            icon = Icons.Default.CloudDone,
-                            badgeType = SemanticBadgeType.SYSTEM,
-                        )
-                    }
-                    item {
-                        OmniSettingsRow(
-                            title = "通知与提醒",
-                            subtitle = "记账与账单到期提醒已统一在「提醒」时间线中枢管理",
-                            icon = Icons.Default.Alarm,
-                            badgeType = SemanticBadgeType.SYSTEM,
-                        )
                     }
                 }
             }

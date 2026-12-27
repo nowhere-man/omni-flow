@@ -10,6 +10,7 @@ import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.ReconciliationEntry
+import com.omniflow.core.domain.model.RoleId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Instant
@@ -35,7 +36,7 @@ class SqlDelightReconciliationFacadeTest {
         balance: Money = Money.Zero,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
-        ownerRole: AccountRole = AccountRole.HUSBAND,
+        ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
         id: String = "acc-" + name.hashCode(),
     ): com.omniflow.core.domain.model.Account {
         val acc = com.omniflow.core.domain.model.Account(
@@ -66,7 +67,7 @@ class SqlDelightReconciliationFacadeTest {
             type = AccountType.CREDIT_CARD,
             creditLimit = Money(100_000_00),
             availableLimit = Money(80_000_00),
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
 
         for (month in 1..12) {
@@ -74,8 +75,10 @@ class SqlDelightReconciliationFacadeTest {
             reconciliationRepo.upsertMeta(
                 MonthlyReconciliationMeta(
                     period = period,
-                    husbandIncome = Money(20_000_00),
-                    wifeIncome = Money(15_000_00),
+                    roleIncomes = mapOf(
+                        AccountRole.DEFAULT_HUSBAND_ID to Money(20_000_00),
+                        AccountRole.DEFAULT_WIFE_ID to Money(15_000_00),
+                    ),
                     notes = "测试备忘",
                     updatedAt = Instant.fromEpochMilliseconds(1_000),
                 ),
@@ -92,7 +95,7 @@ class SqlDelightReconciliationFacadeTest {
                     deposit = Money(50_000_00),
                     investment = Money.Zero,
                     profitLoss = Money.Zero,
-                    ownerRole = AccountRole.HUSBAND,
+                    ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                     createdAt = Instant.fromEpochMilliseconds(month * 1000L),
                 ),
             )
@@ -107,19 +110,19 @@ class SqlDelightReconciliationFacadeTest {
 
         // Exact numerical assertions: (20k + 15k) * 12 = 420,000.00
         assertEquals(Money(420_000_00), report.totalAnnualIncome)
-        assertEquals(Money(240_000_00), report.husbandAnnualIncome)
-        assertEquals(Money(180_000_00), report.wifeAnnualIncome)
+        assertEquals(Money(240_000_00), report.roleAnnualIncomes[AccountRole.DEFAULT_HUSBAND_ID])
+        assertEquals(Money(180_000_00), report.roleAnnualIncomes[AccountRole.DEFAULT_WIFE_ID])
         // Total credit limit = 100,000.00
         assertEquals(Money(100_000_00), report.totalCreditLimit)
         // Year end net assets = 50,000 - 20,000 = 30,000.00
         assertEquals(Money(30_000_00), report.yearEndNetAssets)
 
         // Role filtering: Husband annual income = 20k * 12 = 240k
-        val husbandReport = facade.observeAnnualReport(2025, AccountRole.HUSBAND).first().getOrThrow()
+        val husbandReport = facade.observeAnnualReport(2025, AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow()
         assertEquals(Money(240_000_00), husbandReport.totalAnnualIncome)
 
         // Wife annual income = 15k * 12 = 180k
-        val wifeReport = facade.observeAnnualReport(2025, AccountRole.WIFE).first().getOrThrow()
+        val wifeReport = facade.observeAnnualReport(2025, AccountRole.DEFAULT_WIFE_ID).first().getOrThrow()
         assertEquals(Money(180_000_00), wifeReport.totalAnnualIncome)
     }
 
@@ -133,7 +136,7 @@ class SqlDelightReconciliationFacadeTest {
             name = "储蓄账户",
             type = AccountType.DEBIT_CARD,
             balance = Money(10_000_00),
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
 
         // Record update 1: deposit = 10k at t=1000
@@ -149,7 +152,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(10_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -167,7 +170,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(20_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(2_000),
             ),
         )
@@ -185,7 +188,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(30_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(3_000),
             ),
         )
@@ -218,15 +221,14 @@ class SqlDelightReconciliationFacadeTest {
             name = "储蓄卡",
             type = AccountType.DEBIT_CARD,
             balance = Money(50_000_00),
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
 
         // Period 1: 2026-01 -> Net Assets = 100,000.00; Income = 20,000.00
         reconciliationRepo.upsertMeta(
             MonthlyReconciliationMeta(
                 period = "2026-01",
-                husbandIncome = Money(20_000_00),
-                wifeIncome = Money.Zero,
+                roleIncomes = mapOf(AccountRole.DEFAULT_HUSBAND_ID to Money(20_000_00)),
                 notes = "",
                 updatedAt = Instant.fromEpochMilliseconds(1_000),
             ),
@@ -243,7 +245,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(100_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -255,8 +257,7 @@ class SqlDelightReconciliationFacadeTest {
         reconciliationRepo.upsertMeta(
             MonthlyReconciliationMeta(
                 period = "2026-02",
-                husbandIncome = Money(20_000_00),
-                wifeIncome = Money.Zero,
+                roleIncomes = mapOf(AccountRole.DEFAULT_HUSBAND_ID to Money(20_000_00)),
                 notes = "",
                 updatedAt = Instant.fromEpochMilliseconds(2_000),
             ),
@@ -273,7 +274,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(112_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(2_000),
             ),
         )
@@ -294,8 +295,10 @@ class SqlDelightReconciliationFacadeTest {
         // Initial setup with established incomes
         facade.updateMonthlyMeta(
             period = "2026-04",
-            husbandIncome = Money(30_000_00),
-            wifeIncome = Money(25_000_00),
+            roleIncomes = mapOf(
+                AccountRole.DEFAULT_HUSBAND_ID to Money(30_000_00),
+                AccountRole.DEFAULT_WIFE_ID to Money(25_000_00),
+            ),
             notes = "初始备忘",
         )
 
@@ -305,8 +308,8 @@ class SqlDelightReconciliationFacadeTest {
 
         val loadedMeta = reconciliationRepo.metaForPeriod("2026-04")
         assertNotNull(loadedMeta)
-        assertEquals(Money(30_000_00), loadedMeta.husbandIncome)
-        assertEquals(Money(25_000_00), loadedMeta.wifeIncome)
+        assertEquals(Money(30_000_00), loadedMeta.incomeFor(AccountRole.DEFAULT_HUSBAND_ID))
+        assertEquals(Money(25_000_00), loadedMeta.incomeFor(AccountRole.DEFAULT_WIFE_ID))
         assertEquals("修改后的备忘：年终奖结清", loadedMeta.notes)
     }
 
@@ -319,19 +322,19 @@ class SqlDelightReconciliationFacadeTest {
             repo = accountRepo,
             name = "丈夫个人账户",
             type = AccountType.DEBIT_CARD,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
         val wAcc = createTestAccount(
             repo = accountRepo,
             name = "妻子个人账户",
             type = AccountType.DEBIT_CARD,
-            ownerRole = AccountRole.WIFE,
+            ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
         val fAcc = createTestAccount(
             repo = accountRepo,
             name = "家庭公用账户",
             type = AccountType.DEBIT_CARD,
-            ownerRole = AccountRole.FAMILY,
+            ownerRole = AccountRole.DEFAULT_FAMILY_ID,
         )
 
         reconciliationRepo.recordEntry(
@@ -346,7 +349,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(50_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -362,7 +365,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(80_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.WIFE,
+                ownerRole = AccountRole.DEFAULT_WIFE_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -378,7 +381,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(200_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.FAMILY,
+                ownerRole = AccountRole.DEFAULT_FAMILY_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -386,19 +389,22 @@ class SqlDelightReconciliationFacadeTest {
         val fullSnapshot = facade.observePeriodSnapshot("2026-06", null).first().getOrThrow()
         assertNotNull(fullSnapshot)
         // Husband: assets = 50k, liab = 5k, net = 45k
-        assertEquals(Money(50_000_00), fullSnapshot.husbandSummary.totalAssets)
-        assertEquals(Money(5_000_00), fullSnapshot.husbandSummary.totalLiabilities)
-        assertEquals(Money(45_000_00), fullSnapshot.husbandSummary.netAssets)
+        val hSum = fullSnapshot.summaryFor(AccountRole.DEFAULT_HUSBAND_ID)!!
+        assertEquals(Money(50_000_00), hSum.totalAssets)
+        assertEquals(Money(5_000_00), hSum.totalLiabilities)
+        assertEquals(Money(45_000_00), hSum.netAssets)
 
         // Wife: assets = 80k, liab = 2k, net = 78k
-        assertEquals(Money(80_000_00), fullSnapshot.wifeSummary.totalAssets)
-        assertEquals(Money(2_000_00), fullSnapshot.wifeSummary.totalLiabilities)
-        assertEquals(Money(78_000_00), fullSnapshot.wifeSummary.netAssets)
+        val wSum = fullSnapshot.summaryFor(AccountRole.DEFAULT_WIFE_ID)!!
+        assertEquals(Money(80_000_00), wSum.totalAssets)
+        assertEquals(Money(2_000_00), wSum.totalLiabilities)
+        assertEquals(Money(78_000_00), wSum.netAssets)
 
         // Family: assets = 200k, liab = 0, net = 200k
-        assertEquals(Money(200_000_00), fullSnapshot.familySummary.totalAssets)
-        assertEquals(Money.Zero, fullSnapshot.familySummary.totalLiabilities)
-        assertEquals(Money(200_000_00), fullSnapshot.familySummary.netAssets)
+        val fSum = fullSnapshot.summaryFor(AccountRole.DEFAULT_FAMILY_ID)!!
+        assertEquals(Money(200_000_00), fSum.totalAssets)
+        assertEquals(Money.Zero, fSum.totalLiabilities)
+        assertEquals(Money(200_000_00), fSum.netAssets)
 
         // Combined: assets = 330k, liab = 7k, net = 323k
         assertEquals(Money(330_000_00), fullSnapshot.totalAssets)
@@ -406,7 +412,7 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals(Money(323_000_00), fullSnapshot.netAssets)
 
         // Filtered Husband view: only 50k / 5k, FAMILY is NOT mixed into HUSBAND
-        val husbandSnapshot = facade.observePeriodSnapshot("2026-06", AccountRole.HUSBAND).first().getOrThrow()
+        val husbandSnapshot = facade.observePeriodSnapshot("2026-06", AccountRole.DEFAULT_HUSBAND_ID).first().getOrThrow()
         assertNotNull(husbandSnapshot)
         assertEquals(Money(50_000_00), husbandSnapshot.totalAssets)
         assertEquals(Money(5_000_00), husbandSnapshot.totalLiabilities)
@@ -425,7 +431,7 @@ class SqlDelightReconciliationFacadeTest {
             type = AccountType.CREDIT_CARD,
             creditLimit = Money(100_000_00),
             availableLimit = Money(10_000_00),
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
 
         // Record Jan: assets = 10k, debt = 90k => netAssets = -80k
@@ -441,7 +447,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(10_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -459,7 +465,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money(10_000_00),
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(2_000),
             ),
         )
@@ -490,7 +496,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money.Zero,
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(1_000),
             ),
         )
@@ -506,7 +512,7 @@ class SqlDelightReconciliationFacadeTest {
                 deposit = Money.Zero,
                 investment = Money.Zero,
                 profitLoss = Money.Zero,
-                ownerRole = AccountRole.HUSBAND,
+                ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
                 createdAt = Instant.fromEpochMilliseconds(2_000),
             ),
         )

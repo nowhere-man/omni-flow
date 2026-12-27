@@ -47,6 +47,7 @@ import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 
@@ -81,21 +82,18 @@ internal fun ThinSubtotalStrip(
 
 @Composable
 internal fun RoleBadge(
-    role: AccountRole,
+    roleId: RoleId,
+    roleName: String = AccountRole.displayNameFor(roleId, AccountRole.DefaultRoles),
     modifier: Modifier = Modifier,
 ) {
-    val (containerColor, contentColor) = when (role) {
-        AccountRole.HUSBAND -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) to MaterialTheme.colorScheme.onPrimaryContainer
-        AccountRole.WIFE -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f) to MaterialTheme.colorScheme.onTertiaryContainer
-        AccountRole.FAMILY -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) to MaterialTheme.colorScheme.onSecondaryContainer
-    }
+    val (containerColor, contentColor) = roleContainerColors(roleId)
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = containerColor,
         modifier = modifier,
     ) {
         Text(
-            text = role.label,
+            text = roleName,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             color = contentColor,
@@ -110,6 +108,7 @@ internal fun OmniBankCard(
     hideAmount: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
     alpha: Float = 1.0f,
 ) {
     val isCreditCard = account.type == AccountType.CREDIT_CARD
@@ -184,7 +183,7 @@ internal fun OmniBankCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    RoleBadge(role = account.ownerRole)
+                    RoleBadge(roleId = account.ownerRole, roleName = roleName)
                 }
 
                 if (isLiability) {

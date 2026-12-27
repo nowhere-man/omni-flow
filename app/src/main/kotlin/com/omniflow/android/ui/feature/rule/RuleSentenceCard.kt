@@ -207,7 +207,6 @@ private fun conditionText(type: RuleConditionType, value: String): String = when
     RuleConditionType.TRANSACTION_TYPE -> when (value) {
         TransactionType.INCOME.name -> "类型为收入"
         TransactionType.EXPENSE.name -> "类型为支出"
-        TransactionType.TRANSFER.name -> "类型为转账"
         else -> "类型为 $value"
     }
     RuleConditionType.TRANSACTION_SOURCE -> "来源为 $value"

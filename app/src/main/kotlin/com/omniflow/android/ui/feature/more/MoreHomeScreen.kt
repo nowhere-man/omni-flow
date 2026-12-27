@@ -110,21 +110,22 @@ fun MoreHomeScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
 
-                        // 状态副题：有数据「已坚持记账 N 天」/ 无数据「记录每一笔，理清每一分」
                         val subtitleText = remember(state.earliestTransactionOccurredAt) {
                             state.earliestTransactionOccurredAt?.let { earliest ->
                                 val today = Clock.System.now().toLocalDateTime(AppTimeZone).date
                                 val firstDate = earliest.toLocalDateTime(AppTimeZone).date
                                 val days = (today.toEpochDays() - firstDate.toEpochDays() + 1).coerceAtLeast(1)
                                 "已坚持记账 $days 天"
-                            } ?: "记录每一笔，理清每一分"
+                            }
                         }
 
-                        Text(
-                            text = subtitleText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (subtitleText != null) {
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
 
                     Surface(
@@ -378,17 +379,17 @@ private fun MorePage.badge(state: MoreUiState, versionName: String): String? = w
 
 private fun MorePage.description(state: MoreUiState): String = when (this) {
     MorePage.HOME -> ""
-    MorePage.SETTINGS -> "外观、记账习惯与提醒设置"
+    MorePage.SETTINGS -> "外观、主题与界面风格"
     MorePage.DATA -> syncLabel(state)
-    MorePage.LEDGERS -> "账本封面、默认账本与收支概览"
-    MorePage.ACCOUNTS -> "账户余额、卡片信息与流水"
+    MorePage.LEDGERS -> "账本配置、概览与明细"
+    MorePage.ACCOUNTS -> "钱包、银行账户管理与概览"
     MorePage.ASSETS -> "净资产构成与负债"
-    MorePage.RECONCILIATION -> "月度收支对账、储蓄率与财富天梯"
-    MorePage.IMPORT -> "从支付宝、微信、银行流水批量导入"
-    MorePage.AI -> "导入时让大模型建议一级分类"
+    MorePage.RECONCILIATION -> "月度收支对账"
+    MorePage.IMPORT -> "从支付宝、微信、银行账单导入"
+    MorePage.AI -> "导入时智能建议分类"
     MorePage.RULES -> "自动分类和排除规则"
-    MorePage.EXPORT -> "导出 CSV 表格或 JSON 备份"
-    MorePage.CATEGORIES -> "收支分类、图标与排序"
+    MorePage.EXPORT -> "导出备份数据"
+    MorePage.CATEGORIES -> "收支分类、图标"
     MorePage.TAGS -> "账本标签"
     MorePage.REMINDERS -> "还款与周期记账提醒"
     MorePage.BUDGETS -> budgetLabel(state)
@@ -396,7 +397,7 @@ private fun MorePage.description(state: MoreUiState): String = when (this) {
 }
 
 private fun budgetLabel(state: MoreUiState): String {
-    val overall = state.budgets.firstOrNull { it.budget.isOverall } ?: return "设置月度预算，盯住整体开销"
+    val overall = state.budgets.firstOrNull { it.budget.isOverall } ?: return "设置月度预算"
     return if (overall.isOverspent) {
         "本月已超支 ${(-overall.remaining.minor / 100).grouped()} 元"
     } else {

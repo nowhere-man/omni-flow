@@ -37,7 +37,7 @@ class SqlDelightReconciliationRepositoryTest {
             creditLimit = Money.Zero,
             availableLimit = null,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             includeInTotalAssets = true,
         )
         repo.create(acc)
@@ -60,7 +60,7 @@ class SqlDelightReconciliationRepositoryTest {
             deposit = Money.Zero,
             investment = Money.Zero,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             createdAt = Instant.fromEpochMilliseconds(10_000),
         )
 
@@ -75,7 +75,7 @@ class SqlDelightReconciliationRepositoryTest {
         assertEquals(Money(50_000_00), loaded.creditLimit)
         assertEquals(Money(42_000_00), loaded.availableLimit)
         assertEquals(Money(8_000_00), loaded.debt)
-        assertEquals(AccountRole.HUSBAND, loaded.ownerRole)
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, loaded.ownerRole)
 
         // Empty period
         val emptyEntries = repo.entriesForPeriod("2026-02")
@@ -99,7 +99,7 @@ class SqlDelightReconciliationRepositoryTest {
             deposit = Money(15_000_00),
             investment = Money.Zero,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.HUSBAND,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             createdAt = Instant.fromEpochMilliseconds(1_000),
         )
         val e2 = ReconciliationEntry(
@@ -113,7 +113,7 @@ class SqlDelightReconciliationRepositoryTest {
             deposit = Money(30_000_00),
             investment = Money.Zero,
             profitLoss = Money.Zero,
-            ownerRole = AccountRole.WIFE,
+            ownerRole = AccountRole.DEFAULT_WIFE_ID,
             createdAt = Instant.fromEpochMilliseconds(2_000),
         )
 
@@ -137,8 +137,10 @@ class SqlDelightReconciliationRepositoryTest {
 
         val meta = MonthlyReconciliationMeta(
             period = "2026-05",
-            husbandIncome = Money(35_000_00),
-            wifeIncome = Money(25_000_00),
+            roleIncomes = mapOf(
+                AccountRole.DEFAULT_HUSBAND_ID to Money(35_000_00),
+                AccountRole.DEFAULT_WIFE_ID to Money(25_000_00),
+            ),
             notes = "五一假期支出与奖金到账",
             updatedAt = Instant.fromEpochMilliseconds(5_000),
         )
@@ -148,18 +150,24 @@ class SqlDelightReconciliationRepositoryTest {
         val loaded = repo.metaForPeriod("2026-05")
         assertNotNull(loaded)
         assertEquals("2026-05", loaded.period)
-        assertEquals(Money(35_000_00), loaded.husbandIncome)
-        assertEquals(Money(25_000_00), loaded.wifeIncome)
+        assertEquals(Money(35_000_00), loaded.incomeFor(AccountRole.DEFAULT_HUSBAND_ID))
+        assertEquals(Money(25_000_00), loaded.incomeFor(AccountRole.DEFAULT_WIFE_ID))
         assertEquals(Money(60_000_00), loaded.totalIncome)
         assertEquals("五一假期支出与奖金到账", loaded.notes)
 
         // Upsert overwrite
-        val updated = meta.copy(notes = "更新后的备忘", husbandIncome = Money(40_000_00))
+        val updated = meta.copy(
+            notes = "更新后的备忘",
+            roleIncomes = mapOf(
+                AccountRole.DEFAULT_HUSBAND_ID to Money(40_000_00),
+                AccountRole.DEFAULT_WIFE_ID to Money(25_000_00),
+            ),
+        )
         repo.upsertMeta(updated)
 
         val reloaded = repo.metaForPeriod("2026-05")
         assertNotNull(reloaded)
-        assertEquals(Money(40_000_00), reloaded.husbandIncome)
+        assertEquals(Money(40_000_00), reloaded.incomeFor(AccountRole.DEFAULT_HUSBAND_ID))
         assertEquals("更新后的备忘", reloaded.notes)
 
         val allMetas = repo.allMetas()

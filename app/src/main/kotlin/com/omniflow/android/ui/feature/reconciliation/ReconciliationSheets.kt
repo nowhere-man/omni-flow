@@ -57,6 +57,7 @@ import com.omniflow.core.domain.model.AccountSnapshotItem
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyLedgerIncomeReference
+import com.omniflow.core.domain.model.RoleId
 
 /**
  * 单账户核对 / 连续批量盘点 BottomSheet（使用统一 OmniSheetScaffold）
@@ -71,6 +72,7 @@ internal fun AccountAuditSheet(
     existingItemsByAccountId: Map<AccountId, AccountSnapshotItem>,
     onDismiss: () -> Unit,
     onSaveAccount: (accountId: AccountId, balance: Money, availableLimit: Money?, profitLoss: Money) -> Unit,
+    roles: List<AccountRole> = AccountRole.DefaultRoles,
 ) {
     if (accounts.isEmpty()) return
 
@@ -149,7 +151,10 @@ internal fun AccountAuditSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    RoleBadge(role = account.ownerRole)
+                    RoleBadge(
+                        roleId = account.ownerRole,
+                        roleName = AccountRole.displayNameFor(account.ownerRole, roles),
+                    )
                 }
                 Text(
                     text = if (isCurrentPeriod) {
@@ -314,40 +319,47 @@ internal fun AccountAuditSheet(
 }
 
 /**
- * 月度收入录入 BottomSheet（附带当月记账流水收入参考一键填入）
+ * 月度收入录入 BottomSheet（按动态角色录入，附带当月记账流水收入参考一键填入）
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MonthlyIncomeSheet(
     period: String,
-    initialHusbandIncome: Money,
-    initialWifeIncome: Money,
+    roles: List<AccountRole>,
+    initialRoleIncomes: Map<RoleId, Money>,
     ledgerRef: MonthlyLedgerIncomeReference?,
     onDismiss: () -> Unit,
-    onSave: (husbandIncome: Money, wifeIncome: Money) -> Unit,
+    onSave: (Map<RoleId, Money>) -> Unit,
 ) {
-    var husbandStr by remember(period, initialHusbandIncome) { mutableStateOf(initialHusbandIncome.toDecimal()) }
-    var wifeStr by remember(period, initialWifeIncome) { mutableStateOf(initialWifeIncome.toDecimal()) }
+    val incomeInputs = remember(period, roles, initialRoleIncomes) {
+        androidx.compose.runtime.mutableStateMapOf<RoleId, String>().apply {
+            roles.forEach { role ->
+                val amount = initialRoleIncomes[role.id] ?: Money.Zero
+                put(role.id, if (amount.minor != 0L) amount.toDecimal() else "")
+            }
+        }
+    }
 
     OmniSheetScaffold(
         title = "录入 $period 收入",
         onDismiss = onDismiss,
         onSave = {
-            onSave(
-                husbandStr.toMoneyOrNull() ?: Money.Zero,
-                wifeStr.toMoneyOrNull() ?: Money.Zero,
-            )
+            val result = buildMap {
+                roles.forEach { role ->
+                    val parsed = incomeInputs[role.id]?.toMoneyOrNull() ?: Money.Zero
+                    if (parsed.minor != 0L) put(role.id, parsed)
+                }
+            }
+            onSave(result)
             onDismiss()
         },
         saveText = "保存收入",
     ) {
-        Text(
-            text = "录入当月税后实际到手收入后，系统将自动计算储蓄率与倒推实际支出。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         if (ledgerRef != null && ledgerRef.totalIncome.minor > 0L) {
+            val refDetails = roles.mapNotNull { role ->
+                val amount = ledgerRef.incomeFor(role.id)
+                if (amount.minor > 0L) "${role.name} ${amount.asRmb()}" else null
+            }.joinToString(" · ")
             Surface(
                 shape = OmniShapeTokens.medium,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
@@ -378,17 +390,21 @@ internal fun MonthlyIncomeSheet(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
-                            Text(
-                                text = "${AccountRole.HUSBAND.label} ${ledgerRef.husbandIncome.asRmb()} · ${AccountRole.WIFE.label} ${ledgerRef.wifeIncome.asRmb()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                            )
+                            if (refDetails.isNotEmpty()) {
+                                Text(
+                                    text = refDetails,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                )
+                            }
                         }
                     }
                     TextButton(
                         onClick = {
-                            husbandStr = ledgerRef.husbandIncome.toDecimal()
-                            wifeStr = ledgerRef.wifeIncome.toDecimal()
+                            roles.forEach { role ->
+                                val amount = ledgerRef.incomeFor(role.id)
+                                incomeInputs[role.id] = if (amount.minor != 0L) amount.toDecimal() else ""
+                            }
                         },
                         shape = OmniShapeTokens.button,
                     ) {
@@ -398,27 +414,18 @@ internal fun MonthlyIncomeSheet(
             }
         }
 
-        OutlinedTextField(
-            value = husbandStr,
-            onValueChange = { husbandStr = it },
-            label = { Text("${AccountRole.HUSBAND.label} 本月收入（元）") },
-            placeholder = { Text("0.00") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = OmniShapeTokens.textField,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        OutlinedTextField(
-            value = wifeStr,
-            onValueChange = { wifeStr = it },
-            label = { Text("${AccountRole.WIFE.label} 本月收入（元）") },
-            placeholder = { Text("0.00") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = OmniShapeTokens.textField,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        roles.forEach { role ->
+            OutlinedTextField(
+                value = incomeInputs[role.id].orEmpty(),
+                onValueChange = { incomeInputs[role.id] = it },
+                label = { Text("${role.name} 本月收入（元）") },
+                placeholder = { Text("0.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

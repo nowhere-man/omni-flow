@@ -91,7 +91,6 @@ fun AboutPage(
                         title = "检查更新",
                         icon = Icons.Default.SystemUpdate,
                         badgeType = SemanticBadgeType.SYSTEM,
-                        subtitle = "前往 GitHub Releases 查看新版本",
                         onClick = {
                             openUrl(context, "https://github.com/nowhere-man/omni-flow/releases")
                         },
@@ -102,7 +101,6 @@ fun AboutPage(
                         title = "意见反馈",
                         icon = Icons.Default.Feedback,
                         badgeType = SemanticBadgeType.SYSTEM,
-                        subtitle = "提交 Issue 与改进建议",
                         onClick = {
                             openUrl(context, "https://github.com/nowhere-man/omni-flow/issues")
                         },
@@ -113,7 +111,6 @@ fun AboutPage(
                         title = "用户协议",
                         icon = Icons.Default.Description,
                         badgeType = SemanticBadgeType.SYSTEM,
-                        subtitle = "服务条款与使用准则",
                         onClick = { activeSheet = AboutDialogType.TERMS },
                     )
                 }
@@ -122,7 +119,6 @@ fun AboutPage(
                         title = "隐私政策",
                         icon = Icons.Default.Security,
                         badgeType = SemanticBadgeType.SYSTEM,
-                        subtitle = "本地优先、零上传承诺",
                         onClick = { activeSheet = AboutDialogType.PRIVACY },
                     )
                 }
@@ -131,7 +127,6 @@ fun AboutPage(
                         title = "开源许可",
                         icon = Icons.Default.Code,
                         badgeType = SemanticBadgeType.SYSTEM,
-                        subtitle = "第三方开源组件声明",
                         onClick = { activeSheet = AboutDialogType.LICENSES },
                     )
                 }
@@ -231,13 +226,6 @@ private fun BrandHero(versionName: String) {
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-
-        // 一句使命
-        Text(
-            text = "记录每一笔，理清每一分",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

@@ -164,7 +164,6 @@ internal fun RuleEditSheet(
                                 listOf(
                                     TransactionType.EXPENSE.name to "支出",
                                     TransactionType.INCOME.name to "收入",
-                                    TransactionType.TRANSFER.name to "转账",
                                 ).forEach { (typeVal, typeLabel) ->
                                     FilterChip(
                                         selected = conditionValue == typeVal,

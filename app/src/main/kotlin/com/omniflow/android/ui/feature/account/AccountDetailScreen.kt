@@ -213,6 +213,7 @@ internal fun AccountDetailScreen(
     if (showEditSheet && account != null) {
         AccountSheet(
             account = account,
+            roles = state.roles,
             onDismiss = { showEditSheet = false },
             onDelete = { id ->
                 viewModel.deleteAccount(id) {
@@ -220,7 +221,7 @@ internal fun AccountDetailScreen(
                     onBack()
                 }
             },
-            onSave = { name, type, icon, card, note, balance, included, role, creditLimit, availableLimit ->
+            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit ->
                 viewModel.updateAccount(
                     id = account.id,
                     name = name,
@@ -230,7 +231,7 @@ internal fun AccountDetailScreen(
                     note = note,
                     balance = balance,
                     includeInTotalAssets = included,
-                    role = role,
+                    roleId = roleId,
                     creditLimit = creditLimit,
                     availableLimit = availableLimit,
                 )

@@ -13,11 +13,14 @@ import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
 import com.omniflow.core.domain.model.ReconciliationEntry
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.repository.AccountRepository
+import com.omniflow.core.domain.repository.AccountRoleRepository
 import com.omniflow.core.domain.repository.ReconciliationRepository
 import com.omniflow.core.domain.util.UuidGenerator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
@@ -28,53 +31,61 @@ class SqlDelightReconciliationFacade(
     private val reconciliationRepository: ReconciliationRepository,
     private val accountRepository: AccountRepository,
     private val database: OmniFlowDatabase? = null,
+    private val accountRoleRepository: AccountRoleRepository? = null,
     private val ids: UuidGenerator = UuidGenerator(),
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReconciliationFacade {
 
-    private fun observeChronologicalSnapshots(role: AccountRole?): Flow<Result<Map<String, PeriodReconciliationSnapshot>>> =
+    private fun observeRoles(): Flow<List<AccountRole>> =
+        accountRoleRepository?.observeActiveRoles() ?: flowOf(AccountRole.DefaultRoles)
+
+    private fun observeChronologicalSnapshots(roleId: RoleId?): Flow<Result<Pair<List<AccountRole>, Map<String, PeriodReconciliationSnapshot>>>> =
         combine(
             reconciliationRepository.observeAllEntries(),
             reconciliationRepository.observeAllMetas(),
-        ) { allEntries, allMetas ->
+            observeRoles(),
+        ) { allEntries, allMetas, roles ->
             runCatching {
                 val activeIds = accountRepository.activeAccounts()
                     .asSequence()
                     .filter { it.deletedAt == null }
                     .map { it.id }
                     .toSet()
-                ReconciliationCalculator.computeChronologicalSnapshots(
+                val snapshots = ReconciliationCalculator.computeChronologicalSnapshots(
                     allEntries = allEntries,
                     allMetas = allMetas.associateBy { it.period },
-                    role = role,
+                    roleId = roleId,
                     now = now,
                     activeAccountIds = activeIds,
+                    roles = roles,
                 )
+                roles to snapshots
             }
         }
 
-    override fun observeAnnualReport(year: Int, role: AccountRole?): Flow<Result<ReconciliationAnnualReport>> =
-        observeChronologicalSnapshots(role).map { snapshotsResult ->
-            snapshotsResult.map { snapshots ->
+    override fun observeAnnualReport(year: Int, roleId: RoleId?): Flow<Result<ReconciliationAnnualReport>> =
+        observeChronologicalSnapshots(roleId).map { result ->
+            result.map { (roles, snapshots) ->
                 ReconciliationCalculator.buildAnnualReport(
                     year = year,
-                    role = role,
+                    roleId = roleId,
                     periodSnapshots = snapshots,
                     now = now,
+                    roles = roles,
                 )
             }
         }
 
-    override fun observePeriodSnapshot(period: String, role: AccountRole?): Flow<Result<PeriodReconciliationSnapshot?>> =
-        observeChronologicalSnapshots(role).map { snapshotsResult ->
-            snapshotsResult.map { snapshots ->
-                snapshots[period] ?: ReconciliationCalculator.emptySnapshot(period, now)
+    override fun observePeriodSnapshot(period: String, roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>> =
+        observeChronologicalSnapshots(roleId).map { result ->
+            result.map { (roles, snapshots) ->
+                snapshots[period] ?: ReconciliationCalculator.emptySnapshot(period, now, roles)
             }
         }
 
-    override fun observeLatestSnapshot(role: AccountRole?): Flow<Result<PeriodReconciliationSnapshot?>> =
-        observeChronologicalSnapshots(role).map { snapshotsResult ->
-            snapshotsResult.map { snapshots ->
+    override fun observeLatestSnapshot(roleId: RoleId?): Flow<Result<PeriodReconciliationSnapshot?>> =
+        observeChronologicalSnapshots(roleId).map { result ->
+            result.map { (_, snapshots) ->
                 snapshots.values
                     .filter(ReconciliationCalculator::isRecordedSnapshot)
                     .maxByOrNull { it.period }
@@ -86,7 +97,7 @@ class SqlDelightReconciliationFacade(
             reconciliationRepository.observeAllEntries(),
             reconciliationRepository.observeAllMetas(),
         ) { entries, metas ->
-            (entries.map { it.period } + metas.filter { it.husbandIncome.minor > 0 || it.wifeIncome.minor > 0 }.map { it.period })
+            (entries.map { it.period } + metas.filter { it.totalIncome.minor > 0L }.map { it.period })
                 .distinct()
                 .sortedDescending()
         }
@@ -131,7 +142,7 @@ class SqlDelightReconciliationFacade(
                     deposit_minor = entry.deposit.minor,
                     investment_minor = entry.investment.minor,
                     profit_loss_minor = entry.profitLoss.minor,
-                    owner_role = entry.ownerRole.name,
+                    owner_role = entry.ownerRole,
                     created_at = entry.createdAt.toEpochMilliseconds(),
                 )
             }
@@ -167,7 +178,7 @@ class SqlDelightReconciliationFacade(
                         deposit_minor = entry.deposit.minor,
                         investment_minor = entry.investment.minor,
                         profit_loss_minor = entry.profitLoss.minor,
-                        owner_role = entry.ownerRole.name,
+                        owner_role = entry.ownerRole,
                         created_at = entry.createdAt.toEpochMilliseconds(),
                     )
                 }
@@ -181,9 +192,7 @@ class SqlDelightReconciliationFacade(
     override suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference> = runCatching {
         val db = database ?: return@runCatching MonthlyLedgerIncomeReference(
             period = period,
-            husbandIncome = Money.Zero,
-            wifeIncome = Money.Zero,
-            familyIncome = Money.Zero,
+            roleIncomes = emptyMap(),
         )
         val parts = period.split("-")
         val year = parts.getOrNull(0)?.toIntOrNull() ?: error("无效账期: $period")
@@ -193,34 +202,25 @@ class SqlDelightReconciliationFacade(
         val startMs = startDate.atStartOfDayIn(AppTimeZone).toEpochMilliseconds()
         val endMs = nextMonthDate.atStartOfDayIn(AppTimeZone).toEpochMilliseconds()
 
-        var husbandMinor = 0L
-        var wifeMinor = 0L
-        var familyMinor = 0L
+        val totals = mutableMapOf<RoleId, Long>()
         db.transactionQueries.monthlyIncomeByRole(startMs, endMs).executeAsList().forEach { row ->
-            when (AccountRole.fromString(row.owner_role)) {
-                AccountRole.HUSBAND -> husbandMinor += row.total_minor
-                AccountRole.WIFE -> wifeMinor += row.total_minor
-                AccountRole.FAMILY -> familyMinor += row.total_minor
-            }
+            val rId = AccountRole.normalizeId(row.owner_role)
+            totals[rId] = (totals[rId] ?: 0L) + row.total_minor
         }
         MonthlyLedgerIncomeReference(
             period = period,
-            husbandIncome = Money(husbandMinor),
-            wifeIncome = Money(wifeMinor),
-            familyIncome = Money(familyMinor),
+            roleIncomes = totals.mapValues { (_, minor) -> Money(minor) },
         )
     }
 
     override suspend fun updateMonthlyMeta(
         period: String,
-        husbandIncome: Money,
-        wifeIncome: Money,
+        roleIncomes: Map<RoleId, Money>,
         notes: String,
     ): Result<Unit> = runCatching {
         val meta = MonthlyReconciliationMeta(
             period = period,
-            husbandIncome = husbandIncome,
-            wifeIncome = wifeIncome,
+            roleIncomes = roleIncomes.filterValues { it.minor != 0L },
             notes = notes,
             updatedAt = now(),
         )
@@ -237,8 +237,7 @@ class SqlDelightReconciliationFacade(
         } else {
             MonthlyReconciliationMeta(
                 period = period,
-                husbandIncome = Money.Zero,
-                wifeIncome = Money.Zero,
+                roleIncomes = emptyMap(),
                 notes = notes,
                 updatedAt = now(),
             )

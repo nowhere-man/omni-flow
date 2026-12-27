@@ -10,7 +10,7 @@ class AccountDebtAndRoleTest {
         balance: Money,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
-        ownerRole: AccountRole = AccountRole.HUSBAND,
+        ownerRole: RoleId = AccountRole.DEFAULT_HUSBAND_ID,
     ) = Account(
         id = "test-acc",
         name = "测试账户",
@@ -112,29 +112,14 @@ class AccountDebtAndRoleTest {
     }
 
     @Test
-    fun testAccountRoleFromStringTolerance() {
-        // Husband matches
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("HUSBAND"))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("husband"))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("  Husband  "))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("丈夫"))
-
-        // Wife matches
-        assertEquals(AccountRole.WIFE, AccountRole.fromString("WIFE"))
-        assertEquals(AccountRole.WIFE, AccountRole.fromString("wife"))
-        assertEquals(AccountRole.WIFE, AccountRole.fromString("妻子"))
-        assertEquals(AccountRole.WIFE, AccountRole.fromString("女主人"))
-
-        // Family matches
-        assertEquals(AccountRole.FAMILY, AccountRole.fromString("FAMILY"))
-        assertEquals(AccountRole.FAMILY, AccountRole.fromString("family"))
-        assertEquals(AccountRole.FAMILY, AccountRole.fromString("家庭"))
-        assertEquals(AccountRole.FAMILY, AccountRole.fromString("家庭公用"))
-
-        // Fallback to HUSBAND on null, empty, unknown
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString(null))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString(""))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("   "))
-        assertEquals(AccountRole.HUSBAND, AccountRole.fromString("unknown_role"))
+    fun testAccountRoleNormalizeId() {
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, AccountRole.normalizeId("HUSBAND"))
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, AccountRole.normalizeId("  HUSBAND  "))
+        assertEquals(AccountRole.DEFAULT_WIFE_ID, AccountRole.normalizeId("WIFE"))
+        assertEquals(AccountRole.DEFAULT_FAMILY_ID, AccountRole.normalizeId("FAMILY"))
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, AccountRole.normalizeId(null))
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, AccountRole.normalizeId(""))
+        assertEquals(AccountRole.DEFAULT_HUSBAND_ID, AccountRole.normalizeId("   "))
+        assertEquals("custom_role_1", AccountRole.normalizeId("custom_role_1"))
     }
 }

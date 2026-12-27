@@ -4,9 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,54 +19,51 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.surfaceInset
 
 /**
- * 记账专属 4x4 纯净数字与算符键盘。
- * 操作按钮（完成/再记）已按 M3 Expressive 规范解耦拆离至独立操作区。
+ * 记账专属 4x4 紧凑数字键盘（与「保存再记」「完成」整合，省去底部独立按钮行）。
  */
 @Composable
 fun EditorKeypad(
-    enabled: Boolean,
+    isSaving: Boolean,
     onKey: (String) -> Unit,
+    onSaveAgain: () -> Unit,
+    onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
     val rows = listOf(
         listOf("1", "2", "3", "+"),
         listOf("4", "5", "6", "-"),
-        listOf("7", "8", "9", "退格"),
-        listOf(".", "0", "C", "="),
+        listOf("7", "8", "9", "保存再记"),
+        listOf(".", "0", "退格", "完成"),
     )
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         rows.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 row.forEach { key ->
-                    val isOperator = key in listOf("+", "-", "*", "/", "C", "退格", "=")
-                    val color = if (isOperator) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        surfaceInset()
+                    val isDone = key == "完成"
+                    val isSecondaryAction = key == "保存再记" || key == "+" || key == "-" || key == "退格"
+                    val containerColor = when {
+                        isDone -> MaterialTheme.colorScheme.primary
+                        isSecondaryAction -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        else -> MaterialTheme.colorScheme.surface
                     }
-                    val contentColor = if (isOperator) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    val contentColor = when {
+                        isDone -> MaterialTheme.colorScheme.onPrimary
+                        else -> MaterialTheme.colorScheme.onSurface
                     }
 
                     val keyDescription = when (key) {
                         "+" -> "加"
                         "-" -> "减"
-                        "=" -> "计算结果"
-                        "C" -> "清空金额"
                         "退格" -> "退格删除"
                         "." -> "小数点"
                         else -> key
@@ -75,26 +72,30 @@ fun EditorKeypad(
                     Surface(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onKey(key)
+                            when (key) {
+                                "保存再记" -> onSaveAgain()
+                                "完成" -> onDone()
+                                else -> onKey(key)
+                            }
                         },
-                        enabled = enabled,
+                        enabled = !isSaving,
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(50.dp)
                             .semantics { contentDescription = keyDescription },
-                        shape = MaterialTheme.shapes.small,
-                        color = color,
+                        shape = RoundedCornerShape(10.dp),
+                        color = containerColor,
                         contentColor = contentColor,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = key,
-                                style = if (key == "退格" || key == "C") {
-                                    MaterialTheme.typography.titleSmall
-                                } else {
-                                    MaterialTheme.typography.titleLarge
+                                text = if (isDone && isSaving) "保存中" else key,
+                                style = when (key) {
+                                    "保存再记", "退格" -> MaterialTheme.typography.titleSmall
+                                    "完成" -> MaterialTheme.typography.titleMedium
+                                    else -> MaterialTheme.typography.titleLarge
                                 },
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = if (isDone) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     }

@@ -47,7 +47,7 @@ class SqlDelightBackupStore(
                 "transactions" to JsonArray(queries.allTransactionsForBackup().executeAsList().map { row(
                     it.id, it.ledger_id, it.account_id, it.category_id, it.amount_minor, it.type,
                     it.occurred_at, it.note, it.is_excluded, it.external_source, it.external_id,
-                    it.created_at, it.updated_at, it.deleted_at, it.target_account_id,
+                    it.created_at, it.updated_at, it.deleted_at,
                 ) }),
                 "rules" to JsonArray(queries.allRulesForBackup().executeAsList().map { row(
                     it.id, it.ledger_id, it.name, it.condition_type, it.condition_value, it.action_type,
@@ -73,8 +73,11 @@ class SqlDelightBackupStore(
                     it.owner_role, it.created_at,
                 ) }),
                 "monthlyReconciliationMetas" to JsonArray(queries.allMonthlyReconciliationMetasForBackup().executeAsList().map { row(
-                    it.period, it.husband_income_minor, it.wife_income_minor, it.notes,
+                    it.period, it.role_incomes_json, it.notes,
                     it.created_at, it.updated_at,
+                ) }),
+                "accountRoles" to JsonArray(queries.allAccountRolesForBackup().executeAsList().map { row(
+                    it.id, it.name, it.sort_order, it.created_at, it.updated_at, it.deleted_at,
                 ) }),
             ),
         ).toString()
@@ -105,6 +108,7 @@ class SqlDelightBackupStore(
             queries.clearLedgers()
             queries.clearReminders()
             queries.clearAppPreferences()
+            queries.clearAccountRoles()
 
             root.rows("ledgers").forEach { element -> element.jsonArray.let { values ->
                 queries.restoreLedger(values.text(0), values.text(1), values.nullableText(2), values.long(3), values.long(4), values.nullableLong(5))
@@ -155,7 +159,7 @@ class SqlDelightBackupStore(
                 queries.restoreTransaction(
                     values.text(0), values.text(1), values.text(2), values.text(3), values.long(4), values.text(5),
                     values.long(6), values.nullableText(7), values.long(8), values.nullableText(9), values.nullableText(10),
-                    values.long(11), values.long(12), values.nullableLong(13), values.nullableText(14),
+                    values.long(11), values.long(12), values.nullableLong(13),
                 )
             } }
             root.rows("transactionTags").forEach { element -> element.jsonArray.let { values ->
@@ -198,11 +202,20 @@ class SqlDelightBackupStore(
             root.rows("monthlyReconciliationMetas").forEach { element -> element.jsonArray.let { values ->
                 queries.restoreMonthlyReconciliationMeta(
                     period = values.text(0),
-                    husband_income_minor = values.long(1),
-                    wife_income_minor = values.long(2),
-                    notes = values.text(3),
-                    created_at = values.long(4),
-                    updated_at = values.long(5),
+                    role_incomes_json = values.text(1),
+                    notes = values.text(2),
+                    created_at = values.long(3),
+                    updated_at = values.long(4),
+                )
+            } }
+            root.rows("accountRoles").forEach { element -> element.jsonArray.let { values ->
+                queries.restoreAccountRole(
+                    id = values.text(0),
+                    name = values.text(1),
+                    sort_order = values.long(2),
+                    created_at = values.long(3),
+                    updated_at = values.long(4),
+                    deleted_at = values.nullableLong(5),
                 )
             } }
         }

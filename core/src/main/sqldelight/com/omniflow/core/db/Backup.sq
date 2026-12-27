@@ -40,6 +40,9 @@ SELECT * FROM reconciliation_entry ORDER BY created_at, id;
 allMonthlyReconciliationMetasForBackup:
 SELECT * FROM monthly_reconciliation_meta ORDER BY period;
 
+allAccountRolesForBackup:
+SELECT * FROM account_role ORDER BY sort_order, created_at, id;
+
 clearReconciliationEntries:
 DELETE FROM reconciliation_entry;
 
@@ -88,6 +91,9 @@ DELETE FROM reminder;
 clearAppPreferences:
 DELETE FROM app_preference;
 
+clearAccountRoles:
+DELETE FROM account_role;
+
 restoreLedger:
 INSERT INTO ledger(id, name, cover_key, created_at, updated_at, deleted_at)
 VALUES (:id, :name, :cover_key, :created_at, :updated_at, :deleted_at);
@@ -121,10 +127,10 @@ VALUES (:id, :ledger_id, :name, :created_at, :updated_at, :deleted_at);
 restoreTransaction:
 INSERT INTO transaction_record(
     id, ledger_id, account_id, category_id, amount_minor, type, occurred_at, note,
-    is_excluded, external_source, external_id, created_at, updated_at, deleted_at, target_account_id
+    is_excluded, external_source, external_id, created_at, updated_at, deleted_at
 ) VALUES (
     :id, :ledger_id, :account_id, :category_id, :amount_minor, :type, :occurred_at, :note,
-    :is_excluded, :external_source, :external_id, :created_at, :updated_at, :deleted_at, :target_account_id
+    :is_excluded, :external_source, :external_id, :created_at, :updated_at, :deleted_at
 );
 
 restoreTransactionTag:
@@ -173,7 +179,11 @@ INSERT INTO reconciliation_entry(
 
 restoreMonthlyReconciliationMeta:
 INSERT INTO monthly_reconciliation_meta(
-    period, husband_income_minor, wife_income_minor, notes, created_at, updated_at
+    period, role_incomes_json, notes, created_at, updated_at
 ) VALUES (
-    :period, :husband_income_minor, :wife_income_minor, :notes, :created_at, :updated_at
+    :period, :role_incomes_json, :notes, :created_at, :updated_at
 );
+
+restoreAccountRole:
+INSERT INTO account_role(id, name, sort_order, created_at, updated_at, deleted_at)
+VALUES (:id, :name, :sort_order, :created_at, :updated_at, :deleted_at);

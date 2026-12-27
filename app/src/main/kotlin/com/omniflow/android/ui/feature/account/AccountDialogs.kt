@@ -33,6 +33,7 @@ import com.omniflow.android.ui.toMoneyOrNull
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 
@@ -40,6 +41,7 @@ import com.omniflow.core.domain.model.Money
 @Composable
 internal fun AccountSheet(
     account: Account?,
+    roles: List<AccountRole> = AccountRole.DefaultRoles,
     onDismiss: () -> Unit,
     onDelete: ((AccountId) -> Unit)? = null,
     onSave: (
@@ -50,14 +52,16 @@ internal fun AccountSheet(
         note: String?,
         balance: Money,
         included: Boolean,
-        role: AccountRole,
+        roleId: RoleId,
         creditLimit: Money,
         availableLimit: Money?,
     ) -> Unit,
 ) {
     var name by remember(account) { mutableStateOf(account?.name.orEmpty()) }
     var type by remember(account) { mutableStateOf(account?.type ?: AccountType.CASH) }
-    var role by remember(account) { mutableStateOf(account?.ownerRole ?: AccountRole.HUSBAND) }
+    var roleId by remember(account, roles) {
+        mutableStateOf(account?.ownerRole ?: roles.firstOrNull()?.id ?: AccountRole.DEFAULT_HUSBAND_ID)
+    }
     var icon by remember(account) { mutableStateOf(account?.iconKey ?: "wallet-cards") }
     var card by remember(account) { mutableStateOf(account?.cardNumber.orEmpty()) }
     var note by remember(account) { mutableStateOf(account?.note.orEmpty()) }
@@ -103,7 +107,7 @@ internal fun AccountSheet(
                     note.ifBlank { null },
                     parsedBalance,
                     included,
-                    role,
+                    roleId,
                     lim,
                     avail,
                 )
@@ -118,11 +122,11 @@ internal fun AccountSheet(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            AccountRole.entries.forEach { entry ->
+            roles.forEach { entry ->
                 FilterChip(
-                    selected = role == entry,
-                    onClick = { role = entry },
-                    label = { Text(entry.label) },
+                    selected = roleId == entry.id,
+                    onClick = { roleId = entry.id },
+                    label = { Text(entry.name) },
                 )
             }
         }

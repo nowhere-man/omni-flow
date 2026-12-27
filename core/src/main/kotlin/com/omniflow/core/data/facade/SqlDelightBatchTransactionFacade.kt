@@ -57,10 +57,6 @@ class SqlDelightBatchTransactionFacade(
 
             transactionIds.forEach { id ->
                 val existing = findActiveTransaction(id) ?: error("交易不存在或已删除: $id")
-                if (existing.type == TransactionType.TRANSFER) {
-                    skipped++
-                    return@forEach
-                }
 
                 if (existing.accountId != targetAccount) {
                     revertBalanceEffects(existing, timestamp)
@@ -94,10 +90,6 @@ class SqlDelightBatchTransactionFacade(
 
             transactionIds.forEach { id ->
                 val existing = findActiveTransaction(id) ?: error("交易不存在或已删除: $id")
-                if (existing.type == TransactionType.TRANSFER) {
-                    skipped++
-                    return@forEach
-                }
 
                 if (existing.type.name != targetCategory.type || existing.ledgerId != targetCategory.ledger_id) {
                     skipped++
@@ -139,11 +131,7 @@ class SqlDelightBatchTransactionFacade(
                     return@forEach
                 }
 
-                val resolvedCategoryId = if (existing.type == TransactionType.TRANSFER) {
-                    findOrCreateTransferCategory(targetLedgerId, timestamp)
-                } else {
-                    resolveCategoryInLedger(existing, targetLedgerId, timestamp)
-                }
+                val resolvedCategoryId = resolveCategoryInLedger(existing, targetLedgerId, timestamp)
 
                 val targetTagIds = resolveTagsInLedger(existing.tagIds, targetLedgerId, timestamp)
                 val updated = existing.copy(
@@ -220,25 +208,6 @@ class SqlDelightBatchTransactionFacade(
         }.toSet()
     }
 
-    private fun findOrCreateTransferCategory(ledgerId: String, timestamp: Long): String {
-        val existing = database.categoryQueries.activeCategoriesForLedger(ledgerId)
-            .executeAsList()
-            .firstOrNull { it.type == TransactionType.TRANSFER.name }
-        if (existing != null) return existing.id
-        val newId = ids.next()
-        database.categoryQueries.insertCategory(
-            id = newId,
-            ledger_id = ledgerId,
-            parent_id = null,
-            name = "内部转账",
-            icon_key = "arrow-left-right",
-            type = TransactionType.TRANSFER.name,
-            created_at = timestamp,
-            updated_at = timestamp,
-        )
-        return newId
-    }
-
     private fun findActiveTransaction(transactionId: TransactionId): Transaction? {
         val row = database.transactionQueries.activeTransaction(transactionId).executeAsOneOrNull() ?: return null
         return Transaction(
@@ -255,7 +224,6 @@ class SqlDelightBatchTransactionFacade(
             externalId = row.external_id,
             tagIds = database.tagQueries.tagsForTransaction(transactionId).executeAsList().toSet(),
             deletedAt = row.deleted_at?.let(Instant::fromEpochMilliseconds),
-            targetAccountId = row.target_account_id,
         )
     }
 
@@ -272,7 +240,6 @@ class SqlDelightBatchTransactionFacade(
             external_source = transaction.source?.name,
             external_id = transaction.externalId,
             updated_at = timestamp,
-            target_account_id = transaction.targetAccountId,
             id = transaction.id,
         )
     }
@@ -286,10 +253,6 @@ class SqlDelightBatchTransactionFacade(
         when (transaction.type) {
             TransactionType.INCOME -> adjustBalance(transaction.accountId, transaction.amount.minor, timestamp)
             TransactionType.EXPENSE -> adjustBalance(transaction.accountId, -transaction.amount.minor, timestamp)
-            TransactionType.TRANSFER -> {
-                adjustBalance(transaction.accountId, -transaction.amount.minor, timestamp)
-                transaction.targetAccountId?.let { adjustBalance(it, transaction.amount.minor, timestamp) }
-            }
         }
     }
 
@@ -297,10 +260,6 @@ class SqlDelightBatchTransactionFacade(
         when (transaction.type) {
             TransactionType.INCOME -> adjustBalance(transaction.accountId, -transaction.amount.minor, timestamp)
             TransactionType.EXPENSE -> adjustBalance(transaction.accountId, transaction.amount.minor, timestamp)
-            TransactionType.TRANSFER -> {
-                adjustBalance(transaction.accountId, transaction.amount.minor, timestamp)
-                transaction.targetAccountId?.let { adjustBalance(it, -transaction.amount.minor, timestamp) }
-            }
         }
     }
 

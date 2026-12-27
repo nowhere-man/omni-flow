@@ -54,7 +54,6 @@ fun AnalyticsScreen(
                 CircularProgressIndicator()
                 OmniEmptyState(
                     message = "正在生成统计分析…",
-                    subtitle = "分析收支趋势与分类占比中",
                 )
             }
         }

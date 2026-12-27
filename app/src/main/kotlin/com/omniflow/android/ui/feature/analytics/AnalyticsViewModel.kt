@@ -38,9 +38,9 @@ data class AnalyticsUiState(
     val statementTable: StatementTable? = null,
     val ledgers: List<Ledger> = emptyList(),
     val scope: LedgerScope = LedgerScope.All,
-    val rangeMode: AnalyticsRangeMode = AnalyticsRangeMode.MONTH,
+    val rangeMode: AnalyticsRangeMode = AnalyticsRangeMode.YEAR,
     val range: DateRange = analyticsRange(
-        AnalyticsRangeMode.MONTH,
+        AnalyticsRangeMode.YEAR,
         Clock.System.now().toLocalDateTime(AppTimeZone).date,
     ),
     val categoryShareType: TransactionType = TransactionType.EXPENSE,

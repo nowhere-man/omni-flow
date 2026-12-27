@@ -134,7 +134,7 @@ fun DataManagementPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "云端历史快照",
+                        "云端历史",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
@@ -158,11 +158,6 @@ fun DataManagementPage(
                     OmniEmptyState(
                         icon = Icons.Default.CloudQueue,
                         message = "暂无云端快照",
-                        subtitle = if (state.syncState.lastBackupAt == null) {
-                            "配置 WebDAV 后点击「立即备份」创建第一个云端快照"
-                        } else {
-                            "点击右上角刷新拉取云端快照"
-                        },
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }

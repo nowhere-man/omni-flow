@@ -13,35 +13,26 @@ data class AccountGroup(
  * 单一角色的授信额度与占比份额。
  */
 data class RoleCreditPortion(
-    val role: AccountRole,
+    val roleId: RoleId,
+    val roleName: String,
     val limit: Money,
     val ratio: Float,
     val percentage: Int,
 )
 
 /**
- * 家庭授信总储备及三方构成汇总。
+ * 家庭授信总储备及各角色构成汇总。
  */
 data class CreditBufferSummary(
     val totalLimit: Money,
-    val husband: RoleCreditPortion,
-    val wife: RoleCreditPortion,
-    val family: RoleCreditPortion,
+    val portions: List<RoleCreditPortion> = emptyList(),
 ) {
-    fun portionFor(role: AccountRole): RoleCreditPortion = when (role) {
-        AccountRole.HUSBAND -> husband
-        AccountRole.WIFE -> wife
-        AccountRole.FAMILY -> family
-    }
-
-    val portions: List<RoleCreditPortion> get() = listOf(husband, wife, family)
+    fun portionFor(roleId: RoleId): RoleCreditPortion? = portions.firstOrNull { it.roleId == roleId }
 
     companion object {
         val EMPTY = CreditBufferSummary(
             totalLimit = Money.Zero,
-            husband = RoleCreditPortion(AccountRole.HUSBAND, Money.Zero, 0f, 0),
-            wife = RoleCreditPortion(AccountRole.WIFE, Money.Zero, 0f, 0),
-            family = RoleCreditPortion(AccountRole.FAMILY, Money.Zero, 0f, 0),
+            portions = emptyList(),
         )
     }
 }
@@ -68,11 +59,6 @@ object AccountAggregator {
     /**
      * 计算净资产汇总（资产、负债、净资产）。
      * 仅统计 includeInTotalAssets 为 true 且未软删除的账户。
-     *
-     * 全应用唯一口径：
-     * - 负债：统一取 account.debt（信用卡基于 creditLimit - availableLimit 或负余额透支；其他账户取负余额透支）。
-     * - 资产：信用卡不计入资产（避免授信额度或溢缴款虚增资产），其他账户（储蓄卡、现金、钱包、投资等）正余额计入资产。
-     * - 净资产 = 资产 - 负债。
      */
     fun calculateSummary(accounts: List<Account>): AccountSummary {
         val included = accounts.filter { it.includeInTotalAssets && it.deletedAt == null }
@@ -101,60 +87,45 @@ object AccountAggregator {
     }
 
     /**
-     * 计算丈夫、妻子、家庭公用三方授信储备及各自占比。
-     * 各自占比独立计算（各自额度 / 三方总额），当总额度为 0 时比例与百分比均为 0。
+     * 计算各角色授信储备及各自占比。
      */
     fun calculateCreditPortions(
-        husbandLimit: Money,
-        wifeLimit: Money,
-        familyLimit: Money,
+        roleLimits: List<Pair<AccountRole, Money>>,
     ): CreditBufferSummary {
-        val totalMinor = husbandLimit.minor + wifeLimit.minor + familyLimit.minor
-        val (hRatio, wRatio, fRatio) = if (totalMinor > 0) {
-            val totalDouble = totalMinor.toDouble()
-            Triple(
-                (husbandLimit.minor / totalDouble).toFloat(),
-                (wifeLimit.minor / totalDouble).toFloat(),
-                (familyLimit.minor / totalDouble).toFloat(),
+        val totalMinor = roleLimits.sumOf { it.second.minor }
+        val portions = roleLimits.map { (role, limit) ->
+            val ratio = if (totalMinor > 0L) (limit.minor.toDouble() / totalMinor.toDouble()).toFloat() else 0f
+            val percentage = kotlin.math.round(ratio * 100).toInt()
+            RoleCreditPortion(
+                roleId = role.id,
+                roleName = role.name,
+                limit = limit,
+                ratio = ratio,
+                percentage = percentage,
             )
-        } else {
-            Triple(0f, 0f, 0f)
         }
-
-        val hPercent = kotlin.math.round(hRatio * 100).toInt()
-        val wPercent = kotlin.math.round(wRatio * 100).toInt()
-        val fPercent = kotlin.math.round(fRatio * 100).toInt()
-
         return CreditBufferSummary(
             totalLimit = Money(totalMinor),
-            husband = RoleCreditPortion(AccountRole.HUSBAND, husbandLimit, hRatio, hPercent),
-            wife = RoleCreditPortion(AccountRole.WIFE, wifeLimit, wRatio, wPercent),
-            family = RoleCreditPortion(AccountRole.FAMILY, familyLimit, fRatio, fPercent),
+            portions = portions,
         )
     }
 
     /**
-     * 从账户列表提取信用卡并聚合三方授信储备及占比。
+     * 从账户列表提取信用卡并按动态角色聚合授信储备及占比。
      * 仅统计 type == CREDIT_CARD 且未软删除的账户。
      */
-    fun calculateCreditBuffer(accounts: List<Account>): CreditBufferSummary {
+    fun calculateCreditBuffer(
+        accounts: List<Account>,
+        roles: List<AccountRole> = AccountRole.DefaultRoles,
+    ): CreditBufferSummary {
         val activeCreditCards = accounts.filter { it.type == AccountType.CREDIT_CARD && it.deletedAt == null }
-        var hMinor = 0L
-        var wMinor = 0L
-        var fMinor = 0L
+        val limitByRole = mutableMapOf<RoleId, Long>()
         for (a in activeCreditCards) {
-            val limit = a.creditLimit.minor
-            when (a.ownerRole) {
-                AccountRole.HUSBAND -> hMinor += limit
-                AccountRole.WIFE -> wMinor += limit
-                AccountRole.FAMILY -> fMinor += limit
-            }
+            limitByRole[a.ownerRole] = (limitByRole[a.ownerRole] ?: 0L) + a.creditLimit.minor
         }
-        return calculateCreditPortions(
-            husbandLimit = Money(hMinor),
-            wifeLimit = Money(wMinor),
-            familyLimit = Money(fMinor),
-        )
+        val effectiveRoles = resolveEffectiveRoles(roles, limitByRole.keys)
+        val pairs = effectiveRoles.map { role -> role to Money(limitByRole[role.id] ?: 0L) }
+        return calculateCreditPortions(pairs)
     }
 
     /**
@@ -162,10 +133,11 @@ object AccountAggregator {
      */
     fun buildAssetOverview(
         allAccounts: List<Account>,
-        role: AccountRole?,
+        roleId: RoleId?,
+        roles: List<AccountRole> = AccountRole.DefaultRoles,
     ): AssetOverview {
         val activeAll = allAccounts.filter { it.deletedAt == null }
-        val roleScoped = if (role == null) activeAll else activeAll.filter { it.ownerRole == role }
+        val roleScoped = if (roleId == null) activeAll else activeAll.filter { it.ownerRole == roleId }
         val included = roleScoped.filter { it.includeInTotalAssets }
         val excluded = roleScoped.filterNot { it.includeInTotalAssets }
 
@@ -184,7 +156,6 @@ object AccountAggregator {
         val totalCreditLimit = Money(creditCards.sumOf { it.creditLimit.minor })
         val totalDebt = summary.liabilities
 
-        // Asset composition breakdown (each positive asset type + liabilities)
         val totalVolumeMinor = summary.assets.minor + totalDebt.minor
         val breakdown = buildList {
             val typeOrder = listOf(
@@ -226,8 +197,9 @@ object AccountAggregator {
 
         // Per-role comparison across all included accounts (regardless of active role filter)
         val allIncluded = activeAll.filter { it.includeInTotalAssets }
-        val rawRoleSummaries = AccountRole.entries.map { r ->
-            val rAccounts = allIncluded.filter { it.ownerRole == r }
+        val effectiveRoles = resolveEffectiveRoles(roles, allIncluded.map { it.ownerRole }.toSet())
+        val rawRoleSummaries = effectiveRoles.map { r ->
+            val rAccounts = allIncluded.filter { it.ownerRole == r.id }
             val rSummary = calculateSummary(rAccounts)
             r to rSummary
         }
@@ -240,7 +212,8 @@ object AccountAggregator {
                     s.netAssets.minor.toFloat() / positiveNetTotal.toFloat()
                 } else 0f
                 RoleAssetBreakdown(
-                    role = r,
+                    roleId = r.id,
+                    roleName = r.name,
                     assets = s.assets,
                     liabilities = s.liabilities,
                     netAssets = s.netAssets,
@@ -269,6 +242,24 @@ object AccountAggregator {
             roleBreakdowns = roleBreakdowns,
         )
     }
+
+    internal fun resolveEffectiveRoles(
+        roles: List<AccountRole>,
+        referencedRoleIds: Set<RoleId>,
+    ): List<AccountRole> {
+        val knownIds = roles.map { it.id }.toSet()
+        val extras = referencedRoleIds
+            .filter { it !in knownIds }
+            .sorted()
+            .mapIndexed { idx, id ->
+                AccountRole(
+                    id = id,
+                    name = AccountRole.displayNameFor(id, roles),
+                    sortOrder = roles.size + idx,
+                )
+            }
+        return roles + extras
+    }
 }
 
 data class AssetBreakdownItem(
@@ -280,7 +271,8 @@ data class AssetBreakdownItem(
 )
 
 data class RoleAssetBreakdown(
-    val role: AccountRole,
+    val roleId: RoleId,
+    val roleName: String,
     val assets: Money,
     val liabilities: Money,
     val netAssets: Money,

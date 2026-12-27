@@ -52,6 +52,6 @@ class SqlDelightAppPreferenceFacadeTest {
         assertEquals(ThemeColor.MIST_BLUE, prefs.themeColor)
         assertEquals(TransactionDetailDisplayMode.CARD, prefs.transactionDetailDisplayMode)
         assertEquals(null, prefs.syncTarget)
-        assertEquals(10, prefs.backupRetention)
+        assertEquals(5, prefs.backupRetention)
     }
 }

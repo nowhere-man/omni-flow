@@ -201,7 +201,7 @@ internal fun LedgerDetailSheet(
                 ) {
                     Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("封面工坊 (纹样与自定义图)")
+                    Text("封面工坊")
                 }
 
                 OutlinedButton(

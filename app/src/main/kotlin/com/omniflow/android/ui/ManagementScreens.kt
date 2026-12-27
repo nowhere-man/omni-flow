@@ -8,7 +8,6 @@ import com.omniflow.core.domain.model.TransactionType
 internal val TransactionType.label: String get() = when (this) {
     TransactionType.EXPENSE -> "支出"
     TransactionType.INCOME -> "收入"
-    TransactionType.TRANSFER -> "转账"
 }
 
 internal val ReminderType.label: String get() = when (this) {

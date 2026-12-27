@@ -15,7 +15,7 @@ object LedgerAggregator {
 
     /**
      * 计算账本的交易笔数与周期收支汇总。
-     * 规则：排除已软删除与标记为排除的交易；内部转账（TRANSFER）不计入收入与支出。
+     * 规则：排除已软删除与标记为排除的交易。
      */
     fun calculateOverview(transactions: List<Transaction>): LedgerOverview {
         val active = transactions.filter { it.deletedAt == null && !it.isExcluded }
@@ -27,7 +27,6 @@ object LedgerAggregator {
             when (tx.type) {
                 TransactionType.INCOME -> incomeMinor += tx.amount.minor
                 TransactionType.EXPENSE -> expenseMinor += tx.amount.minor
-                TransactionType.TRANSFER -> Unit
             }
         }
         return LedgerOverview(

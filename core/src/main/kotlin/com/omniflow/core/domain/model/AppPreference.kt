@@ -14,7 +14,7 @@ object AppPreferenceKey {
     internal const val InitialDataSeeded = "initial_data_seeded"
 }
 
-const val DEFAULT_BACKUP_RETENTION = 10L
+const val DEFAULT_BACKUP_RETENTION = 5L
 
 enum class TransactionDetailDisplayMode { LIST, CARD }
 

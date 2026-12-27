@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.android.ui.feature.ledger.OmniLedgerBadge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,10 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.omniflow.android.ui.designsystem.tokens.CategoryIconOption
-import com.omniflow.android.ui.designsystem.tokens.OmniColorTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import androidx.compose.ui.text.font.FontWeight
@@ -81,52 +80,18 @@ internal fun IconPickerGrid(
     }
 }
 
-internal data class LedgerCover(val key: String, val label: String, val start: Color, val end: Color, val iconKey: String)
-
-/**
- * 内置账本封面。存的仍然是 [Ledger.coverKey] 这个字符串，
- * 所以不需要图片存储、也不影响备份恢复；以前这里是让用户手输 key 的裸文本框。
- */
-internal val LedgerCovers = listOf(
-    LedgerCover("cover-daily", "日常", OmniColorTokens.LedgerCoverDailyStart, OmniColorTokens.LedgerCoverDailyEnd, "shopping-bag"),
-    LedgerCover("cover-family", "家庭", OmniColorTokens.LedgerCoverFamilyStart, OmniColorTokens.LedgerCoverFamilyEnd, "house"),
-    LedgerCover("cover-travel", "旅行", OmniColorTokens.LedgerCoverTravelStart, OmniColorTokens.LedgerCoverTravelEnd, "plane"),
-    LedgerCover("cover-work", "工作", OmniColorTokens.LedgerCoverWorkStart, OmniColorTokens.LedgerCoverWorkEnd, "briefcase-business"),
-    LedgerCover("cover-study", "学习", OmniColorTokens.LedgerCoverStudyStart, OmniColorTokens.LedgerCoverStudyEnd, "books"),
-    LedgerCover("cover-car", "爱车", OmniColorTokens.LedgerCoverCarStart, OmniColorTokens.LedgerCoverCarEnd, "car"),
-    LedgerCover("cover-fitness", "健康", OmniColorTokens.LedgerCoverFitnessStart, OmniColorTokens.LedgerCoverFitnessEnd, "fitness"),
-    LedgerCover("cover-invest", "理财", OmniColorTokens.LedgerCoverInvestStart, OmniColorTokens.LedgerCoverInvestEnd, "chart-line"),
-)
-
-internal fun ledgerCover(coverKey: String?): LedgerCover =
-    LedgerCovers.firstOrNull { it.key == coverKey } ?: LedgerCovers.first()
-
-/** 治愈缺陷 8.2：账本小图标全场景统一为圆形徽章，取缔方角。 */
-@Composable
-internal fun LedgerCoverBox(
-    coverKey: String?,
-    modifier: Modifier = Modifier,
-    iconSize: Int = 24,
-) {
-    OmniLedgerBadge(
-        coverKey = coverKey,
-        modifier = modifier,
-        iconSize = iconSize.dp,
-    )
-}
-
-/** 分类/标签/规则页顶部的账本选择条，取代原来那个裸 ValueMenu。 */
+/** 分类/标签/规则页顶部的账本选择条，点击弹出账本封面选择器。 */
 @Composable
 internal fun LedgerPickerBar(
     ledgers: List<Ledger>,
     selectedId: String?,
     onSelected: (String) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
     val selected = ledgers.firstOrNull { it.id == selectedId }
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Surface(
-            onClick = { expanded = true },
+            onClick = { showPicker = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(OmniRadius.medium),
             color = surfaceCard(),
@@ -136,32 +101,29 @@ internal fun LedgerPickerBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (selected != null) {
-                    LedgerCoverBox(selected.coverKey, Modifier.size(32.dp), iconSize = 18)
+                    OmniLedgerBadge(selected.coverKey, Modifier.size(32.dp), ledgerId = selected.id, iconSize = 18.dp)
                 } else {
                     Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(24.dp), tint = mutedContent())
                 }
                 Spacer(Modifier.size(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("当前账本", style = OmniText.caption, color = mutedContent())
-                    Text(
-                        selected?.name ?: "选择账本",
-                        style = OmniText.titleRow,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    selected?.name ?: "选择账本",
+                    style = OmniText.titleRow,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Icon(Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp), tint = mutedContent())
             }
         }
-        androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            ledgers.forEach { ledger ->
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(ledger.name) },
-                    onClick = { expanded = false; onSelected(ledger.id) },
-                    leadingIcon = { LedgerCoverBox(ledger.coverKey, Modifier.size(28.dp), iconSize = 16) },
-                )
-            }
-        }
+    }
+    if (showPicker) {
+        LedgerCoverPickerSheet(
+            ledgers = ledgers,
+            selectedLedgerId = selectedId,
+            onSelectLedger = { onSelected(it.id) },
+            onDismiss = { showPicker = false },
+        )
     }
 }
 

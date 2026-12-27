@@ -81,7 +81,7 @@ internal fun LedgerListScreen(
         if (state.ledgers.isEmpty()) {
             OmniEmptyState(
                 status = "暂无账本",
-                value = "创建一本专属账本，开始记录清晰有度的生活",
+                value = "",
                 actionLabel = "新建账本",
                 onAction = { showNewSheet = true },
             )

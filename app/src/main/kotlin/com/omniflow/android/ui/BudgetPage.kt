@@ -108,7 +108,7 @@ internal fun BudgetPage(
                     if (overall == null) {
                         OmniEmptyState(
                             status = "未设置总预算",
-                            value = "设置每月总预算，盯住整体开销并提供每日可用建议",
+                            value = "",
                             actionLabel = "设置总预算",
                             onAction = { creating = true },
                             modifier = Modifier.padding(top = 16.dp),

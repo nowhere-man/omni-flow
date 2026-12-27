@@ -47,6 +47,8 @@ import com.omniflow.android.ui.designsystem.tokens.accountTypeBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.RoleBadge
+import com.omniflow.android.ui.feature.account.roleAccentColor
+import com.omniflow.android.ui.feature.account.roleContainerColors
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -55,6 +57,7 @@ import com.omniflow.core.domain.model.AccountSnapshotItem
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.RoleReconciliationSummary
 
 /**
@@ -188,7 +191,7 @@ internal fun ReconciliationProgressCard(
 @Composable
 internal fun MonthlyScorecardHero(
     snapshot: PeriodReconciliationSnapshot,
-    selectedRole: AccountRole?,
+    selectedRoleName: String?,
     hideAmount: Boolean,
     onEditIncome: () -> Unit,
     modifier: Modifier = Modifier,
@@ -212,7 +215,7 @@ internal fun MonthlyScorecardHero(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        text = "${snapshot.period} ${selectedRole?.label ?: "家庭合并"}",
+                        text = "${snapshot.period} ${selectedRoleName ?: "家庭合并"}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -370,6 +373,7 @@ internal fun AccountSnapshotRow(
     hideAmount: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
 ) {
     val brandRes = BrandIcons.findBrandDrawable(account.iconKey, account.name)
     val badgeColors = accountTypeBadgeColors(account.type)
@@ -425,7 +429,7 @@ internal fun AccountSnapshotRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    RoleBadge(role = account.ownerRole)
+                    RoleBadge(roleId = account.ownerRole, roleName = roleName)
                 }
 
                 // Audit status pill
@@ -505,27 +509,26 @@ internal fun AccountSnapshotRow(
 }
 
 /**
- * 家庭角色对账构成卡（清晰区分流动存款、投资理财、负债欠款与净资产；角色筛选时自动聚焦）
+ * 家庭角色对账构成卡（动态呈现所有角色的流动存款、投资理财、负债欠款与净资产；角色筛选时自动聚焦）
  */
 @Composable
 internal fun RoleBreakdownCard(
     snapshot: PeriodReconciliationSnapshot,
-    selectedRole: AccountRole?,
+    selectedRoleId: RoleId?,
+    selectedRoleName: String?,
     hideAmount: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val rolesToShow = when (selectedRole) {
-        AccountRole.HUSBAND -> listOf(snapshot.husbandSummary)
-        AccountRole.WIFE -> listOf(snapshot.wifeSummary)
-        AccountRole.FAMILY -> listOf(snapshot.familySummary)
-        null -> buildList {
-            add(snapshot.husbandSummary)
-            add(snapshot.wifeSummary)
-            if (snapshot.familySummary.totalAssets.minor > 0 || snapshot.familySummary.totalLiabilities.minor > 0) {
-                add(snapshot.familySummary)
-            }
-        }
+    val rolesToShow = if (selectedRoleId != null) {
+        snapshot.summaryFor(selectedRoleId)?.let(::listOf)
+            ?: listOf(RoleReconciliationSummary.empty(selectedRoleId, selectedRoleName ?: selectedRoleId))
+    } else {
+        snapshot.roleSummaries.filter {
+            it.totalAssets.minor > 0L || it.totalLiabilities.minor > 0L || it.income.minor > 0L
+        }.ifEmpty { snapshot.roleSummaries.take(2) }
     }
+
+    if (rolesToShow.isEmpty()) return
 
     Surface(
         shape = OmniShapeTokens.card,
@@ -537,54 +540,40 @@ internal fun RoleBreakdownCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = if (selectedRole == null) "家庭成员对账构成" else "${selectedRole.label}对账构成",
+                text = if (selectedRoleName == null) "家庭成员对账构成" else "${selectedRoleName}对账构成",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
 
-            if (rolesToShow.size >= 2 && selectedRole == null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    RoleSummaryBlock(
-                        summary = rolesToShow[0],
-                        hideAmount = hideAmount,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    RoleSummaryBlock(
-                        summary = rolesToShow[1],
-                        hideAmount = hideAmount,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
-                        accentColor = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                if (rolesToShow.size > 2) {
-                    RoleSummaryBlock(
-                        summary = rolesToShow[2],
-                        hideAmount = hideAmount,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f),
-                        accentColor = MaterialTheme.colorScheme.secondary,
+            rolesToShow.chunked(2).forEach { pair ->
+                if (pair.size == 2 && selectedRoleId == null) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        pair.forEach { summary ->
+                            val (bg, _) = roleContainerColors(summary.roleId)
+                            RoleSummaryBlock(
+                                summary = summary,
+                                hideAmount = hideAmount,
+                                containerColor = bg.copy(alpha = 0.35f),
+                                accentColor = roleAccentColor(summary.roleId),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                } else {
+                    pair.forEach { summary ->
+                        val (bg, _) = roleContainerColors(summary.roleId)
+                        RoleSummaryBlock(
+                            summary = summary,
+                            hideAmount = hideAmount,
+                            containerColor = bg.copy(alpha = 0.35f),
+                            accentColor = roleAccentColor(summary.roleId),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            } else {
-                val single = rolesToShow.first()
-                val (bg, accent) = when (single.role) {
-                    AccountRole.HUSBAND -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) to MaterialTheme.colorScheme.primary
-                    AccountRole.WIFE -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f) to MaterialTheme.colorScheme.tertiary
-                    AccountRole.FAMILY -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f) to MaterialTheme.colorScheme.secondary
-                }
-                RoleSummaryBlock(
-                    summary = single,
-                    hideAmount = hideAmount,
-                    containerColor = bg,
-                    accentColor = accent,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }
@@ -606,7 +595,7 @@ private fun RoleSummaryBlock(
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            text = summary.role.label,
+            text = summary.roleName,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = accentColor,
@@ -735,7 +724,9 @@ internal fun ReconciliationNotesCard(
 @Composable
 internal fun AnnualSummaryCard(
     report: ReconciliationAnnualReport,
-    selectedRole: AccountRole?,
+    roles: List<AccountRole>,
+    selectedRoleId: RoleId?,
+    selectedRoleName: String?,
     hideAmount: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -755,7 +746,7 @@ internal fun AnnualSummaryCard(
             ) {
                 Column {
                     Text(
-                        text = "${report.year}年 ${selectedRole?.label ?: "家庭合并"}年度成绩单",
+                        text = "${report.year}年 ${selectedRoleName ?: "家庭合并"}年度成绩单",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -837,29 +828,34 @@ internal fun AnnualSummaryCard(
                 }
             }
 
-            if (selectedRole == null && (report.husbandAnnualIncome.minor > 0L || report.wifeAnnualIncome.minor > 0L)) {
+            val nonZeroAnnualIncomes = report.roleAnnualIncomes.filterValues { it.minor > 0L }
+            if (selectedRoleId == null && nonZeroAnnualIncomes.isNotEmpty()) {
                 Surface(
                     shape = OmniShapeTokens.mediumSmall,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = "${AccountRole.HUSBAND.label}全年收入 ${AccountAggregator.formatAmount(report.husbandAnnualIncome, hideAmount)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${AccountRole.WIFE.label}全年收入 ${AccountAggregator.formatAmount(report.wifeAnnualIncome, hideAmount)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        nonZeroAnnualIncomes.entries.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                pair.forEach { (rId, income) ->
+                                    Text(
+                                        text = "${AccountRole.displayNameFor(rId, roles)}全年收入 ${AccountAggregator.formatAmount(income, hideAmount)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

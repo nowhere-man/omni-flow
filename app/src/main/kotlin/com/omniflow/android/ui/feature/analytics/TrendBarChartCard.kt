@@ -96,21 +96,10 @@ fun TrendBarChartCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
-                    Text(
-                        text = "收支趋势",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    )
-                    Text(
-                        text = when (trendData.granularity) {
-                            TimeGranularity.DAY -> "每日收支并排对比"
-                            TimeGranularity.WEEK -> "每周收支并排对比"
-                            TimeGranularity.MONTH -> "每月收支并排对比"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "收支趋势",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
 
                 if (rangeMode == AnalyticsRangeMode.YEAR && onViewStatementTable != null) {
                     TextButton(

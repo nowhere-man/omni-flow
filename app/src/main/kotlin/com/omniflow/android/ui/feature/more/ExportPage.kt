@@ -278,7 +278,6 @@ fun ExportPage(
                                         null to "全部类型",
                                         TransactionType.EXPENSE to "支出",
                                         TransactionType.INCOME to "收入",
-                                        TransactionType.TRANSFER to "转账",
                                     ).forEach { (type, label) ->
                                         FilterChip(
                                             selected = exportType == type,
