@@ -10,6 +10,7 @@ import com.omniflow.core.data.repository.SqlDelightRuleRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionDedupeRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionRepository
 import com.omniflow.core.domain.model.DateRange
+import com.omniflow.core.domain.model.ImportAccountBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
@@ -318,6 +319,19 @@ class SqlDelightImportWorkflowTest {
         // 指定 forceRuleId 时对新建规则命中的条目也生效
         val forced = workflow.reapplyRules("session", forceRuleId = "rule-coffee").getOrThrow()
         assertEquals("coffee", forced.items.first { it.id == "manual" }.categoryId)
+    }
+
+    @Test
+    fun editAccountsUpdatesBatchOfPreviewItems() = runBlocking {
+        val database = seededDatabase()
+        database.accountQueries.insertAccount("card", "招行信用卡", "CREDIT_CARD", "card", "5678", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        val sessions = ImportSession()
+        val base = Instant.parse("2026-01-06T08:00:00Z")
+        sessions.create("session", "ledger", ImportFormat.MEITUAN, listOf(previewItem("a", base), previewItem("b", base)))
+        val workflow = importWorkflow(database, sessions)
+
+        val updated = workflow.editAccounts("session", ImportAccountBatchEdit(setOf("a", "b"), "card")).getOrThrow()
+        assertTrue(updated.items.all { it.accountId == "card" })
     }
 
     private fun seededDatabase() = createJvmDatabase().apply {

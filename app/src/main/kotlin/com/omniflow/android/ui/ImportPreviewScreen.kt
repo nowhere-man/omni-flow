@@ -19,8 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.rule.RuleDraft
 import com.omniflow.android.ui.feature.rule.RuleEditSheet
+import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportItemBucket
 import com.omniflow.core.domain.model.ImportPreviewItem
@@ -62,7 +64,22 @@ data class ImportDateFilterState(
     val end: LocalDate,
 )
 
-private data class PickerTarget(val itemIds: Set<String>, val title: String, val type: TransactionType)
+private data class PickerTarget(
+    val itemIds: Set<String>,
+    val title: String,
+    val type: TransactionType,
+    val expenseItemIds: Set<String>? = null,
+    val incomeItemIds: Set<String>? = null,
+) {
+    val isMixedDirection: Boolean
+        get() = !expenseItemIds.isNullOrEmpty() && !incomeItemIds.isNullOrEmpty()
+}
+
+private data class AccountPickerTarget(
+    val itemIds: Set<String>,
+    val title: String,
+    val currentAccountId: String?,
+)
 
 @Composable
 internal fun ImportPreviewSection(
@@ -84,6 +101,7 @@ internal fun ImportPreviewSection(
     // 勾选/取消勾选当前筛选下的条目时临时固定在原地（置灰/恢复），避免条目突然消失导致误触；切换筛选 Tab 后自动清空。
     var pinnedIds by remember(preview.sessionId, state.importFilter) { mutableStateOf(emptySet<String>()) }
     var picker by remember { mutableStateOf<PickerTarget?>(null) }
+    var accountPicker by remember { mutableStateOf<AccountPickerTarget?>(null) }
     var detailItemId by remember { mutableStateOf<String?>(null) }
     var showDateSheet by remember { mutableStateOf(false) }
     var ruleDraft by remember { mutableStateOf<RuleDraft?>(null) }
@@ -96,11 +114,25 @@ internal fun ImportPreviewSection(
             state.importFilter.matches(item) || item.id in pinnedIds
         }
     }
-    val accountName = remember(scoped.items, state.accounts) {
-        scoped.items.firstNotNullOfOrNull { item ->
-            state.accounts.firstOrNull { it.id == item.accountId }?.name
+    val editableScopedIds = remember(scoped.items) {
+        scoped.items
+            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .mapTo(mutableSetOf()) { it.id }
+    }
+    val accountSummary = remember(scoped.items, state.accounts) {
+        val activeItems = scoped.items.filterNot { it.isSkipped }.ifEmpty { scoped.items }
+        val accountIds = activeItems.mapNotNull { it.accountId }.distinct()
+        when {
+            state.accounts.isEmpty() -> Triple("未创建账户", true, null)
+            accountIds.isEmpty() -> Triple("选择账户", true, null)
+            accountIds.size == 1 -> {
+                val acc = state.accounts.firstOrNull { it.id == accountIds.single() }
+                Triple(acc?.name ?: "选择账户", acc == null, acc?.id)
+            }
+            else -> Triple("多个账户 (${accountIds.size})", false, null)
         }
     }
+    val canPickAccount = state.accounts.isNotEmpty() && editableScopedIds.isNotEmpty()
     val readOnly = state.importFilter == ImportFilter.EXISTING
     val allCollapsed = groups.isNotEmpty() && groups.all { it.key in collapsed.value }
 
@@ -121,9 +153,18 @@ internal fun ImportPreviewSection(
             item(key = "summary") {
                 ImportSummaryCard(
                     preview = scoped,
-                    accountName = accountName,
+                    accountLabel = accountSummary.first,
+                    accountMissing = accountSummary.second,
+                    canPickAccount = canPickAccount,
                     dateFilter = dateFilter,
                     isImporting = state.isImporting,
+                    onPickAccount = {
+                        accountPicker = AccountPickerTarget(
+                            itemIds = editableScopedIds,
+                            title = "批量设置导入账户（${editableScopedIds.size} 笔）",
+                            currentAccountId = accountSummary.third,
+                        )
+                    },
                     onOpenDateFilter = { showDateSheet = true },
                     onResuggest = viewModel::resuggestImport,
                 )
@@ -186,6 +227,7 @@ internal fun ImportPreviewSection(
                         collapsed = isCollapsed,
                         readOnly = readOnly,
                         canCreateRule = canCreateRule,
+                        canPickAccount = state.accounts.isNotEmpty(),
                         onToggleCollapse = {
                             collapsed.value = if (isCollapsed) {
                                 collapsed.value - group.key
@@ -197,12 +239,44 @@ internal fun ImportPreviewSection(
                             toggleSkipped(groupItemIds, skipped = !include)
                         },
                         onPickCategory = {
+                            val expenseIds = group.items
+                                .filter { it.type == TransactionType.EXPENSE || it.type == null }
+                                .mapTo(mutableSetOf()) { it.id }
+                            val incomeIds = group.items
+                                .filter { it.type == TransactionType.INCOME }
+                                .mapTo(mutableSetOf()) { it.id }
+                            val mixed = expenseIds.isNotEmpty() && incomeIds.isNotEmpty()
+                            val defaultType = if (mixed) {
+                                val hasPendingExpense = group.items.any {
+                                    !it.isSkipped && it.id in expenseIds && it.categoryId == null
+                                }
+                                val hasPendingIncome = group.items.any {
+                                    !it.isSkipped && it.id in incomeIds && it.categoryId == null
+                                }
+                                when {
+                                    hasPendingExpense -> TransactionType.EXPENSE
+                                    hasPendingIncome -> TransactionType.INCOME
+                                    else -> TransactionType.EXPENSE
+                                }
+                            } else {
+                                group.items.firstOrNull { !it.isSkipped }?.type
+                                    ?: group.items.firstOrNull()?.type
+                                    ?: TransactionType.EXPENSE
+                            }
                             picker = PickerTarget(
                                 itemIds = groupItemIds,
                                 title = "整组「${group.label}」",
-                                type = group.items.firstOrNull { !it.isSkipped }?.type
-                                    ?: group.items.firstOrNull()?.type
-                                    ?: TransactionType.EXPENSE,
+                                type = defaultType,
+                                expenseItemIds = expenseIds.takeIf { mixed },
+                                incomeItemIds = incomeIds.takeIf { mixed },
+                            )
+                        },
+                        onPickAccount = {
+                            val currentAccId = group.items.mapNotNull { it.accountId }.distinct().singleOrNull()
+                            accountPicker = AccountPickerTarget(
+                                itemIds = groupItemIds,
+                                title = "整组「${group.label}」改账户",
+                                currentAccountId = currentAccId,
                             )
                         },
                         onCreateRule = {
@@ -272,15 +346,48 @@ internal fun ImportPreviewSection(
     }
 
     picker?.let { target ->
+        val selectedForInitialType = if (target.isMixedDirection) {
+            val ids = if (target.type == TransactionType.EXPENSE) target.expenseItemIds else target.incomeItemIds
+            scoped.items.firstOrNull { it.id in ids.orEmpty() }?.categoryId
+        } else {
+            scoped.items.firstOrNull { it.id in target.itemIds }?.categoryId
+        }
         CategoryPickerSheet(
             title = target.title,
             categories = state.categories,
-            selectedCategoryId = scoped.items.firstOrNull { it.id in target.itemIds }?.categoryId,
+            selectedCategoryId = selectedForInitialType,
             initialType = target.type,
+            expenseLabel = target.expenseItemIds?.let { "支出 (${it.size}笔)" } ?: "支出",
+            incomeLabel = target.incomeItemIds?.let { "收入 (${it.size}笔)" } ?: "收入",
+            helperNote = if (target.isMixedDirection) {
+                "本组同时包含支出与收入，当前仅归类所选收支方向的明细，不会改写另一方向"
+            } else {
+                null
+            },
             onDismiss = { picker = null },
             onSelected = { categoryId, type ->
-                viewModel.setImportCategory(target.itemIds, categoryId, type)
+                val targetIds = if (target.isMixedDirection) {
+                    if (type == TransactionType.EXPENSE) target.expenseItemIds.orEmpty() else target.incomeItemIds.orEmpty()
+                } else {
+                    target.itemIds
+                }
+                if (targetIds.isNotEmpty()) {
+                    viewModel.setImportCategory(targetIds, categoryId, type)
+                }
                 picker = null
+            },
+        )
+    }
+
+    accountPicker?.let { target ->
+        AccountPickerSheet(
+            title = target.title,
+            accounts = state.accounts,
+            selectedAccountId = target.currentAccountId,
+            onDismiss = { accountPicker = null },
+            onSelectAccount = { account ->
+                viewModel.setImportAccount(target.itemIds, account.id)
+                accountPicker = null
             },
         )
     }

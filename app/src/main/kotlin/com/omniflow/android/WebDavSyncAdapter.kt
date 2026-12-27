@@ -95,7 +95,7 @@ class WebDavSyncAdapter internal constructor(
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .build(),
-            credentials = { WebDavCredentials.username(context) to WebDavCredentials.password(context) },
+            credentials = { WebDavCredentials.username(context) to WebDavCredentials.passwordRequired(context) },
         ),
         endpoint = { WebDavCredentials.endpoint(context) },
         connectionId = { WebDavCredentials.destinationId(context) },
@@ -157,8 +157,8 @@ class WebDavSyncAdapter internal constructor(
 
     private fun requireStatus(connection: Response, expected: Set<Int>) {
         if (connection.code in expected) return
-        val detail = connection.body?.string().orEmpty()
-        error("WebDAV ${connection.request.method} 失败：${connection.code} ${detail.take(160)}")
+        val detail = connection.body?.string().orEmpty().trim()
+        error(formatHttpError(connection.request.method, connection.code, detail, connection.priorResponse != null))
     }
 
     private fun directoryUrl(): String {
@@ -188,9 +188,9 @@ class WebDavSyncAdapter internal constructor(
         private val HREF = Regex("<[^>]*href[^>]*>(.*?)</[^>]*href>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
         suspend fun testConnection(endpoint: String, username: String, password: String): Result<Unit> = networkResult {
-            val trimmedEndpoint = endpoint.trim()
-            val trimmedUsername = username.trim()
-            val trimmedPassword = password.trim()
+            val trimmedEndpoint = sanitizeWebDavInput(endpoint)
+            val trimmedUsername = sanitizeWebDavInput(username)
+            val trimmedPassword = sanitizeWebDavInput(password)
             val client = WebDavHttpClient(
                 client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build(),
                 credentials = { trimmedUsername to trimmedPassword },
@@ -203,11 +203,28 @@ class WebDavSyncAdapter internal constructor(
                 PROPFIND_BODY.toRequestBody(),
             ).use { response ->
                 if (!response.isSuccessful && response.code != 207) {
-                    error("服务器响应状态异常：HTTP ${response.code} ${response.message}")
+                    val detail = response.body?.string().orEmpty().trim().ifEmpty { response.message }
+                    error(formatHttpError("PROPFIND", response.code, detail, response.priorResponse != null))
                 }
             }
         }
     }
+}
+
+/** 清理复制粘贴带入的不可见格式字符（零宽空格/BOM）与全角/不换行空白。 */
+internal fun sanitizeWebDavInput(value: String): String = value
+    .filterNot { it in INVISIBLE_FORMAT_CHARS }
+    .trim { it.isWhitespace() || it == '\u00A0' || it == '\u3000' }
+
+private val INVISIBLE_FORMAT_CHARS = setOf('\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF', '\r', '\n')
+
+private fun formatHttpError(method: String, code: Int, detail: String, redirected: Boolean): String = when (code) {
+    401 -> buildString {
+        append("WebDAV 认证失败（401）：请核对用户名与应用专用密码，确认无大小写错误或多余字符")
+        if (redirected) append("（请求发生了跳转，请确认地址为最终 HTTPS 地址）")
+    }
+    429 -> "WebDAV 请求过于频繁或触发登录限流（429），请暂停重试并等待一段时间后再试"
+    else -> "WebDAV $method 失败：$code ${detail.take(160)}".trim()
 }
 
 object WebDavCredentials {
@@ -220,9 +237,10 @@ object WebDavCredentials {
 
     fun save(context: Context, endpoint: String, username: String, password: String) {
         val preferences = prefs(context)
-        val directory = endpoint.trim().trimEnd('/')
+        val directory = sanitizeWebDavInput(endpoint).trimEnd('/')
         require(directory.startsWith("https://")) { "WebDAV 地址必须使用 HTTPS" }
-        val user = username.trim()
+        val user = sanitizeWebDavInput(username)
+        val secret = sanitizeWebDavInput(password)
         val sameDestination = preferences.getString("endpoint", null) == directory &&
             preferences.getString("username", null) == user
         val id = preferences.getString("destination_id", null)?.takeIf { sameDestination }
@@ -230,7 +248,7 @@ object WebDavCredentials {
             .putString("destination_id", id ?: UUID.randomUUID().toString())
             .putString("endpoint", directory)
             .putString("username", user)
-            .putString("encrypted_password", cipher.encrypt(password.trim()))
+            .putString("encrypted_password", cipher.encrypt(secret))
             .commit()
         check(saved) { "保存 WebDAV 配置失败" }
     }
@@ -238,5 +256,13 @@ object WebDavCredentials {
     fun password(context: Context): String {
         val preferences = prefs(context)
         return preferences.getString("encrypted_password", null)?.let(cipher::decrypt).orEmpty()
+    }
+
+    /** 实际发起同步请求时读取密码：若已存密文却解密失败则明确报错，避免静默发送空密码导致误报 401。 */
+    internal fun passwordRequired(context: Context): String {
+        val encrypted = prefs(context).getString("encrypted_password", null).orEmpty()
+        if (encrypted.isEmpty()) return ""
+        return runCatching { cipher.decryptRequired(encrypted) }
+            .getOrElse { error("本地保存的 WebDAV 密码无法解密，请重新输入应用授权密码并保存") }
     }
 }

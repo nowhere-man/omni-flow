@@ -1,5 +1,6 @@
 package com.omniflow.core.domain.facade
 
+import com.omniflow.core.domain.model.ImportAccountBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportCommitResult
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
@@ -17,6 +18,10 @@ interface ImportWorkflow {
     suspend fun editCategories(
         sessionId: ImportSessionId,
         edit: ImportCategoryBatchEdit,
+    ): Result<ImportPreviewState>
+    suspend fun editAccounts(
+        sessionId: ImportSessionId,
+        edit: ImportAccountBatchEdit,
     ): Result<ImportPreviewState>
     suspend fun editSkipped(
         sessionId: ImportSessionId,

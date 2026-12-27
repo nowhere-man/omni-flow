@@ -113,7 +113,6 @@ internal class AiCredentials(private val app: OmniFlowApplication) : AiSettingsB
     fun save(settings: AiSettings) {
         val json = Json.encodeToString(AiSettings.serializer(), settings)
         prefs.edit { putString("settings", cipher.encrypt(json)) }
-        app.sharedApp.sync.onAiSettingsChanged()
     }
 
     override fun restoreSettings(json: String) {

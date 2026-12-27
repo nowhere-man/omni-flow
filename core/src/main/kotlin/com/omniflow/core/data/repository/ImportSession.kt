@@ -64,6 +64,9 @@ class ImportSession {
             it.copy(type = type ?: it.type, categoryId = categoryId, categoryOrigin = ImportCategoryOrigin.USER)
         }
 
+    fun updateAccounts(sessionId: String, itemIds: Set<String>, accountId: String) =
+        update(sessionId, itemIds) { it.copy(accountId = accountId) }
+
     fun updateSkipped(sessionId: String, itemIds: Set<String>, isSkipped: Boolean) =
         update(sessionId, itemIds) { it.copy(isSkipped = isSkipped) }
 

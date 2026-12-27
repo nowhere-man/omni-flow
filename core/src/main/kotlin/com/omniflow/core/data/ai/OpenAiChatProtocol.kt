@@ -21,10 +21,17 @@ import kotlinx.serialization.json.jsonPrimitive
  * 用 kotlinx.serialization 而不是 `org.json`——后者在单测里是空壳桩，测不了。
  */
 object OpenAiChatProtocol {
-    /** 单批条目数。批次太大模型容易漏编号，太小请求次数上去了。 */
-    const val BATCH_SIZE = 40
+    /** 单批条目数。适中批次能显著减少模型漏编号和惯性重复同一分类的问题。 */
+    const val BATCH_SIZE = 25
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** 属于支付通道/泛称、无真实消费分类语义的来源分类，传给模型只会制造噪音。 */
+    private val GENERIC_SOURCE_CATEGORIES = setOf(
+        "商户消费", "扫二维码付款", "二维码收款", "转账", "微信转账",
+        "其他", "其它", "其他消费", "日常消费", "消费",
+        "快捷支付", "网上支付", "银联消费", "银联入账", "财付通", "支付宝", "微信支付",
+    )
 
     fun endpoint(baseUrl: String): String {
         val trimmed = baseUrl.trim().trimEnd('/')
@@ -88,11 +95,31 @@ object OpenAiChatProtocol {
     ): Map<String, CategoryId> {
         val body = jsonObjectOrNull(content) ?: return emptyMap()
         val byName = options.associateBy { it.name.trim().lowercase() }
+        val bySubcategory = buildMap<String, CategoryOption> {
+            options.forEach { option ->
+                option.subcategories.forEach { sub ->
+                    val normalized = sub.trim().lowercase()
+                    if (normalized.isNotEmpty()) putIfAbsent(normalized, option)
+                }
+            }
+        }
         return buildMap {
             body.forEach { (index, value) ->
                 val entry = index.trim().toIntOrNull()?.let { entries.getOrNull(it - 1) } ?: return@forEach
-                val name = (value as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() ?: return@forEach
-                val option = byName[name] ?: return@forEach
+                val rawName = (value as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (rawName.isEmpty()) return@forEach
+                // 兼容模型偶尔带回括号说明（如「餐饮（外卖）」）或二级写法（如「餐饮 - 外卖」/「餐饮/外卖」）
+                val primaryCandidate = rawName
+                    .substringBefore('（')
+                    .substringBefore('(')
+                    .substringBefore(" - ")
+                    .substringBefore('/')
+                    .trim()
+                    .lowercase()
+                val option = byName[rawName.lowercase()]
+                    ?: byName[primaryCandidate]
+                    ?: bySubcategory[rawName.lowercase()]
+                    ?: return@forEach
                 put(entry.key, option.id)
             }
         }
@@ -111,21 +138,40 @@ object OpenAiChatProtocol {
 
     private fun userPrompt(entries: List<CategorySuggestionEntry>, options: List<CategoryOption>): String {
         val direction = if (entries.firstOrNull()?.type == TransactionType.INCOME) "收入" else "支出"
+        val optionLines = options.map { option ->
+            val subs = option.subcategories.map(String::trim).filter(String::isNotEmpty)
+            if (subs.isEmpty()) "- ${option.name}" else "- ${option.name}（包含：${subs.joinToString("、")}）"
+        }
         val list = entries.mapIndexed { index, entry ->
+            val party = entry.counterparty?.trim()?.takeIf(String::isNotEmpty)
+            val cleanedDesc = cleanDescription(entry.description, party)
+            val meaningfulSource = entry.sourceCategory?.trim()
+                ?.takeIf { it.isNotEmpty() && it !in GENERIC_SOURCE_CATEGORIES }
             val fields = listOfNotNull(
-                entry.counterparty?.trim()?.takeIf(String::isNotEmpty)?.let { "交易对方：$it" },
-                entry.description?.trim()?.takeIf(String::isNotEmpty)?.let { "说明：$it" },
-                entry.sourceCategory?.trim()?.takeIf(String::isNotEmpty)?.let { "来源分类：$it" },
-                "金额：${yuan(entry.amount.minor)}",
+                party?.let { "商户：$it" },
+                cleanedDesc?.let { "商品/说明：$it" },
+                meaningfulSource?.let { "账单原分类：$it" },
+                "金额：${yuan(entry.amount.minor)}元",
             )
             "${index + 1}. ${fields.joinToString("｜")}"
         }
         return buildString {
-            appendLine("候选分类：${options.joinToString("、") { it.name }}")
+            appendLine("候选$direction 分类（括号内为该分类常见细项，输出时只填括号前的一级分类名）：")
+            optionLines.forEach(::appendLine)
             appendLine()
-            appendLine("以下是 ${entries.size} 笔$direction，请为每一笔选择一个候选分类：")
+            appendLine("以下是 ${entries.size} 笔$direction 明细，请逐笔独立判断并归类：")
             list.forEach(::appendLine)
         }
+    }
+
+    /** 去掉说明里和商户名完全重复的段（解析器拼出的 note 往往是「商户 | 商品 | 备注」）。 */
+    private fun cleanDescription(description: String?, counterparty: String?): String? {
+        val raw = description?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        if (counterparty == null) return raw
+        val parts = raw.split(" | ")
+            .map(String::trim)
+            .filter { it.isNotEmpty() && !it.equals(counterparty, ignoreCase = true) }
+        return parts.joinToString(" | ").takeIf(String::isNotEmpty)
     }
 
     private fun yuan(minor: Long): String {
@@ -136,11 +182,14 @@ object OpenAiChatProtocol {
     private const val PATH = "/chat/completions"
 
     private val SYSTEM_PROMPT = """
-        你是记账应用的分类助手。用户会给出候选分类和若干笔交易，你要为每笔交易挑一个最贴切的分类。
-        规则：
-        1. 只能使用候选分类里出现过的名称，不要创造新分类，不要改写分类名。
-        2. 拿不准就不要输出那条编号，宁可漏也不要错。
-        3. 只输出一个 JSON 对象，键是交易编号，值是分类名称。不要输出解释、不要用代码块。
+        你是中文个人记账应用的智能分类助手。用户会提供候选分类列表和若干笔交易明细，请为每笔能明确判断用途的交易选出最贴切的一级分类。
+
+        分类原则：
+        1. 逐笔独立判断：重点依据「商户」和「商品/说明」识别消费场景，「金额」与「账单原分类」仅作辅助参考。
+        2. 严格白名单：输出值必须是候选分类中括号前的一级分类名称，禁止自造分类、禁止改写名称、禁止附带括号说明。
+        3. 宁缺毋滥：遇到个人姓名转账、无明确行业线索的陌生商户、信息过少无法判断用途的条目，必须跳过不要输出该编号；绝不要把拿不准的条目随意归入「娱乐」「日用」或任意兜底分类。
+        4. 纯 JSON 输出：只输出一个 JSON 对象，键为交易编号字符串，值为一级分类名称；不要输出任何解释、注释或 Markdown 代码块。
+
         示例输出：{"1":"餐饮","3":"交通"}
     """.trimIndent()
 }

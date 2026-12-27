@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
@@ -44,6 +45,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniRadius
@@ -65,7 +68,7 @@ internal fun SyncState.label(): String {
     return when (phase) {
         SyncPhase.IDLE -> when {
             config == null -> "未配置同步"
-            awaitingChoice -> "自动备份已暂停"
+            awaitingChoice -> "等待选择数据来源"
             else -> "云端备份就绪"
         }
         SyncPhase.RUNNING -> "正在$action · ${((progress ?: 0f) * 100).toInt()}%"
@@ -119,8 +122,8 @@ internal fun SyncStatusHubCard(
 
             if (sync.awaitingChoice) {
                 Text(
-                    if (sync.backups.isEmpty()) "请先读取云端历史，自动备份已暂停。"
-                    else "请选择下方的快照恢复，或使用本机数据开始备份。选择前不会自动上传。",
+                    if (sync.backups.isEmpty()) "请先读取云端历史，再决定恢复云端备份或上传本机数据。"
+                    else "检测到云端已有备份，请选择下方快照恢复，或手动备份本机数据。",
                     style = OmniText.caption,
                 )
             }
@@ -182,7 +185,7 @@ internal fun WebDavConfigCard(
                     Text("WebDAV 服务配置", style = OmniText.titleRow)
                     if (endpoint.isNotBlank()) {
                         Text(
-                            "每台设备保留 $retention 份快照",
+                            "云端最多保留 $retention 份快照",
                             style = OmniText.caption,
                             color = mutedContent(),
                         )
@@ -214,6 +217,11 @@ internal fun WebDavConfigCard(
                         label = "服务器地址",
                         placeholder = "https://dav.jianguoyun.com/dav/",
                         leadingIcon = Icons.Default.CloudSync,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                     )
                     OmniTextField(
                         value = username,
@@ -221,6 +229,11 @@ internal fun WebDavConfigCard(
                         label = "账户用户名",
                         placeholder = "your-account@example.com",
                         leadingIcon = Icons.Default.Tune,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                     )
                     OmniTextField(
                         value = password,
@@ -229,10 +242,15 @@ internal fun WebDavConfigCard(
                         placeholder = "WebDAV 专用密码或 Token",
                         isPassword = true,
                         leadingIcon = Icons.Default.Lock,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            autoCorrectEnabled = false,
+                            capitalization = KeyboardCapitalization.None,
+                        ),
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("每台设备保留份数", style = OmniText.caption, color = mutedContent())
+                        Text("云端最多保留份数", style = OmniText.caption, color = mutedContent())
                         val retentionOptions = listOf(1, 3, 5, 10)
                         SingleChoiceSegmentedButtonRow(
                             modifier = Modifier

@@ -80,11 +80,36 @@ class OpenAiChatProtocolTest {
     }
 
     @Test
-    fun toleratesWhitespaceAndCaseInCategoryNames() {
-        assertEquals(
-            mapOf("wechat:party:星巴克" to "c-food"),
-            OpenAiChatProtocol.parseSuggestions("""{"1":" 餐饮 "}""", entries, options),
+    fun toleratesWhitespaceCaseAndParentheticalOrSubcategoryOutput() {
+        val richOptions = listOf(
+            CategoryOption("c-food", "餐饮", listOf("外卖", "咖啡")),
+            CategoryOption("c-transit", "交通", listOf("打车")),
         )
+        assertEquals(
+            mapOf("wechat:party:星巴克" to "c-food", "wechat:party:滴滴" to "c-transit"),
+            OpenAiChatProtocol.parseSuggestions(
+                """{"1":"餐饮（包含：外卖、咖啡）","2":"打车"}""",
+                entries,
+                richOptions,
+            ),
+        )
+    }
+
+    @Test
+    fun promptIncludesSubcategoriesAndDropsGenericSourceCategoriesAndDuplicatePrefix() {
+        val richOptions = listOf(CategoryOption("c-food", "餐饮", listOf("外卖", "咖啡")))
+        val noisyEntry = CategorySuggestionEntry(
+            key = "WECHAT:party:星巴克",
+            type = TransactionType.EXPENSE,
+            counterparty = "星巴克",
+            description = "星巴克 | 美式咖啡",
+            sourceCategory = "商户消费",
+            amount = Money(3_200),
+        )
+        val body = OpenAiChatProtocol.requestBody("deepseek-chat", listOf(noisyEntry), richOptions)
+        assertTrue(body.contains("外卖、咖啡"), "二级分类应作为语义参考送进提示词")
+        assertTrue(!body.contains("商户消费"), "无意义的支付通道词不应送进提示词")
+        assertTrue(body.contains("商品/说明：美式咖啡"), "应去除说明中与商户名重复的前缀")
     }
 
     @Test

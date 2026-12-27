@@ -34,12 +34,30 @@ class WebDavHttpClientTest {
     fun connectionCheckReturnsHttpErrorsAndPropagatesCancellation() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(207))
         server.enqueue(MockResponse().setResponseCode(403))
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setResponseCode(429))
         val endpoint = server.url("/").toString()
         assertTrue(WebDavSyncAdapter.testConnection(endpoint, "", "").isSuccess)
-        val failed = WebDavSyncAdapter.testConnection(endpoint, "", "")
-        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("403"))
+        assertTrue(WebDavSyncAdapter.testConnection(endpoint, "", "").exceptionOrNull()?.message.orEmpty().contains("403"))
+        assertTrue(WebDavSyncAdapter.testConnection(endpoint, "user", "bad").exceptionOrNull()?.message.orEmpty().contains("401"))
+        assertTrue(WebDavSyncAdapter.testConnection(endpoint, "user", "bad").exceptionOrNull()?.message.orEmpty().contains("429"))
         assertFailsWith<CancellationException> { networkResult { throw CancellationException() } }
         Unit
+    }
+
+    @Test
+    fun sanitizeWebDavInputRemovesInvisibleCharactersAndNbsp() = runBlocking {
+        assertEquals("https://example.invalid/dav", sanitizeWebDavInput("\uFEFF\u00A0https://example.invalid/dav\u200B\u3000"))
+        assertEquals("demo@example.invalid", sanitizeWebDavInput(" \u200Bdemo@example.invalid\n "))
+        assertEquals("secret-pass", sanitizeWebDavInput("\u00A0secret\u200B-pass\r\n"))
+
+        server.enqueue(MockResponse().setResponseCode(207))
+        val endpoint = server.url("/dav").toString()
+        assertTrue(
+            WebDavSyncAdapter.testConnection("\u00A0$endpoint\u200B", " user\u200B ", "\uFEFFpass\u00A0").isSuccess,
+        )
+        val req = server.takeRequest()
+        assertEquals(okhttp3.Credentials.basic("user", "pass", Charsets.UTF_8), req.getHeader("Authorization"))
     }
 
     @Test

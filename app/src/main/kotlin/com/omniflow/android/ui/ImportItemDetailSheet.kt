@@ -18,8 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +47,7 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
+import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.rule.RuleDraft
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AppTimeZone
@@ -91,7 +90,7 @@ internal fun ImportItemDetailSheet(
     var isSkipped by remember(item.id) { mutableStateOf(item.isSkipped) }
 
     var showCategoryPicker by remember { mutableStateOf(false) }
-    var showAccountMenu by remember { mutableStateOf(false) }
+    var showAccountPicker by remember { mutableStateOf(false) }
 
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
     val selectedAccount = accounts.firstOrNull { it.id == accountId }
@@ -274,53 +273,37 @@ internal fun ImportItemDetailSheet(
                             modifier = Modifier.padding(horizontal = 14.dp),
                         )
 
-                        Box {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = accounts.isNotEmpty()) { showAccountPicker = true }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("账户", style = MaterialTheme.typography.bodyMedium, color = mutedContent())
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = accounts.isNotEmpty()) { showAccountMenu = true }
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text("账户", style = MaterialTheme.typography.bodyMedium, color = mutedContent())
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = selectedAccount?.name ?: "未匹配账户",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (selectedAccount == null) {
-                                            MaterialTheme.colorScheme.error
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.ExpandMore,
-                                        contentDescription = null,
-                                        tint = mutedContent(),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            DropdownMenu(
-                                expanded = showAccountMenu,
-                                onDismissRequest = { showAccountMenu = false },
-                            ) {
-                                accounts.forEach { account ->
-                                    DropdownMenuItem(
-                                        text = { Text(account.name) },
-                                        onClick = {
-                                            accountId = account.id
-                                            showAccountMenu = false
-                                        },
-                                    )
-                                }
+                                Text(
+                                    text = selectedAccount?.name ?: "未匹配账户",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (selectedAccount == null) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = mutedContent(),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
                         }
                     }
@@ -471,6 +454,19 @@ internal fun ImportItemDetailSheet(
                 categoryId = pickedId
                 type = pickedType
                 showCategoryPicker = false
+            },
+        )
+    }
+
+    if (showAccountPicker) {
+        AccountPickerSheet(
+            title = "选择账户",
+            accounts = accounts,
+            selectedAccountId = accountId,
+            onDismiss = { showAccountPicker = false },
+            onSelectAccount = { account ->
+                accountId = account.id
+                showAccountPicker = false
             },
         )
     }

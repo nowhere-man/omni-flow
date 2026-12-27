@@ -10,6 +10,7 @@ import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
+import com.omniflow.core.domain.model.ImportAccountBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryDefaults
 import com.omniflow.core.domain.model.ImportCategoryOrigin
@@ -126,6 +127,15 @@ class SqlDelightImportWorkflow(
     ): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
         runCatching {
             sessions.updateCategories(sessionId, edit.itemIds, edit.categoryId, edit.type)
+        }
+    }
+
+    override suspend fun editAccounts(
+        sessionId: ImportSessionId,
+        edit: ImportAccountBatchEdit,
+    ): Result<ImportPreviewState> = withContext(Dispatchers.Default) {
+        runCatching {
+            sessions.updateAccounts(sessionId, edit.itemIds, edit.accountId)
         }
     }
 
@@ -295,20 +305,34 @@ class SqlDelightImportWorkflow(
     }
 
     /**
-     * 按 [memoryKey] 去重后问 AI：一个商户消费十笔也只问一次，
-     * 请求量和「确认导入时写入分类记忆」的粒度天然一致。
-     * 任何失败都只落到 [ImportPreviewState.suggestionError]，条目保持待分类，导入照常进行。
+     * 按「来源键 + 收支方向」去重后问 AI：同一商户多笔同方向消费只问一次；
+     * 若同一商户同时有支出和收入（如消费与退款），分别提问互不覆盖。
+     * 同时把一级分类下的二级分类名附给模型，提高语义判别准确率。
      */
     private suspend fun suggestCategories(state: ImportPreviewState, activeCategories: List<Category>): ImportPreviewState {
         val suggester = this.suggester ?: return state
         val gaps = state.gaps()
-        val byKey = gaps.groupBy { memoryKey(it.raw) }
+        val directionsByMemoryKey = gaps.groupBy { memoryKey(it.raw) }
+            .mapValues { (_, items) -> items.mapNotNullTo(mutableSetOf()) { it.type } }
+        fun keyFor(item: ImportPreviewItem): String {
+            val base = memoryKey(item.raw)
+            val dirs = directionsByMemoryKey[base]
+            return if (dirs != null && dirs.size > 1 && item.type != null) "$base#${item.type.name}" else base
+        }
+        val byKey = gaps.groupBy(::keyFor)
         val truncated = (byKey.size - MAX_SUGGESTION_KEYS).coerceAtLeast(0)
         val keys = byKey.keys.take(MAX_SUGGESTION_KEYS)
         val categoryTypes = activeCategories.associate { it.id to it.type }
+        val childrenByParent = activeCategories.filter { it.parentId != null }.groupBy { it.parentId }
         val optionsOf = { type: TransactionType ->
             activeCategories.filter { it.parentId == null && it.type == type }
-                .map { CategoryOption(it.id, it.name) }
+                .map { primary ->
+                    CategoryOption(
+                        id = primary.id,
+                        name = primary.name,
+                        subcategories = childrenByParent[primary.id].orEmpty().map(Category::name),
+                    )
+                }
         }
         val expenseOptions = optionsOf(TransactionType.EXPENSE)
         val incomeOptions = optionsOf(TransactionType.INCOME)
@@ -336,7 +360,7 @@ class SqlDelightImportWorkflow(
 
         val updated = state.items.map { item ->
             if (item.isSkipped || item.categoryId != null || item.type == null) return@map item
-            val categoryId = suggestions[memoryKey(item.raw)] ?: return@map item
+            val categoryId = suggestions[keyFor(item)] ?: return@map item
             // 分类必须属于本账本且收支方向对得上，模型给的名字已经过白名单，这里再挡一次 id
             val valid = categoryTypes[categoryId] == item.type
             if (valid) item.copy(categoryId = categoryId, categoryOrigin = ImportCategoryOrigin.AI) else item
@@ -347,10 +371,24 @@ class SqlDelightImportWorkflow(
         )
     }
 
-    private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? =
-        activeAccounts.firstOrNull { it.name == raw.accountName?.trim() }?.id
-            ?: activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
+    private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? {
+        val rawName = raw.accountName?.trim()?.takeIf(String::isNotEmpty)
+        if (rawName != null) {
+            // 1. 名称精确匹配
+            activeAccounts.firstOrNull { it.name.equals(rawName, ignoreCase = true) }?.let { return it.id }
+            // 2. 括号内卡号尾号匹配（如「招商银行信用卡(5678)」匹配尾号 5678 的账户）
+            val tail = CARD_TAIL_REGEX.find(rawName)?.groupValues?.getOrNull(1)
+            if (tail != null) {
+                activeAccounts.firstOrNull { it.cardNumber?.trim()?.endsWith(tail) == true }?.let { return it.id }
+            }
+            // 3. 名称包含匹配（如「零钱」匹配「微信零钱」，或「招商银行储蓄卡(1234)」匹配「招商银行」）
+            activeAccounts.firstOrNull { account ->
+                rawName.contains(account.name, ignoreCase = true) || account.name.contains(rawName, ignoreCase = true)
+            }?.let { return it.id }
+        }
+        return activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
             ?: activeAccounts.firstOrNull()?.id
+    }
 
     private fun detectTableFormat(request: ImportRequest): ImportFormat {
         val fileName = request.fileName.lowercase()
@@ -365,14 +403,19 @@ class SqlDelightImportWorkflow(
     }
 
     /**
-     * 分类记忆的键。以前用完整备注，而备注是「交易对方 | 商品说明 | 备注」拼出来的，
-     * 几乎条条唯一，记忆基本命中不了。改成优先用来源分类（支付宝/京东的「交易分类」），
-     * 其次用交易对方（微信/美团/建行），都没有才退回备注。
+     * 分类记忆与 AI 去重键：优先按「交易对方/商户」建键。
+     * 微信的「交易类型」（80% 以上都是「商户消费」）、银行的「快捷支付/网上支付」、支付宝的「其他」
+     * 都不代表真实消费分类；若优先按 sourceCategory 建键会把整份账单几十个不同商户折叠成同一个键，
+     * 导致 AI 只看第一笔就把全账单都错标成同一个分类。
      */
     private fun memoryKey(raw: RawTransaction): String {
         val source = raw.format.transactionSource?.name.orEmpty()
-        raw.sourceCategory?.trim()?.takeIf(String::isNotEmpty)?.let { return "$source:cat:${normalize(it)}" }
         raw.counterparty?.trim()?.takeIf(String::isNotEmpty)?.let { return "$source:party:${normalize(it)}" }
+        if (raw.format !in NON_CATEGORY_SOURCE_FORMATS) {
+            raw.sourceCategory?.trim()
+                ?.takeIf { it.isNotEmpty() && it !in GENERIC_SOURCE_CATEGORIES }
+                ?.let { return "$source:cat:${normalize(it)}" }
+        }
         return "$source:note:${normalize(raw.note)}"
     }
 
@@ -382,5 +425,12 @@ class SqlDelightImportWorkflow(
         /** 一次导入最多问这么多个来源键，挡住超大账单把请求量和费用打上去。 */
         const val MAX_SUGGESTION_KEYS = 200
         val REMEMBERED_ORIGINS = setOf(ImportCategoryOrigin.USER, ImportCategoryOrigin.AI)
+        val NON_CATEGORY_SOURCE_FORMATS = setOf(ImportFormat.WECHAT, ImportFormat.MEITUAN, ImportFormat.CCB)
+        val GENERIC_SOURCE_CATEGORIES = setOf(
+            "商户消费", "扫二维码付款", "二维码收款", "转账", "微信转账",
+            "其他", "其它", "其他消费", "日常消费", "消费",
+            "快捷支付", "网上支付", "银联消费", "财付通",
+        )
+        val CARD_TAIL_REGEX = Regex("[\\(（](\\d{4})[\\)）]")
     }
 }

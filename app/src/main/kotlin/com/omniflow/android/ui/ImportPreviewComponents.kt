@@ -20,12 +20,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Button
@@ -91,9 +95,12 @@ import kotlinx.datetime.LocalDate
 @Composable
 internal fun ImportSummaryCard(
     preview: ImportPreviewState,
-    accountName: String?,
+    accountLabel: String,
+    accountMissing: Boolean,
+    canPickAccount: Boolean,
     dateFilter: ImportDateFilterState?,
     isImporting: Boolean,
+    onPickAccount: () -> Unit,
     onOpenDateFilter: () -> Unit,
     onResuggest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -136,24 +143,67 @@ internal fun ImportSummaryCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
 
-            // 账户信息 + 日期筛选触发胶囊
+            // 账户选择胶囊 + 日期筛选触发胶囊
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = accountName?.let { "账户：$it" } ?: "未匹配到账户，请先创建",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (accountName == null) {
-                        MaterialTheme.colorScheme.error
+                Surface(
+                    onClick = onPickAccount,
+                    enabled = canPickAccount,
+                    shape = OmniShapeTokens.button,
+                    color = if (accountMissing) {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.colorScheme.surfaceContainerHigh
                     },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                    modifier = Modifier.weight(1f, fill = false),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = "切换账户",
+                            modifier = Modifier.size(14.dp),
+                            tint = if (accountMissing) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                        Text(
+                            text = accountLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (accountMissing) {
+                                MaterialTheme.colorScheme.onErrorContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (canPickAccount) {
+                            Icon(
+                                imageVector = Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = if (accountMissing) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
 
                 dateFilter?.let { filter ->
                     val label = if (filter.enabled) {
@@ -421,9 +471,11 @@ internal fun ImportGroupHeader(
     collapsed: Boolean,
     readOnly: Boolean,
     canCreateRule: Boolean,
+    canPickAccount: Boolean,
     onToggleCollapse: () -> Unit,
     onToggleGroupInclude: (include: Boolean) -> Unit,
     onPickCategory: () -> Unit,
+    onPickAccount: () -> Unit,
     onCreateRule: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -561,14 +613,44 @@ internal fun ImportGroupHeader(
                         ) {
                             DropdownMenuItem(
                                 text = { Text("整组归类") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Category,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
                                 onClick = {
                                     showMenu = false
                                     onPickCategory()
                                 },
                             )
+                            if (canPickAccount) {
+                                DropdownMenuItem(
+                                    text = { Text("整组改账户") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.AccountBalanceWallet,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                    onClick = {
+                                        showMenu = false
+                                        onPickAccount()
+                                    },
+                                )
+                            }
                             if (includedCount > 0) {
                                 DropdownMenuItem(
-                                    text = { Text("整组跳过（不导入）") },
+                                    text = { Text("整组跳过") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     onClick = {
                                         showMenu = false
                                         onToggleGroupInclude(false)
@@ -577,7 +659,14 @@ internal fun ImportGroupHeader(
                             }
                             if (includedCount < totalCount) {
                                 DropdownMenuItem(
-                                    text = { Text("整组纳入导入") },
+                                    text = { Text("整组导入") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.CheckCircleOutline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
                                     onClick = {
                                         showMenu = false
                                         onToggleGroupInclude(true)

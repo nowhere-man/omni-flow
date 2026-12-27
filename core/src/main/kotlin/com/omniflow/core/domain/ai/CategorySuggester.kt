@@ -4,8 +4,12 @@ import com.omniflow.core.domain.model.CategoryId
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 
-/** 候选的一级分类；只把名字交给模型，回来再按名字换回 id。 */
-data class CategoryOption(val id: CategoryId, val name: String)
+/** 候选的一级分类；只把名字及子分类说明交给模型，回来再按一级分类名换回 id。 */
+data class CategoryOption(
+    val id: CategoryId,
+    val name: String,
+    val subcategories: List<String> = emptyList(),
+)
 
 /**
  * 一个待判定的来源键。同一份账单里同一个键只出现一次——

@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +49,9 @@ internal fun CategoryPickerSheet(
     initialType: TransactionType,
     onDismiss: () -> Unit,
     onSelected: (categoryId: String, type: TransactionType) -> Unit,
+    expenseLabel: String = "支出",
+    incomeLabel: String = "收入",
+    helperNote: String? = null,
 ) {
     var type by remember { mutableStateOf(initialType) }
     var primaryId by remember {
@@ -81,7 +85,22 @@ internal fun CategoryPickerSheet(
                             primaryId = null
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                        label = { Text(if (opt == TransactionType.EXPENSE) "支出" else "收入") },
+                        label = { Text(if (opt == TransactionType.EXPENSE) expenseLabel else incomeLabel) },
+                    )
+                }
+            }
+
+            helperNote?.let { note ->
+                Surface(
+                    shape = OmniShapeTokens.mediumSmall,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = note,
+                        style = OmniText.caption,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                 }
             }

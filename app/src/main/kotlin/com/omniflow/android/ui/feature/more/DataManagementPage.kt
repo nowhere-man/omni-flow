@@ -194,7 +194,7 @@ fun DataManagementPage(
         AlertDialog(
             onDismissRequest = { confirmLocal = false },
             title = { Text("使用本机数据开始备份？") },
-            text = { Text("将上传本机当前数据并启用自动备份。若要找回旧数据，请取消并在云端历史中选择恢复。") },
+            text = { Text("将上传本机当前数据作为最新备份，超出保留份数的旧快照会被清理。若要找回旧数据，请取消并在云端历史中选择恢复。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmLocal = false
@@ -210,7 +210,7 @@ fun DataManagementPage(
             onDismissRequest = { pendingRestore = null },
             title = { Text("完整恢复备份？") },
             text = {
-                Text("将用这份快照替换本机账务数据、账本封面、偏好和 AI 配置（含 API Key），并启用自动备份。头像和 WebDAV 设置保持不变。")
+                Text("将用这份快照替换本机账务数据、账本封面、偏好和 AI 配置（含 API Key）。头像和 WebDAV 设置保持不变。")
             },
             confirmButton = {
                 TextButton(

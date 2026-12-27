@@ -22,6 +22,7 @@ import com.omniflow.core.domain.model.HomeState
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.ImportAccountBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
 import com.omniflow.core.domain.model.ImportGroupMode
@@ -1031,6 +1032,19 @@ class OmniFlowViewModel(
             sharedApp.imports.editCategories(
                 preview.sessionId,
                 ImportCategoryBatchEdit(itemIds, categoryId, type),
+            ).onSuccess { updated -> _moreUiState.value = _moreUiState.value.copy(importPreview = updated) }
+                .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+        }
+    }
+
+    /** 整批或整组批量切换导入账户。 */
+    fun setImportAccount(itemIds: Set<String>, accountId: String) {
+        val preview = _moreUiState.value.importPreview ?: return
+        if (itemIds.isEmpty()) return
+        viewModelScope.launch {
+            sharedApp.imports.editAccounts(
+                preview.sessionId,
+                ImportAccountBatchEdit(itemIds, accountId),
             ).onSuccess { updated -> _moreUiState.value = _moreUiState.value.copy(importPreview = updated) }
                 .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
         }

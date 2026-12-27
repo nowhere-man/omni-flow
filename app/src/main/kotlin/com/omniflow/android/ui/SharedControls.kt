@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.MenuBook
@@ -280,6 +281,7 @@ internal fun OmniTextField(
     isPassword: Boolean = false,
     singleLine: Boolean = true,
     isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
@@ -290,6 +292,7 @@ internal fun OmniTextField(
         placeholder = placeholder?.let { { Text(it, color = mutedContent().copy(alpha = 0.6f)) } },
         supportingText = supportingText?.let { { Text(it, style = OmniText.caption) } },
         isError = isError,
+        keyboardOptions = keyboardOptions,
         leadingIcon = leadingIcon?.let {
             { Icon(it, contentDescription = null, tint = mutedContent(), modifier = Modifier.size(20.dp)) }
         },

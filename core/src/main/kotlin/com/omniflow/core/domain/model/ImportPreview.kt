@@ -88,6 +88,11 @@ data class ImportExcludeBatchEdit(
     val isSkipped: Boolean,
 )
 
+data class ImportAccountBatchEdit(
+    val itemIds: Set<ImportPreviewItemId>,
+    val accountId: AccountId,
+)
+
 data class ImportCommitResult(
     val importedCount: Int,
     val excludedCount: Int,

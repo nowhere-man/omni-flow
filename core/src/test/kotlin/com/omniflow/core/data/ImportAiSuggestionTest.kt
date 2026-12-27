@@ -132,6 +132,32 @@ class ImportAiSuggestionTest {
         assertEquals("c-transit", memory.lookup("ledger", setOf("MEITUAN:party:滴滴出行"))["MEITUAN:party:滴滴出行"], "用户的修改要写进记忆")
     }
 
+    @Test
+    fun genericSourceCategoryDoesNotCollapseDistinctMerchantsIntoOneAiQuery() = runBlocking {
+        // 模拟支付宝「其他」分类下两家完全不同商户，必须分别按商户向 AI 提问，绝不能折叠成同一个键
+        val alipayBill = """
+            交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+            2026-01-05 12:00:00,其他,星巴克咖啡,a,美式,支出,35.00,余额宝,交易成功,A1,B1,
+            2026-01-06 18:00:00,其他,万达影城,b,电影票,支出,60.00,余额宝,交易成功,A2,B2,
+        """.trimIndent()
+        val database = seed()
+        database.categoryQueries.insertCategory("c-fun", "ledger", null, "娱乐", "gamepad", "EXPENSE", 1, 1)
+        val suggester = RecordingSuggester(
+            mapOf(
+                "ALIPAY:party:星巴克咖啡" to "c-food",
+                "ALIPAY:party:万达影城" to "c-fun",
+            ),
+        )
+        val state = workflow(database, suggester)
+            .preview(ImportRequest("ledger", "支付宝.csv", alipayBill.toByteArray(charset("GB18030")), ImportFormat.ALIPAY))
+            .toList().last().getOrThrow()
+
+        val askedKeys = suggester.requests.single().entries.mapTo(mutableSetOf()) { it.key }
+        assertEquals(setOf("ALIPAY:party:星巴克咖啡", "ALIPAY:party:万达影城"), askedKeys)
+        assertEquals("c-food", state.items.first { it.raw.counterparty == "星巴克咖啡" }.categoryId)
+        assertEquals("c-fun", state.items.first { it.raw.counterparty == "万达影城" }.categoryId)
+    }
+
     private class RecordingSuggester(
         private val answers: Map<String, String>,
         private val configured: Boolean = true,
