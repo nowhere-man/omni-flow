@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.ledger
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,18 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,28 +21,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.core.domain.model.Ledger
-import com.omniflow.core.domain.model.LedgerOverview
 import com.omniflow.core.domain.model.LedgerId
 
 /**
- * 账本管理页：标准 Material 3 Expressive 卡片网格。
- *
- * 规格契约：
- * - 统一脚手架 OmniSubPageScaffold
- * - 2 列 MD3 ElevatedCard 卡片网格 (20dp 大圆角，surfaceContainerLow)
- * - 左上角 44dp 圆形账本徽章，右上角默认状态 Pill 徽章
- * - 账本名称与交易笔数概览
- * - 末尾为 MD3 虚线/细边框新增账本卡片
- * - 归档账本独立沉底，去饱和弱化展示
+ * 账本管理页：2 列 3:4 账本封面卡片网格。
+ * 点击封面进入该账本明细；点击右下角编辑按钮修改账本信息与封面。
  */
 @Composable
 internal fun LedgerListScreen(
@@ -65,9 +45,7 @@ internal fun LedgerListScreen(
     val state by viewModel.listState.collectAsState()
 
     var showNewSheet by remember { mutableStateOf(false) }
-    var selectedForDetail by remember { mutableStateOf<Ledger?>(null) }
     var editingLedger by remember { mutableStateOf<Ledger?>(null) }
-    var coverStudioLedger by remember { mutableStateOf<Ledger?>(null) }
     var deletingLedger by remember { mutableStateOf<Ledger?>(null) }
 
     val activeLedgers = remember(state.ledgers) { state.ledgers.filter { it.deletedAt == null } }
@@ -94,41 +72,36 @@ internal fun LedgerListScreen(
             ) {
                 Spacer(Modifier.height(OmniSpacingTokens.mediumSmall))
 
-                // 2 列卡片网格：activeLedgers + 结尾的新建卡片
                 val gridItems: List<Ledger?> = activeLedgers + listOf<Ledger?>(null)
-                val gridRows = gridItems.chunked(2)
-
-                gridRows.forEach { rowItems ->
+                gridItems.chunked(2).forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // 左侧卡片
                         val left = rowItems[0]
                         Box(modifier = Modifier.weight(1f)) {
                             if (left != null) {
                                 LedgerCard(
                                     ledger = left,
-                                    stat = state.ledgerStats[left.id],
                                     isDefault = state.defaultLedgerId == left.id,
-                                    onClick = { selectedForDetail = left },
+                                    onClick = { onOpenLedger(left.id) },
+                                    onEditClick = { editingLedger = left },
                                 )
                             } else {
                                 NewLedgerCard(onClick = { showNewSheet = true })
                             }
                         }
 
-                        // 右侧卡片 (若存在)
                         Box(modifier = Modifier.weight(1f)) {
                             if (rowItems.size > 1) {
                                 val right = rowItems[1]
                                 if (right != null) {
                                     LedgerCard(
                                         ledger = right,
-                                        stat = state.ledgerStats[right.id],
                                         isDefault = state.defaultLedgerId == right.id,
-                                        onClick = { selectedForDetail = right },
+                                        onClick = { onOpenLedger(right.id) },
+                                        onEditClick = { editingLedger = right },
                                     )
                                 } else {
                                     NewLedgerCard(onClick = { showNewSheet = true })
@@ -142,7 +115,6 @@ internal fun LedgerListScreen(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                // 归档账本沉底弱化专区
                 if (archivedLedgers.isNotEmpty()) {
                     Spacer(Modifier.height(OmniSpacingTokens.medium))
                     Text(
@@ -153,8 +125,7 @@ internal fun LedgerListScreen(
                     )
                     Spacer(Modifier.height(OmniSpacingTokens.small))
 
-                    val archivedRows = archivedLedgers.chunked(2)
-                    archivedRows.forEach { rowItems ->
+                    archivedLedgers.chunked(2).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -164,10 +135,10 @@ internal fun LedgerListScreen(
                             Box(modifier = Modifier.weight(1f)) {
                                 LedgerCard(
                                     ledger = left,
-                                    stat = state.ledgerStats[left.id],
                                     isDefault = false,
                                     isArchived = true,
-                                    onClick = { selectedForDetail = left },
+                                    onClick = { onOpenLedger(left.id) },
+                                    onEditClick = { editingLedger = left },
                                 )
                             }
                             Box(modifier = Modifier.weight(1f)) {
@@ -175,10 +146,10 @@ internal fun LedgerListScreen(
                                     val right = rowItems[1]
                                     LedgerCard(
                                         ledger = right,
-                                        stat = state.ledgerStats[right.id],
                                         isDefault = false,
                                         isArchived = true,
-                                        onClick = { selectedForDetail = right },
+                                        onClick = { onOpenLedger(right.id) },
+                                        onEditClick = { editingLedger = right },
                                     )
                                 } else {
                                     Spacer(Modifier.fillMaxWidth())
@@ -194,7 +165,6 @@ internal fun LedgerListScreen(
         }
     }
 
-    // 新建账本弹层
     if (showNewSheet) {
         LedgerSheet(
             ledger = null,
@@ -206,61 +176,26 @@ internal fun LedgerListScreen(
         )
     }
 
-    // 账本详情抽屉 (严禁「默认币种」)
-    selectedForDetail?.let { ledger ->
-        val stat = state.ledgerStats[ledger.id]
-
-        LedgerDetailSheet(
-            ledger = ledger,
-            stat = stat,
-            isDefault = state.defaultLedgerId == ledger.id,
-            onDismiss = { selectedForDetail = null },
-            onSetDefault = {
-                viewModel.setDefaultLedger(ledger.id)
-                selectedForDetail = null
-            },
-            onOpenCoverStudio = {
-                coverStudioLedger = ledger
-                selectedForDetail = null
-            },
-            onRename = {
-                editingLedger = ledger
-                selectedForDetail = null
-            },
-            onDelete = {
-                deletingLedger = ledger
-                selectedForDetail = null
-            },
-        )
-    }
-
-    // 编辑账本名称弹层
     editingLedger?.let { ledger ->
         LedgerSheet(
             ledger = ledger,
+            isDefault = state.defaultLedgerId == ledger.id,
             onDismiss = { editingLedger = null },
             onSave = { name, cover ->
                 viewModel.updateLedger(ledger.id, name, cover)
                 editingLedger = null
             },
-        )
-    }
-
-    // 封面工坊弹层 (可替换预置或自定义图)
-    coverStudioLedger?.let { ledger ->
-        LedgerCoverStudioSheet(
-            initialCoverKey = ledger.coverKey,
-            ledgerName = ledger.name,
-            onDismiss = { coverStudioLedger = null },
-            onSaveCover = { newCover ->
-                viewModel.updateLedger(ledger.id, ledger.name, newCover)
-                coverStudioLedger = null
+            onSetDefault = {
+                viewModel.setDefaultLedger(ledger.id)
+                editingLedger = null
             },
-            ledgerId = ledger.id,
+            onDelete = {
+                deletingLedger = ledger
+                editingLedger = null
+            },
         )
     }
 
-    // 确认删除弹层 (级联清理本地自定义图片文件)
     deletingLedger?.let { ledger ->
         ConfirmDeleteLedgerDialog(
             ledger = ledger,
@@ -273,4 +208,3 @@ internal fun LedgerListScreen(
         )
     }
 }
-

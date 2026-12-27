@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -60,6 +62,7 @@ fun LedgerCoverPreview(
     isDefault: Boolean = false,
     isArchived: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onEditClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val spec = remember(coverKey, ledgerId) { LedgerCoverSpec.parse(coverKey, ledgerId) }
@@ -176,6 +179,23 @@ fun LedgerCoverPreview(
                 )
 
                 Spacer(Modifier.weight(1.2f))
+            }
+
+            if (onEditClick != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .clickable(onClick = onEditClick)
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "编辑账本",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

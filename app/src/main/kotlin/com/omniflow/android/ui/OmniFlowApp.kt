@@ -448,10 +448,6 @@ fun OmniFlowApp(
                     viewModel = ledgerViewModel,
                     onBack = { navigationState.goBack() },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
-                    onSeeAll = {
-                        viewModel.openSearchFor(EntityDetailKind.LEDGER, key.id)
-                        navigationState.navigate(OmniRoute.Search)
-                    },
                     modifier = Modifier.padding(padding),
                 )
                 is OmniRoute.AccountDetail -> AccountDetailScreen(

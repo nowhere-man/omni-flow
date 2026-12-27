@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.BakeryDining
+import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.BusinessCenter
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Fastfood
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.HealthAndSafety
@@ -41,12 +43,14 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -117,6 +121,10 @@ val CategoryIconOptions: List<CategoryIconOption> = listOf(
     CategoryIconOption("wallet", "钱包", Icons.Filled.AccountBalanceWallet),
     CategoryIconOption("wallet-cards", "卡包", Icons.Filled.AccountBalanceWallet),
     CategoryIconOption("landmark", "银行", Icons.Filled.AccountBalance),
+    CategoryIconOption("savings", "攒钱", Icons.Filled.Savings),
+    CategoryIconOption("favorite", "情感", Icons.Filled.Favorite),
+    CategoryIconOption("beach", "度假", Icons.Filled.BeachAccess),
+    CategoryIconOption("star", "精选", Icons.Filled.Star),
     CategoryIconOption("play", "短视频", Icons.Filled.PlayArrow),
     CategoryIconOption("category", "默认", Icons.Filled.Category),
 )

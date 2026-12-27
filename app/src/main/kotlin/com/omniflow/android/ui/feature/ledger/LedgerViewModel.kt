@@ -4,14 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.omniflow.core.SharedApp
+import com.omniflow.core.domain.model.DayTransactionGroup
 import com.omniflow.core.domain.model.Ledger
-import com.omniflow.core.domain.model.LedgerAggregator
 import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.LedgerOverview
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.SearchTransactionItem
 import com.omniflow.core.domain.model.TransactionSearchQuery
+import com.omniflow.core.domain.model.groupByDay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,8 +31,7 @@ data class LedgerDetailUiState(
     val ledger: Ledger? = null,
     val isDefault: Boolean = false,
     val overview: LedgerOverview = LedgerOverview(0, Money.Zero, Money.Zero),
-    val transactions: List<SearchTransactionItem> = emptyList(),
-    val totalCount: Int = 0,
+    val groups: List<DayTransactionGroup> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
 )
@@ -111,15 +110,14 @@ class LedgerViewModel(
             val summary = search?.summary
             val expense = summary?.expenseTotal ?: Money.Zero
             val income = summary?.incomeTotal ?: Money.Zero
-            val count = search?.items?.size ?: 0
+            val items = search?.items.orEmpty().map { it.transaction }
 
             _detailState.update {
                 it.copy(
                     ledger = ledger,
                     isDefault = isDefault,
-                    overview = LedgerOverview(transactionCount = count, totalIncome = income, totalExpense = expense),
-                    transactions = search?.items ?: emptyList(),
-                    totalCount = count,
+                    overview = LedgerOverview(transactionCount = items.size, totalIncome = income, totalExpense = expense),
+                    groups = items.groupByDay(),
                     isLoading = false,
                     error = null,
                 )

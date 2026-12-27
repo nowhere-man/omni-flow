@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.core.domain.model.Ledger
-import com.omniflow.core.domain.model.LedgerOverview
 
 /**
  * 账本管理网格卡片：直接展示账本封面样式。
@@ -33,9 +32,9 @@ import com.omniflow.core.domain.model.LedgerOverview
 @Composable
 internal fun LedgerCard(
     ledger: Ledger,
-    stat: LedgerOverview?,
     isDefault: Boolean,
     onClick: () -> Unit,
+    onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
     isArchived: Boolean = false,
 ) {
@@ -46,6 +45,7 @@ internal fun LedgerCard(
         isDefault = isDefault,
         isArchived = isArchived,
         onClick = onClick,
+        onEditClick = onEditClick,
         modifier = modifier.fillMaxWidth(),
     )
 }

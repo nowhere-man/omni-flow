@@ -50,18 +50,42 @@ sealed interface LedgerCoverSpec {
         )
 
         val PresetIcons = listOf(
+            // 日常与消费
             "shopping-bag",
-            "house",
-            "plane",
-            "briefcase-business",
-            "books",
-            "car",
-            "fitness",
-            "chart-line",
             "wallet",
             "utensils",
-            "coffee",
-            "heart",
+            "hot-beverage",
+            "groceries",
+            // 家庭与情感
+            "house",
+            "favorite",
+            "baby",
+            "pet",
+            "gift",
+            "furniture",
+            // 出行与旅行
+            "plane",
+            "car",
+            "train",
+            "camera",
+            "beach",
+            // 工作与学习
+            "briefcase-business",
+            "books",
+            "education",
+            "smartphone",
+            // 财务与资产
+            "chart-line",
+            "landmark",
+            "savings",
+            "banknote",
+            "trophy",
+            // 生活与兴趣
+            "fitness",
+            "sports",
+            "film",
+            "game",
+            "star",
         )
 
         private val LegacyMapping = mapOf(

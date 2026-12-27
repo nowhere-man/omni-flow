@@ -78,6 +78,21 @@ data class DayTransactionGroup(
     val incomeTotal: Money,
 )
 
+fun List<TransactionListItem>.groupByDay(timeZone: TimeZone = AppTimeZone): List<DayTransactionGroup> =
+    groupBy { it.occurredAt.toLocalDateTime(timeZone).date }
+        .map { (date, entries) ->
+            val counted = entries.filterNot(TransactionListItem::isExcluded)
+            DayTransactionGroup(
+                date = date,
+                items = entries,
+                expenseTotal = counted.filter { it.type == TransactionType.EXPENSE }
+                    .fold(Money.Zero) { total, item -> total + item.amount },
+                incomeTotal = counted.filter { it.type == TransactionType.INCOME }
+                    .fold(Money.Zero) { total, item -> total + item.amount },
+            )
+        }
+        .sortedByDescending(DayTransactionGroup::date)
+
 data class CalendarDaySummary(
     val date: LocalDate,
     val expenseTotal: Money,

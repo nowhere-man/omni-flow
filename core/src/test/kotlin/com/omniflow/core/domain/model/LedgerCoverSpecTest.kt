@@ -55,4 +55,9 @@ class LedgerCoverSpecTest {
         assertTrue(fallbackB.patternKey in LedgerCoverSpec.PresetPatterns)
         assertTrue(fallbackB.iconKey in LedgerCoverSpec.PresetIcons)
     }
+
+    @Test
+    fun presetIconsAreDistinct() {
+        assertEquals(LedgerCoverSpec.PresetIcons.size, LedgerCoverSpec.PresetIcons.toSet().size)
+    }
 }

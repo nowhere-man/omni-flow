@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -143,14 +140,14 @@ fun LedgerCoverStudioSheet(
             ) {
                 Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("从相册选取 3:4 自定义图")
+                Text("从相册选取")
             }
 
             Spacer(Modifier.height(OmniSpacingTokens.medium))
 
             // 预置调色板
             Text(
-                text = "预置色彩",
+                text = "封面配色",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.align(Alignment.Start),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -192,7 +189,7 @@ fun LedgerCoverStudioSheet(
 
             // 纹样选择 (5 种 Canvas 几何纹样)
             Text(
-                text = "质感纹样",
+                text = "封面纹样",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                 modifier = Modifier.align(Alignment.Start),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -233,33 +230,44 @@ fun LedgerCoverStudioSheet(
             )
             Spacer(Modifier.height(OmniSpacingTokens.small))
 
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(56.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(LedgerCoverSpec.PresetIcons) { iKey ->
-                    val isSelected = parsed is LedgerCoverSpec.Preset && selectedIcon == iKey
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clickable {
-                                selectedIcon = iKey
-                                currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
-                            },
+                LedgerCoverSpec.PresetIcons.chunked(5).forEach { rowIcons ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = getCategoryIcon(iKey),
-                                contentDescription = null,
-                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(24.dp),
-                            )
+                        rowIcons.forEach { iKey ->
+                            val isSelected = parsed is LedgerCoverSpec.Preset && selectedIcon == iKey
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clickable {
+                                            selectedIcon = iKey
+                                            currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = getCategoryIcon(iKey),
+                                            contentDescription = null,
+                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        repeat(5 - rowIcons.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }
