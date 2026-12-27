@@ -2,14 +2,12 @@ package com.omniflow.core.data.sync
 
 import app.cash.sqldelight.Query
 import com.omniflow.core.db.OmniFlowDatabase
-import com.omniflow.core.domain.facade.AppPreferenceFacade
 import com.omniflow.core.domain.facade.SyncFacade
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.SyncConfig
+import com.omniflow.core.domain.model.SyncOperation
 import com.omniflow.core.domain.model.SyncPhase
-import com.omniflow.core.domain.model.SyncResult
 import com.omniflow.core.domain.model.SyncState
-import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.util.UuidGenerator
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,9 +18,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
@@ -30,9 +27,8 @@ import kotlinx.datetime.Instant
 
 class SqlDelightSyncEngine(
     private val database: OmniFlowDatabase,
-    private val preferences: AppPreferenceFacade,
     private val backupStore: BackupStore,
-    private val adapters: Map<SyncTarget, SyncAdapter>,
+    private val adapter: SyncAdapter,
     private val ids: UuidGenerator = UuidGenerator(),
     private val now: () -> Instant = { Clock.System.now() },
     private val debounceMillis: Long = 60_000L,
@@ -42,17 +38,34 @@ class SqlDelightSyncEngine(
     private val _state = MutableStateFlow(SyncState())
     private var scheduledBackup: Job? = null
 
+    private val meta = database.syncMetaQueries
+    private var deviceId: String? = null
+    private var pending = false
+    private var revision = 0L
+
     @Volatile
-    private var suppressAutoBackup: Boolean = false
+    private var restoring = false
+
+    private val startup = scope.launch(Dispatchers.IO) {
+        val saved = meta.allSyncMeta().executeAsList().associate { it.key to it.value_ }
+        deviceId = saved[DEVICE_ID]
+        val config = saved[RETENTION]?.let { SyncConfig(it.toInt()) } ?: return@launch
+        val active = saved[ACTIVE_DESTINATION] == adapter.destinationId
+        synchronized(this@SqlDelightSyncEngine) {
+            _state.value = SyncState(
+                config = config,
+                awaitingChoice = !active,
+                lastBackupAt = saved[LAST_BACKUP_AT]?.toLong()?.let(Instant::fromEpochMilliseconds),
+            )
+            pending = PENDING in saved
+            // 配置加载期间的本机修改也要补传。
+            if (active && (pending || revision > 0)) changed()
+        }
+    }
 
     init {
-        scope.launch(Dispatchers.IO) {
-            val previous = database.syncMetaQueries.syncMeta(LAST_BACKUP_AT).executeAsOneOrNull()
-                ?.toLongOrNull()?.let(Instant::fromEpochMilliseconds)
-            _state.update { state -> state.copy(lastBackupAt = state.lastBackupAt ?: previous) }
-        }
         val listener = Query.Listener {
-            if (!suppressAutoBackup) scheduleBackup()
+            if (!restoring) changed()
         }
         with(database.backupQueries) {
             allLedgersForBackup().addListener(listener)
@@ -74,77 +87,154 @@ class SqlDelightSyncEngine(
 
     override fun observeSyncState(): StateFlow<SyncState> = _state.asStateFlow()
 
-    override suspend fun configure(config: SyncConfig): Result<Unit> = runCatchingCancellable {
-        val current = preferences.observe().first().getOrThrow()
-        preferences.save(
-            current.copy(syncTarget = config.target, backupRetention = config.backupRetention),
-        ).getOrThrow()
-    }
-
-    override suspend fun listBackups(): Result<List<RemoteBackupMeta>> = runCatchingCancellable {
-        val (_, adapter) = adapterAndRetention()
-        adapter.listBackups().getOrThrow().sortedByDescending(RemoteBackupMeta::createdAt)
-    }
-
-    override suspend fun syncNow(): Result<SyncResult> = mutex.withLock {
-        cancelScheduledBackup()
-        val (retention, adapter) = runCatchingCancellable { adapterAndRetention() }
-            .getOrElse {
-                _state.value = _state.value.copy(phase = SyncPhase.ERROR, progress = null, errorMessage = it.message)
-                return@withLock Result.failure(it)
+    override suspend fun configure(
+        config: SyncConfig,
+        saveConnection: () -> Unit,
+    ): Result<Unit> = serialized {
+        saveConnection()
+        val destinationChanged = read(ACTIVE_DESTINATION) != adapter.destinationId
+        database.transaction {
+            write(RETENTION, config.backupRetention.toString())
+            if (destinationChanged) {
+                meta.deleteSyncMeta(ACTIVE_DESTINATION)
+                meta.deleteSyncMeta(LAST_BACKUP_AT)
             }
-        backup(retention, adapter)
-    }
-
-    private suspend fun backup(retention: Int, adapter: SyncAdapter): Result<SyncResult> {
-        _state.value = _state.value.copy(phase = SyncPhase.RUNNING, progress = 0f, errorMessage = null)
-        return runCatchingCancellable {
-            val timestamp = now()
-            val backup = backupStore.create(deviceId(), ids.next(), timestamp.toEpochMilliseconds())
-            _state.value = _state.value.copy(progress = 0.5f)
-            adapter.uploadBackup(backup).getOrThrow()
-            val oldBackups = adapter.listBackups().getOrThrow()
-                .sortedByDescending(RemoteBackupMeta::createdAt)
-                .drop(retention)
-            oldBackups.forEach { adapter.deleteBackup(it).getOrThrow() }
-            database.syncMetaQueries.upsertSyncMeta(
-                LAST_BACKUP_AT,
-                timestamp.toEpochMilliseconds().toString(),
-                timestamp.toEpochMilliseconds(),
-            )
-            _state.value = SyncState(SyncPhase.SUCCESS, 1f, timestamp, null)
-            SyncResult(backup.backupId, oldBackups.size)
-        }.onFailure { error ->
-            _state.value = _state.value.copy(
-                phase = SyncPhase.ERROR,
-                progress = null,
-                errorMessage = error.message ?: "备份失败",
-            )
         }
+        if (destinationChanged) {
+            cancelScheduledBackup()
+            _state.value = SyncState(config = config, awaitingChoice = true)
+        } else {
+            _state.value = _state.value.copy(config = config)
+        }
+        history()
     }
 
-    override suspend fun restore(meta: RemoteBackupMeta): Result<Unit> = mutex.withLock {
+    override suspend fun refreshBackups(): Result<Unit> = serialized { history() }
+
+    private suspend fun snapshots() = adapter.listBackups().getOrThrow().sortedByDescending { it.createdAt }
+
+    private suspend fun history() {
+        checkNotNull(_state.value.config) { "请先保存 WebDAV 配置" }
+        val snapshots = snapshots()
+        if (snapshots.isEmpty() && _state.value.awaitingChoice) {
+            activate()
+            changed()
+        }
+        _state.value = _state.value.copy(backups = snapshots)
+    }
+
+    override suspend fun syncNow(useLocalData: Boolean): Result<Unit> = serialized {
+        check(!_state.value.awaitingChoice || useLocalData) { "请先选择恢复云端备份或使用本机数据" }
         cancelScheduledBackup()
-        _state.value = _state.value.copy(phase = SyncPhase.RUNNING, progress = 0f, errorMessage = null)
-        runCatchingCancellable {
-            val (_, adapter) = adapterAndRetention()
+        backup()
+    }
+
+    private suspend fun backup() = runOperation(SyncOperation.BACKUP) {
+        val retention = checkNotNull(_state.value.config) { "请先保存 WebDAV 配置" }.backupRetention
+        val timestamp = now()
+        val start = synchronized(this) { revision }
+        val device = deviceId ?: ids.next().also {
+            write(DEVICE_ID, it)
+            deviceId = it
+        }
+        val record = backupStore.create(device, ids.next(), timestamp.toEpochMilliseconds())
+        val uploaded = record.meta
+        _state.value = _state.value.copy(progress = 0.4f)
+        adapter.uploadBackup(record).getOrThrow()
+        _state.value = _state.value.copy(progress = 0.7f)
+        val copy = adapter.downloadBackup(uploaded).getOrThrow()
+        check(copy.payload == record.payload) { "云端备份校验失败，已保留历史备份" }
+        val snapshots = snapshots()
+        check(uploaded in snapshots) { "云端未找到本次备份，已保留历史备份" }
+        // 每台设备独立保留，设备时钟回拨时也不能删掉刚校验的快照。
+        val old = snapshots.filter { it.deviceId == record.deviceId && it != uploaded }
+            .drop(retention - 1)
+        old.forEach { adapter.deleteBackup(it).getOrThrow() }
+        activate()
+        write(LAST_BACKUP_AT, timestamp.toEpochMilliseconds().toString())
+        clearPending(start)
+        _state.value = _state.value.copy(
+            lastBackupAt = timestamp,
+            backups = snapshots - old.toSet(),
+        )
+    }
+
+    override suspend fun restore(meta: RemoteBackupMeta): Result<Unit> = serialized {
+        cancelScheduledBackup()
+        runOperation(SyncOperation.RESTORE) {
             val backup = adapter.downloadBackup(meta).getOrThrow()
             _state.value = _state.value.copy(progress = 0.5f)
-            suppressAutoBackup = true
+            restoring = true
             try {
                 backupStore.restore(backup)
+                activate()
+                clearPending()
             } finally {
-                cancelScheduledBackup()
-                suppressAutoBackup = false
+                restoring = false
             }
-            _state.value = _state.value.copy(phase = SyncPhase.SUCCESS, progress = 1f, errorMessage = null)
-        }.onFailure { error ->
-            _state.value = _state.value.copy(
-                phase = SyncPhase.ERROR,
-                progress = null,
-                errorMessage = error.message ?: "恢复失败",
-            )
         }
+    }
+
+    private fun activate() {
+        if (!_state.value.awaitingChoice) return
+        write(ACTIVE_DESTINATION, adapter.destinationId)
+        _state.value = _state.value.copy(awaitingChoice = false)
+    }
+
+    private suspend fun runOperation(operation: SyncOperation, block: suspend () -> Unit) {
+        _state.value = _state.value.copy(
+            operation = operation, phase = SyncPhase.RUNNING, progress = 0f, errorMessage = null,
+        )
+        try {
+            block()
+            _state.value = _state.value.copy(phase = SyncPhase.SUCCESS, progress = 1f)
+        } catch (e: CancellationException) {
+            _state.value = _state.value.copy(phase = SyncPhase.IDLE, progress = null)
+            throw e
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(phase = SyncPhase.ERROR, progress = null, errorMessage = e.message)
+            throw e
+        }
+    }
+
+    private suspend fun serialized(block: suspend () -> Unit): Result<Unit> = withContext(Dispatchers.IO) {
+        startup.join()
+        mutex.withLock {
+            try {
+                Result.success(block())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    override fun onAiSettingsChanged() {
+        scope.launch(Dispatchers.IO) { changed() }
+    }
+
+    // 一轮连续修改只落盘一次。上传期间发生的新修改留给下一轮。
+    @Synchronized
+    private fun changed() {
+        revision++
+        if (_state.value.config == null) return
+        if (!pending) {
+            write(PENDING, "1")
+            pending = true
+        }
+        if (!_state.value.awaitingChoice) scheduleBackup()
+    }
+
+    @Synchronized
+    private fun clearPending(start: Long = revision) {
+        if (start != revision) {
+            if (scheduledBackup == null) scheduleBackup()
+            return
+        }
+        meta.deleteSyncMeta(PENDING)
+        pending = false
+        cancelScheduledBackup()
     }
 
     @Synchronized
@@ -155,46 +245,28 @@ class SqlDelightSyncEngine(
 
     @Synchronized
     private fun scheduleBackup() {
-        if (adapters.isEmpty()) return
-        scheduledBackup?.cancel()
+        cancelScheduledBackup()
         scheduledBackup = scope.launch {
             delay(debounceMillis)
-            val current = preferences.observe().first().getOrNull() ?: return@launch
-            val adapter = adapters[current.syncTarget] ?: return@launch
-            mutex.withLock {
+            val job = coroutineContext[Job]
+            serialized {
                 synchronized(this@SqlDelightSyncEngine) {
-                    if (scheduledBackup !== coroutineContext[Job]) return@launch
+                    if (scheduledBackup !== job || _state.value.awaitingChoice) return@serialized
                     scheduledBackup = null
                 }
-                backup(current.backupRetention, adapter)
+                backup()
             }
         }
     }
 
-    private suspend fun <T> runCatchingCancellable(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Throwable) {
-        Result.failure(error)
-    }
-
-    private suspend fun adapterAndRetention(): Pair<Int, SyncAdapter> {
-        val current = preferences.observe().first().getOrThrow()
-        val target = current.syncTarget ?: error("尚未配置同步目标")
-        return current.backupRetention to (adapters[target] ?: error("当前平台不支持该同步目标"))
-    }
-
-    private fun deviceId(): String {
-        database.syncMetaQueries.syncMeta(DEVICE_ID).executeAsOneOrNull()?.let { return it }
-        val id = ids.next()
-        val timestamp = now().toEpochMilliseconds()
-        database.syncMetaQueries.upsertSyncMeta(DEVICE_ID, id, timestamp)
-        return id
-    }
+    private fun read(key: String) = meta.syncMeta(key).executeAsOneOrNull()
+    private fun write(key: String, value: String) = meta.upsertSyncMeta(key, value, now().toEpochMilliseconds())
 
     private companion object {
         const val DEVICE_ID = "device_id"
         const val LAST_BACKUP_AT = "last_backup_at"
+        const val RETENTION = "retention"
+        const val ACTIVE_DESTINATION = "active_destination"
+        const val PENDING = "pending"
     }
 }

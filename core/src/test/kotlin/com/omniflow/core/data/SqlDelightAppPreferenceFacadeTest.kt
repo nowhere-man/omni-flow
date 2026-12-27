@@ -7,7 +7,6 @@ import com.omniflow.core.domain.model.AppPreferenceKey
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppearanceMode
 import com.omniflow.core.domain.model.LedgerScope
-import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import kotlinx.coroutines.flow.first
@@ -27,8 +26,6 @@ class SqlDelightAppPreferenceFacadeTest {
             transactionDetailDisplayMode = TransactionDetailDisplayMode.CARD,
             appearanceMode = AppearanceMode.DARK,
             themeColor = ThemeColor.LAVENDER,
-            syncTarget = SyncTarget.WEBDAV,
-            backupRetention = 3,
         )
 
         facade.save(expected).getOrThrow()
@@ -44,14 +41,10 @@ class SqlDelightAppPreferenceFacadeTest {
         database.appPreferenceQueries.upsertPreference(AppPreferenceKey.AppearanceMode, "dark ", 1L)
         database.appPreferenceQueries.upsertPreference(AppPreferenceKey.ThemeColor, " mist_blue", 2L)
         database.appPreferenceQueries.upsertPreference(AppPreferenceKey.TransactionDetailDisplayMode, "UNKNOWN_MODE", 3L)
-        database.appPreferenceQueries.upsertPreference(AppPreferenceKey.SyncTarget, "INVALID_TARGET", 4L)
-        database.appPreferenceQueries.upsertPreference(AppPreferenceKey.BackupRetention, "-5", 5L)
 
         val prefs = facade.observe().first().getOrThrow()
         assertEquals(AppearanceMode.DARK, prefs.appearanceMode)
         assertEquals(ThemeColor.MIST_BLUE, prefs.themeColor)
         assertEquals(TransactionDetailDisplayMode.CARD, prefs.transactionDetailDisplayMode)
-        assertEquals(null, prefs.syncTarget)
-        assertEquals(5, prefs.backupRetention)
     }
 }

@@ -31,7 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.AiCredentials
+import com.omniflow.android.OmniFlowApplication
 import com.omniflow.android.AiProviderProfile
 import com.omniflow.android.AiSettings
 import com.omniflow.android.ui.OmniText
@@ -51,14 +51,14 @@ fun AiSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    var settings by remember { mutableStateOf(AiCredentials.load(context)) }
+    val credentials = (LocalContext.current.applicationContext as OmniFlowApplication).aiCredentials
+    var settings by remember { mutableStateOf(credentials.load()) }
     var showAddSheet by remember { mutableStateOf(false) }
     var editingProvider by remember { mutableStateOf<AiProviderProfile?>(null) }
 
     fun updateSettings(updated: AiSettings) {
         settings = updated
-        AiCredentials.save(context, updated)
+        credentials.save(updated)
     }
 
     OmniSubPageScaffold(

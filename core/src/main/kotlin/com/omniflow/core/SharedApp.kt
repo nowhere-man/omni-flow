@@ -26,6 +26,8 @@ import com.omniflow.core.data.repository.SqlDelightTransactionRepository
 import com.omniflow.core.data.usecase.SqlDelightSearchTransactionsUseCase
 import com.omniflow.core.data.sync.SqlDelightBackupStore
 import com.omniflow.core.data.sync.SqlDelightSyncEngine
+import com.omniflow.core.data.local.LedgerCovers
+import com.omniflow.core.data.sync.AiSettingsBackup
 import com.omniflow.core.data.sync.SyncAdapter
 import com.omniflow.core.domain.ai.CategorySuggester
 import com.omniflow.core.domain.facade.AnalyticsFacade
@@ -38,7 +40,6 @@ import com.omniflow.core.domain.facade.CsvExportFacade
 import com.omniflow.core.domain.facade.BudgetFacade
 import com.omniflow.core.domain.facade.ReminderFacade
 import com.omniflow.core.domain.facade.SyncFacade
-import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.TransactionId
 import com.omniflow.core.domain.model.TransactionRecordDetail
 import com.omniflow.core.domain.usecase.CreateTransactionUseCase
@@ -73,8 +74,10 @@ import com.omniflow.core.domain.usecase.UpdateTransactionUseCase
 
 class SharedApp(
     driver: SqlDriver,
-    syncAdapters: Map<SyncTarget, SyncAdapter> = emptyMap(),
-    categorySuggester: CategorySuggester? = null,
+    syncAdapter: SyncAdapter,
+    categorySuggester: CategorySuggester,
+    aiSettings: AiSettingsBackup,
+    val covers: LedgerCovers,
 ) {
     private val database = createDatabase(driver)
     private val ledgers = SqlDelightLedgerRepository(database)
@@ -103,9 +106,8 @@ class SharedApp(
     val csvExport: CsvExportFacade = SqlDelightCsvExportFacade(database)
     val sync: SyncFacade = SqlDelightSyncEngine(
         database = database,
-        preferences = preferenceFacade,
-        backupStore = SqlDelightBackupStore(database),
-        adapters = syncAdapters,
+        backupStore = SqlDelightBackupStore(database, covers, aiSettings),
+        adapter = syncAdapter,
     )
     val search: SearchTransactionsUseCase = SqlDelightSearchTransactionsUseCase(database)
     val batchTransactions: BatchTransactionFacade = SqlDelightBatchTransactionFacade(database)

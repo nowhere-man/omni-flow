@@ -14,7 +14,6 @@ import com.omniflow.core.data.repository.SqlDelightCategoryRepository
 import com.omniflow.core.data.repository.SqlDelightLedgerRepository
 import com.omniflow.core.data.repository.SqlDelightTagRepository
 import com.omniflow.core.data.repository.SqlDelightTransactionRepository
-import com.omniflow.core.data.sync.SqlDelightBackupStore
 import com.omniflow.core.data.usecase.SqlDelightSearchTransactionsUseCase
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.model.AppPreferenceKey
@@ -85,7 +84,7 @@ class SqlDelightStorageTest {
         SqlDelightTransactionRepository(db).create(entry(1).copy(tagIds = setOf("tag")))
         SqlDelightTagRepository(db).delete("tag")
         assertEquals("", SqlDelightCsvExportFacade(db).export().getOrThrow().previewRows.single().tags)
-        val store = SqlDelightBackupStore(db)
+        val store = db.testBackupStore()
         store.restore(store.create("test", "test", 1))
         assertTrue(db.backupQueries.allTransactionTagsForBackup().executeAsList().isEmpty())
         db.tagQueries.insertTag("tag2", "a", "temporary", 1, 1)

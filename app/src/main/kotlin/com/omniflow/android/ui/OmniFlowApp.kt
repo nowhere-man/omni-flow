@@ -2,6 +2,7 @@ package com.omniflow.android.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
 import android.widget.Toast
@@ -186,7 +187,7 @@ fun OmniFlowApp(
         factory = AccountViewModelFactory(viewModel.sharedApp),
     ),
     ledgerViewModel: LedgerViewModel = viewModel(
-        factory = LedgerViewModelFactory(viewModel.sharedApp, LocalContext.current.applicationContext),
+        factory = LedgerViewModelFactory(viewModel.sharedApp),
     ),
 ) {
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
@@ -220,6 +221,20 @@ fun OmniFlowApp(
     }
     val view = LocalView.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val requestNotificationPermission: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionRequested = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(moreState.checkReminderPermission) {
+        if (moreState.checkReminderPermission) {
+            viewModel.consumeReminderPermissionCheck()
+            requestNotificationPermission()
+        }
+    }
     LaunchedEffect(moreState.remindersLoaded, moreState.reminders) {
         if (moreState.remindersLoaded) {
             ReminderScheduler(context).sync(moreState.reminders)
@@ -400,12 +415,7 @@ fun OmniFlowApp(
                     page = (key as OmniRoute).morePage() ?: MorePage.HOME,
                     onPage = { page -> navigationState.navigate(page.toRoute()) },
                     onBack = { navigationState.goBack() },
-                    onRequestNotificationPermission = {
-                        if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested) {
-                            notificationPermissionRequested = true
-                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
+                    onRequestNotificationPermission = requestNotificationPermission,
                     onOpenLedger = { navigationState.navigate(OmniRoute.LedgerDetail(it)) },
                     onOpenAccount = { navigationState.navigate(OmniRoute.AccountDetail(it)) },
                     onOpenCategory = { navigationState.navigate(OmniRoute.CategoryDetail(it)) },

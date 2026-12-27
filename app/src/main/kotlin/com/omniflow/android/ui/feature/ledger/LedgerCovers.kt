@@ -7,8 +7,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import androidx.core.graphics.scale
-import com.omniflow.core.domain.model.LedgerCoverSpec
-import java.io.File
+import com.omniflow.core.data.local.LedgerCovers
 
 private fun sampleSize(width: Int, height: Int): Int =
     Integer.highestOneBit((maxOf(width, height) / 1080).coerceAtLeast(1))
@@ -49,30 +48,6 @@ internal fun decodeLedgerCover(context: Context, uri: Uri): Bitmap? = runCatchin
     }
 }.getOrNull()
 
-internal class LedgerCovers(private val directory: File) {
-    private var known: Set<String>? = null
-
-    // 首次加载时检查中断保存留下的图片，之后只比较已提交的封面引用（包括恢复备份）。
-    fun reconcile(keys: Set<String>) {
-        val previous = known ?: directory.list().orEmpty().map { LedgerCoverSpec.Custom(it).encode() }.toSet()
-        (previous - keys).forEach(::delete)
-        known = keys
-    }
-
-    fun save(bitmap: Bitmap): String {
-        directory.mkdirs()
-        val file = File.createTempFile("cover_", ".jpg", directory)
-        try {
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it)) { "封面写入失败" } }
-            return LedgerCoverSpec.Custom(file.name).encode()
-        } catch (e: Exception) {
-            file.delete()
-            throw e
-        }
-    }
-
-    fun delete(key: String) {
-        val spec = LedgerCoverSpec.parse(key) as? LedgerCoverSpec.Custom ?: return
-        File(directory, spec.fileName).delete()
-    }
+internal fun LedgerCovers.save(bitmap: Bitmap): String = write { stream ->
+    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream)) { "封面写入失败" }
 }

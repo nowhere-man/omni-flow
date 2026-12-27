@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.ledger
 
-import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -12,7 +11,6 @@ import com.omniflow.core.domain.model.LedgerAggregator
 import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.LedgerOverview
 import com.omniflow.core.domain.model.Money
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,9 +37,8 @@ data class LedgerDetailUiState(
 
 class LedgerViewModel(
     private val sharedApp: SharedApp,
-    context: Context,
 ) : ViewModel() {
-    private val covers = LedgerCovers(File(context.filesDir, "ledger_covers"))
+    private val covers = sharedApp.covers
 
     private val _listState = MutableStateFlow(LedgerListUiState())
     val listState: StateFlow<LedgerListUiState> = _listState.asStateFlow()
@@ -151,10 +148,9 @@ class LedgerViewModel(
 
 class LedgerViewModelFactory(
     private val sharedApp: SharedApp,
-    private val context: Context,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return LedgerViewModel(sharedApp, context) as T
+        return LedgerViewModel(sharedApp) as T
     }
 }

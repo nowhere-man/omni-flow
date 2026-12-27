@@ -9,9 +9,7 @@ import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AppPreferenceKey
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppearanceMode
-import com.omniflow.core.domain.model.DEFAULT_BACKUP_RETENTION
 import com.omniflow.core.domain.model.LedgerScope
-import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.WeekStartDay
@@ -50,8 +48,6 @@ class SqlDelightAppPreferenceFacade(
                 save(AppPreferenceKey.TransactionDetailDisplayMode, preferences.transactionDetailDisplayMode.name)
                 save(AppPreferenceKey.AppearanceMode, preferences.appearanceMode.name)
                 save(AppPreferenceKey.ThemeColor, preferences.themeColor.name)
-                save(AppPreferenceKey.SyncTarget, preferences.syncTarget?.name)
-                save(AppPreferenceKey.BackupRetention, preferences.backupRetention.toString())
                 save(AppPreferenceKey.UserName, preferences.userName)
                 save(AppPreferenceKey.DefaultAccountId, preferences.defaultAccountId)
                 save(AppPreferenceKey.HapticFeedbackEnabled, preferences.hapticFeedbackEnabled.toString())
@@ -74,13 +70,6 @@ class SqlDelightAppPreferenceFacade(
         themeColor = values[AppPreferenceKey.ThemeColor]
             ?.let { runCatching { ThemeColor.valueOf(it.trim().uppercase()) }.getOrNull() }
             ?: ThemeColor.LAVENDER,
-        syncTarget = values[AppPreferenceKey.SyncTarget]
-            ?.let { runCatching { SyncTarget.valueOf(it.trim().uppercase()) }.getOrNull() },
-        backupRetention = values[AppPreferenceKey.BackupRetention]
-            ?.trim()
-            ?.toIntOrNull()
-            ?.takeIf { it > 0 }
-            ?: DEFAULT_BACKUP_RETENTION.toInt(),
         userName = values[AppPreferenceKey.UserName]?.trim()?.takeIf { it.isNotEmpty() } ?: "我",
         defaultAccountId = values[AppPreferenceKey.DefaultAccountId]?.trim()?.takeIf { it.isNotEmpty() },
         hapticFeedbackEnabled = values[AppPreferenceKey.HapticFeedbackEnabled]

@@ -22,13 +22,15 @@ internal class CredentialCipher(private val alias: String) {
             Base64.encodeToString(cipher.doFinal(value.encodeToByteArray()), Base64.NO_WRAP)
     }
 
-    fun decrypt(value: String): String = runCatching {
-        if (value.isEmpty()) return@runCatching ""
+    fun decrypt(value: String): String = runCatching { decryptRequired(value) }.getOrDefault("")
+
+    fun decryptRequired(value: String): String {
+        if (value.isEmpty()) return ""
         val (iv, payload) = value.split(':', limit = 2)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-        cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).decodeToString()
-    }.getOrDefault("")
+        return cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).decodeToString()
+    }
 
     private val key: SecretKey by lazy {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

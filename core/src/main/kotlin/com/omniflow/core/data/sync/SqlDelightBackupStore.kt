@@ -1,7 +1,10 @@
 package com.omniflow.core.data.sync
 
+import com.omniflow.core.data.local.LedgerCovers
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.model.BackupRecord
+import com.omniflow.core.domain.model.LedgerCoverSpec
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Instant
@@ -14,19 +17,26 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+private const val BACKUP_VERSION = 3
+private const val EMBEDDED_COVER = "data:image/jpeg;base64,"
+
 class SqlDelightBackupStore(
     private val database: OmniFlowDatabase,
-    private val json: Json = Json,
+    private val covers: LedgerCovers,
+    private val aiSettings: AiSettingsBackup,
 ) : BackupStore {
     override suspend fun create(deviceId: String, backupId: String, createdAtMillis: Long): BackupRecord = withContext(Dispatchers.IO) {
         val queries = database.backupQueries
         val payload = database.transactionWithResult {
             buildString {
-                append("{\"version\":2")
+                append("{\"version\":$BACKUP_VERSION,\"aiSettings\":")
+                append(aiSettings.exportSettings())
                 section("ledgers", queries.allLedgersForBackup()) {
-                    row(
-                        it.id, it.name, it.cover_key, it.created_at, it.updated_at,
-                    )
+                    val custom = LedgerCoverSpec.parse(it.cover_key) as? LedgerCoverSpec.Custom
+                    val cover = custom?.let { spec ->
+                        EMBEDDED_COVER + Base64.getEncoder().encodeToString(covers.read(spec))
+                    } ?: it.cover_key
+                    row(it.id, it.name, cover, it.created_at, it.updated_at)
                 }
                 section("accounts", queries.allAccountsForBackup()) {
                     row(
@@ -111,8 +121,13 @@ class SqlDelightBackupStore(
     }
 
     override suspend fun restore(backup: BackupRecord) = withContext(Dispatchers.IO) {
-        val root = json.parseToJsonElement(backup.payload).jsonObject
-        require(root["version"]?.jsonPrimitive?.content == "2") { "不支持的备份版本" }
+        val root = try {
+            Json.parseToJsonElement(backup.payload).jsonObject
+        } catch (_: IllegalArgumentException) {
+            error("备份格式损坏")
+        }
+        require(root["version"] == JsonPrimitive(BACKUP_VERSION)) { "不支持的备份版本" }
+        val settings = requireNotNull(root["aiSettings"] as? JsonObject) { "备份缺少 AI 配置" }
         REQUIRED_SECTIONS.forEach { name ->
             require(root[name] is JsonArray) { "备份缺少数据段：$name" }
         }
@@ -134,7 +149,16 @@ class SqlDelightBackupStore(
             queries.clearAccountRoles()
 
             root.rows("ledgers").forEach { values ->
-                database.ledgerQueries.insertLedger(values.text(0), values.text(1), values.nullableText(2), values.long(3), values.long(4))
+                val key = values.nullableText(2)
+                val cover = if (key?.startsWith(EMBEDDED_COVER) == true) {
+                    val bytes = Base64.getDecoder().decode(key.removePrefix(EMBEDDED_COVER))
+                    require(bytes.isNotEmpty()) { "备份缺少账本封面" }
+                    // 写入新文件，事务回滚时只删除本次创建的文件。
+                    covers.write { it.write(bytes) }.also { newKey ->
+                        afterRollback { covers.delete(newKey) }
+                    }
+                } else key
+                database.ledgerQueries.insertLedger(values.text(0), values.text(1), cover, values.long(3), values.long(4))
             }
             root.rows("accounts").forEach { values ->
                 database.accountQueries.insertAccount(
@@ -234,6 +258,9 @@ class SqlDelightBackupStore(
                     updated_at = values.long(4),
                 )
             }
+            val previous = aiSettings.exportSettings()
+            afterRollback { aiSettings.restoreSettings(previous) }
+            aiSettings.restoreSettings(settings.toString())
         }
     }
 }

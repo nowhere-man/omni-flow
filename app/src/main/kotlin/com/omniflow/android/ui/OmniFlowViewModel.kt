@@ -39,7 +39,6 @@ import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.SyncConfig
 import com.omniflow.core.domain.model.SyncState
-import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.Tag
 import com.omniflow.core.domain.model.Transaction
@@ -60,6 +59,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
@@ -140,7 +140,7 @@ data class MoreUiState(
     val preferences: AppPreferences = AppPreferences(),
     val earliestTransactionOccurredAt: kotlinx.datetime.Instant? = null,
     val syncState: SyncState = SyncState(),
-    val backups: List<RemoteBackupMeta> = emptyList(),
+    val checkReminderPermission: Boolean = false,
     val importPreview: ImportPreviewState? = null,
     val importGroupMode: ImportGroupMode = ImportGroupMode.SOURCE,
     val importFilter: ImportFilter = ImportFilter.IMPORTABLE,
@@ -675,44 +675,41 @@ class OmniFlowViewModel(
     fun setDefaultAnalyticsRange(range: AnalyticsDefaultRange) = savePreferences(preferences.copy(defaultAnalyticsRange = range))
     fun setWeekStartDay(day: WeekStartDay) = savePreferences(preferences.copy(weekStartDay = day))
     fun setMonthStartDay(day: Int) = savePreferences(preferences.copy(monthStartDay = day.coerceIn(1, 28)))
-    fun configureSync(target: SyncTarget, retention: Int) {
-        viewModelScope.launch {
-            sharedApp.sync.configure(SyncConfig(target, retention)).onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(error = error.message)
-            }
-        }
+
+    fun configureSync(retention: Int, saveConnection: () -> Unit, onSaved: () -> Unit) = refreshBackups {
+        sharedApp.sync.configure(SyncConfig(retention), saveConnection).onSuccess { onSaved() }
     }
-    fun syncNow() {
-        viewModelScope.launch {
-            sharedApp.sync.syncNow().onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(error = error.message)
-            }
-        }
-    }
-    fun loadBackups() {
-        loadBackupsJob?.cancel()
+
+    fun loadBackups() = refreshBackups { sharedApp.sync.refreshBackups() }
+
+    private fun refreshBackups(request: suspend () -> Result<Unit>) {
+        if (loadBackupsJob?.isActive == true) return
         _moreUiState.value = _moreUiState.value.copy(isLoadingBackups = true, error = null)
         loadBackupsJob = viewModelScope.launch {
-            sharedApp.sync.listBackups().onSuccess { backups ->
-                _moreUiState.value = _moreUiState.value.copy(
-                    backups = backups,
-                    isLoadingBackups = false,
-                    error = null,
-                )
-            }.onFailure { error ->
-                if (error is CancellationException) return@onFailure
-                _moreUiState.value = _moreUiState.value.copy(isLoadingBackups = false, error = error.message)
-            }
+            val result = request()
+            _moreUiState.value = _moreUiState.value.copy(
+                isLoadingBackups = false, error = result.exceptionOrNull()?.message,
+            )
         }
     }
+
+    fun syncNow(useLocalData: Boolean = false) {
+        _moreUiState.value = _moreUiState.value.copy(error = null)
+        viewModelScope.launch { sharedApp.sync.syncNow(useLocalData) }
+    }
+
+    fun consumeReminderPermissionCheck() {
+        _moreUiState.value = _moreUiState.value.copy(checkReminderPermission = false)
+    }
+
     fun restoreBackup(meta: RemoteBackupMeta) {
         viewModelScope.launch {
             sharedApp.sync.restore(meta).onSuccess {
                 cancelImport()
                 clearExportPreview()
                 searchController.clearSearch()
-            }.onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(error = error.message)
+                val active = sharedApp.reminders.observe().first().getOrNull().orEmpty().any { !it.paused }
+                _moreUiState.value = _moreUiState.value.copy(checkReminderPermission = active)
             }
         }
     }

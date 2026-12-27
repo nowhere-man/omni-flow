@@ -4,8 +4,14 @@ CREATE TABLE sync_meta (
     updated_at INTEGER NOT NULL
 );
 
+allSyncMeta:
+SELECT * FROM sync_meta;
+
 syncMeta:
 SELECT value FROM sync_meta WHERE key = :key;
 
 upsertSyncMeta:
 INSERT OR REPLACE INTO sync_meta(key, value, updated_at) VALUES (:key, :value, :updated_at);
+
+deleteSyncMeta:
+DELETE FROM sync_meta WHERE key = :key;

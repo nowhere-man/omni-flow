@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import com.omniflow.core.data.local.LedgerCovers
 import java.nio.file.Files
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

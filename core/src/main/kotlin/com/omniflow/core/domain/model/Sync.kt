@@ -7,7 +7,9 @@ data class BackupRecord(
     val backupId: String,
     val createdAt: Instant,
     val payload: String,
-)
+) {
+    val meta: RemoteBackupMeta get() = RemoteBackupMeta(deviceId, backupId, createdAt)
+}
 
 data class RemoteBackupMeta(
     val deviceId: String,
@@ -15,14 +17,17 @@ data class RemoteBackupMeta(
     val createdAt: Instant,
 )
 
+const val DEFAULT_BACKUP_RETENTION = 5
+
 data class SyncConfig(
-    val target: SyncTarget,
-    val backupRetention: Int = DEFAULT_BACKUP_RETENTION.toInt(),
+    val backupRetention: Int = DEFAULT_BACKUP_RETENTION,
 ) {
     init {
         require(backupRetention > 0) { "备份保留数必须大于零" }
     }
 }
+
+enum class SyncOperation { BACKUP, RESTORE }
 
 enum class SyncPhase { IDLE, RUNNING, SUCCESS, ERROR }
 
@@ -31,9 +36,8 @@ data class SyncState(
     val progress: Float? = null,
     val lastBackupAt: Instant? = null,
     val errorMessage: String? = null,
-)
-
-data class SyncResult(
-    val backupId: String,
-    val deletedOldBackups: Int,
+    val operation: SyncOperation = SyncOperation.BACKUP,
+    val config: SyncConfig? = null,
+    val awaitingChoice: Boolean = false,
+    val backups: List<RemoteBackupMeta> = emptyList(),
 )

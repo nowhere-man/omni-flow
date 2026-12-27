@@ -62,6 +62,7 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(libs.datetime)
+    implementation(libs.serialization.json)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

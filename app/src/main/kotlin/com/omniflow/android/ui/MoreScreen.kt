@@ -29,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.omniflow.android.ui.feature.account.AccountListScreen
@@ -87,7 +86,7 @@ internal fun MoreScreen(
     onOpenAccount: (String) -> Unit,
     onOpenCategory: (String) -> Unit,
     accountViewModel: AccountViewModel = viewModel(factory = AccountViewModelFactory(viewModel.sharedApp)),
-    ledgerViewModel: LedgerViewModel = viewModel(factory = LedgerViewModelFactory(viewModel.sharedApp, LocalContext.current.applicationContext)),
+    ledgerViewModel: LedgerViewModel = viewModel(factory = LedgerViewModelFactory(viewModel.sharedApp)),
     reconciliationViewModel: ReconciliationViewModel = viewModel(factory = ReconciliationViewModelFactory(viewModel.sharedApp)),
     assetViewModel: AssetViewModel = viewModel(factory = AssetViewModelFactory(viewModel.sharedApp)),
     modifier: Modifier = Modifier,

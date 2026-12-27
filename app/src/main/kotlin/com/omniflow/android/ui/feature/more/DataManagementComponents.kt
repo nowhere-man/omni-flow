@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
@@ -57,16 +56,31 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.RemoteBackupMeta
+import com.omniflow.core.domain.model.SyncOperation
 import com.omniflow.core.domain.model.SyncPhase
+import com.omniflow.core.domain.model.SyncState
+
+internal fun SyncState.label(): String {
+    val action = if (operation == SyncOperation.RESTORE) "恢复" else "备份"
+    return when (phase) {
+        SyncPhase.IDLE -> when {
+            config == null -> "未配置同步"
+            awaitingChoice -> "自动备份已暂停"
+            else -> "云端备份就绪"
+        }
+        SyncPhase.RUNNING -> "正在$action · ${((progress ?: 0f) * 100).toInt()}%"
+        SyncPhase.SUCCESS -> "${action}成功"
+        SyncPhase.ERROR -> "${action}失败"
+    }
+}
 
 @Composable
 internal fun SyncStatusHubCard(
     state: MoreUiState,
-    canBackup: Boolean,
     onSyncNow: () -> Unit,
-    onLoadBackups: () -> Unit,
 ) {
-    val systemColors = semanticBadgeColors(SemanticBadgeType.SYSTEM)
+    val sync = state.syncState
+    val ready = !state.isLoadingBackups && sync.phase != SyncPhase.RUNNING && sync.config != null
 
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -85,21 +99,16 @@ internal fun SyncStatusHubCard(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        when (state.syncState.phase) {
-                            SyncPhase.IDLE -> if (state.preferences.syncTarget == null) "未配置同步" else "云端备份就绪"
-                            SyncPhase.RUNNING -> "正在进行云端备份…"
-                            SyncPhase.SUCCESS -> "备份成功"
-                            SyncPhase.ERROR -> "备份出错"
-                        },
+                        sync.label(),
                         style = OmniText.titleRow,
                     )
                     Text(
-                        "上次备份：${state.syncState.lastBackupAt?.backupTimeText() ?: "暂无备份"}",
+                        "本机上次备份：${sync.lastBackupAt?.backupTimeText() ?: "暂无记录"}",
                         style = OmniText.caption,
                         color = mutedContent(),
                     )
                 }
-                if (state.syncState.phase == SyncPhase.RUNNING) {
+                if (sync.phase == SyncPhase.RUNNING) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.5.dp,
@@ -108,30 +117,26 @@ internal fun SyncStatusHubCard(
                 }
             }
 
-            state.syncState.errorMessage?.let {
+            if (sync.awaitingChoice) {
+                Text(
+                    if (sync.backups.isEmpty()) "请先读取云端历史，自动备份已暂停。"
+                    else "请选择下方的快照恢复，或使用本机数据开始备份。选择前不会自动上传。",
+                    style = OmniText.caption,
+                )
+            }
+            sync.errorMessage?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = OmniText.caption)
             }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onSyncNow,
-                    enabled = state.syncState.phase != SyncPhase.RUNNING && canBackup,
-                    shape = OmniShapeTokens.button,
-                    modifier = Modifier.weight(1f).height(46.dp),
-                ) {
-                    Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("立即备份")
-                }
-                OutlinedButton(
-                    onClick = onLoadBackups,
-                    shape = OmniShapeTokens.button,
-                    modifier = Modifier.weight(1f).height(46.dp),
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("测试并同步")
-                }
+            Button(
+                onClick = onSyncNow,
+                enabled = ready && (!sync.awaitingChoice || sync.backups.isNotEmpty()),
+                shape = OmniShapeTokens.button,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+            ) {
+                Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (sync.awaitingChoice) "使用本机数据开始备份" else "立即备份")
             }
         }
     }
@@ -151,11 +156,10 @@ internal fun WebDavConfigCard(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onRetentionChange: (Int) -> Unit,
+    canSave: Boolean,
     onSave: () -> Unit,
     onTest: () -> Unit,
 ) {
-    val systemColors = semanticBadgeColors(SemanticBadgeType.SYSTEM)
-
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -178,7 +182,7 @@ internal fun WebDavConfigCard(
                     Text("WebDAV 服务配置", style = OmniText.titleRow)
                     if (endpoint.isNotBlank()) {
                         Text(
-                            "已配置 · 保留 $retention 份快照",
+                            "每台设备保留 $retention 份快照",
                             style = OmniText.caption,
                             color = mutedContent(),
                         )
@@ -193,6 +197,11 @@ internal fun WebDavConfigCard(
                 }
             }
 
+            Text(
+                "备份包含账务数据、自定义封面和 AI API Key。文件仅压缩，未加密，请使用私有目录。头像和 WebDAV 配置不上传。",
+                style = OmniText.caption,
+                color = mutedContent(),
+            )
             AnimatedVisibility(
                 visible = expanded,
                 enter = fadeIn() + expandVertically(),
@@ -223,7 +232,7 @@ internal fun WebDavConfigCard(
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("备份保留份数", style = OmniText.caption, color = mutedContent())
+                        Text("每台设备保留份数", style = OmniText.caption, color = mutedContent())
                         val retentionOptions = listOf(1, 3, 5, 10)
                         SingleChoiceSegmentedButtonRow(
                             modifier = Modifier
@@ -244,6 +253,7 @@ internal fun WebDavConfigCard(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = onSave,
+                            enabled = canSave,
                             shape = OmniShapeTokens.button,
                             modifier = Modifier.weight(1f).height(46.dp),
                         ) {
@@ -282,10 +292,10 @@ internal fun WebDavConfigCard(
 @Composable
 internal fun CloudSnapshotRow(
     backup: RemoteBackupMeta,
+    enabled: Boolean,
     onRestore: () -> Unit,
 ) {
     val systemColors = semanticBadgeColors(SemanticBadgeType.SYSTEM)
-
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -323,6 +333,7 @@ internal fun CloudSnapshotRow(
             }
             OutlinedButton(
                 onClick = onRestore,
+                enabled = enabled,
                 shape = OmniShapeTokens.button,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 modifier = Modifier.height(34.dp),

@@ -380,7 +380,7 @@ private fun MorePage.badge(state: MoreUiState, versionName: String): String? = w
 private fun MorePage.description(state: MoreUiState): String = when (this) {
     MorePage.HOME -> ""
     MorePage.SETTINGS -> "外观、主题与界面风格"
-    MorePage.DATA -> syncLabel(state)
+    MorePage.DATA -> state.syncState.label()
     MorePage.LEDGERS -> "账本配置、概览与明细"
     MorePage.ACCOUNTS -> "钱包、银行账户管理与概览"
     MorePage.ASSETS -> "净资产构成与负债"
@@ -403,13 +403,6 @@ private fun budgetLabel(state: MoreUiState): String {
     } else {
         "本月还可用 ${(overall.remaining.minor / 100).grouped()} 元"
     }
-}
-
-private fun syncLabel(state: MoreUiState): String = when (state.syncState.phase) {
-    SyncPhase.IDLE -> if (state.preferences.syncTarget == null) "未配置同步" else "等待备份"
-    SyncPhase.RUNNING -> "备份进行中 ${((state.syncState.progress ?: 0f) * 100).toInt()}%"
-    SyncPhase.SUCCESS -> "最近备份"
-    SyncPhase.ERROR -> state.syncState.errorMessage ?: "备份失败"
 }
 
 private fun Long.grouped(): String = "%,d".format(this)

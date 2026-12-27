@@ -1,15 +1,17 @@
 package com.omniflow.android
 
 import android.content.Context
+import androidx.core.content.edit
 import com.omniflow.core.data.ai.OpenAiChatProtocol
 import com.omniflow.core.domain.ai.CategorySuggester
 import com.omniflow.core.domain.ai.CategorySuggestionRequest
 import com.omniflow.core.domain.model.CategoryId
+import com.omniflow.core.data.sync.AiSettingsBackup
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * 用 OpenAI 兼容接口给导入条目建议分类。
@@ -19,12 +21,12 @@ import org.json.JSONObject
  * 这里只剩「把 body POST 出去」。
  */
 class AiCategoryAdapter(context: Context) : CategorySuggester {
-    private val context = context.applicationContext
+    private val credentials = (context.applicationContext as OmniFlowApplication).aiCredentials
 
-    override suspend fun isConfigured(): Boolean = AiCredentials.load(context).isUsable
+    override suspend fun isConfigured(): Boolean = runCatching { credentials.load().isUsable }.getOrDefault(false)
 
     override suspend fun suggest(request: CategorySuggestionRequest): Result<Map<String, CategoryId>> = networkResult {
-        val settings = AiCredentials.load(context)
+        val settings = credentials.load()
         val provider = settings.activeProvider
         require(settings.enabled && provider != null && provider.isUsable) { "还没有配置 AI 服务" }
         buildMap {
@@ -73,6 +75,7 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
     }
 }
 
+@Serializable
 data class AiProviderProfile(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -84,6 +87,7 @@ data class AiProviderProfile(
     val isUsable: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
 }
 
+@Serializable
 data class AiSettings(
     val enabled: Boolean = false,
     val activeProviderId: String? = null,
@@ -96,78 +100,29 @@ data class AiSettings(
         get() = enabled && activeProvider?.isUsable == true
 }
 
-/**
- * AI 配置的落盘。密钥必须走 Keystore 加密后再进 SharedPreferences——
- * 放 `AppPreferences` 会被 `SqlDelightBackupStore` 整表写进 WebDAV 备份的明文 JSON。
- */
-object AiCredentials {
-    private const val FILE = "ai"
+/** 本机加密保存整个配置，备份导出原始 JSON，恢复时用当前设备的密钥重新加密。 */
+internal class AiCredentials(private val app: OmniFlowApplication) : AiSettingsBackup {
+    private val prefs = app.getSharedPreferences("ai", Context.MODE_PRIVATE)
     private val cipher = CredentialCipher("omniflow-ai")
 
-    fun load(context: Context): AiSettings {
-        val preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        val enabled = preferences.getBoolean("enabled", false)
-        val activeProviderId = preferences.getString("active_provider_id", null)
-        val rawProviders = preferences.getString("providers_json", null).orEmpty()
-        val providers = parseProviders(rawProviders)
-        val resolvedActiveId = providers.firstOrNull { it.id == activeProviderId }?.id
-            ?: providers.firstOrNull()?.id
-        return AiSettings(
-            enabled = enabled,
-            activeProviderId = resolvedActiveId,
-            providers = providers,
-        )
+    override fun exportSettings(): String =
+        prefs.getString("settings", null)?.let(cipher::decryptRequired) ?: "{}"
+
+    fun load(): AiSettings = Json.decodeFromString(AiSettings.serializer(), exportSettings())
+
+    fun save(settings: AiSettings) {
+        val json = Json.encodeToString(AiSettings.serializer(), settings)
+        prefs.edit { putString("settings", cipher.encrypt(json)) }
+        app.sharedApp.sync.onAiSettingsChanged()
     }
 
-    fun save(context: Context, settings: AiSettings) {
-        val array = JSONArray()
-        settings.providers.forEach { provider ->
-            array.put(
-                JSONObject()
-                    .put("id", provider.id)
-                    .put("name", provider.name.trim())
-                    .put("base_url", provider.baseUrl.trim().trimEnd('/'))
-                    .put("encrypted_api_key", cipher.encrypt(provider.apiKey))
-                    .put("model", provider.model.trim()),
-            )
+    override fun restoreSettings(json: String) {
+        try {
+            Json.decodeFromString(AiSettings.serializer(), json)
+        } catch (_: IllegalArgumentException) {
+            error("备份中的 AI 配置无效")
         }
-        val activeId = settings.providers.firstOrNull { it.id == settings.activeProviderId }?.id
-            ?: settings.providers.firstOrNull()?.id
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putBoolean("enabled", settings.enabled)
-            .putString("active_provider_id", activeId)
-            .putString("providers_json", array.toString())
-            .remove("base_url")
-            .remove("model")
-            .remove("encrypted_api_key")
-            .apply()
-    }
-
-    private fun parseProviders(raw: String): List<AiProviderProfile> {
-        if (raw.isBlank()) return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList(array.length()) {
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    val id = item.optString("id").ifBlank { UUID.randomUUID().toString() }
-                    val name = item.optString("name")
-                    val baseUrl = item.optString("base_url")
-                    val apiKey = item.optString("encrypted_api_key").let(cipher::decrypt)
-                    val model = item.optString("model")
-                    if (name.isNotBlank() || baseUrl.isNotBlank()) {
-                        add(
-                            AiProviderProfile(
-                                id = id,
-                                name = name,
-                                baseUrl = baseUrl,
-                                apiKey = apiKey,
-                                model = model,
-                            ),
-                        )
-                    }
-                }
-            }
-        }.getOrDefault(emptyList())
+        val encrypted = if (json == "{}") null else cipher.encrypt(json)
+        check(prefs.edit().putString("settings", encrypted).commit()) { "保存 AI 配置失败" }
     }
 }

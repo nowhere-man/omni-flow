@@ -1,8 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,22 +8,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudQueue
-import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +31,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.WebDavCredentials
 import com.omniflow.android.WebDavSyncAdapter
@@ -45,17 +39,11 @@ import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.DEFAULT_BACKUP_RETENTION
 import com.omniflow.core.domain.model.RemoteBackupMeta
-import com.omniflow.core.domain.model.SyncTarget
+import com.omniflow.core.domain.model.SyncPhase
 import kotlinx.coroutines.launch
 
-/**
- * 数据与同步页：缺陷 8.1 根治版本。
- * 遵循 Group 1 SYSTEM 语义色锁定规范，严禁出现 DATA_SYNC 蓝。
- * 包含 SyncStatusHubCard 状态中枢、渐进折叠 WebDAV 配置与云端快照时间轴。
- */
 @Composable
 fun DataManagementPage(
     state: MoreUiState,
@@ -65,20 +53,22 @@ fun DataManagementPage(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val secure = remember { context.getSharedPreferences("webdav", Context.MODE_PRIVATE) }
-    var endpoint by remember { mutableStateOf(secure.getString("endpoint", "").orEmpty()) }
-    var username by remember { mutableStateOf(secure.getString("username", "").orEmpty()) }
+    var endpoint by remember { mutableStateOf(WebDavCredentials.endpoint(context)) }
+    var username by remember { mutableStateOf(WebDavCredentials.username(context)) }
     var password by remember { mutableStateOf(WebDavCredentials.password(context)) }
-    val initialRetention = if (state.preferences.syncTarget == null) {
-        DEFAULT_BACKUP_RETENTION.toInt()
-    } else {
-        state.preferences.backupRetention
-    }
+    val sync = state.syncState
+    val busy = state.isLoadingBackups || sync.phase == SyncPhase.RUNNING
+    val initialRetention = sync.config?.backupRetention ?: DEFAULT_BACKUP_RETENTION
+    var confirmLocal by remember { mutableStateOf(false) }
     var retention by remember(initialRetention) { mutableIntStateOf(initialRetention) }
     var pendingRestore by remember { mutableStateOf<RemoteBackupMeta?>(null) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }
     var configExpanded by remember { mutableStateOf(endpoint.isBlank()) }
+
+    LaunchedEffect(sync.config != null) {
+        if (sync.config != null && sync.backups.isEmpty() && !busy) viewModel.loadBackups()
+    }
 
     OmniSubPageScaffold(
         title = "数据与同步",
@@ -95,9 +85,9 @@ fun DataManagementPage(
             item {
                 SyncStatusHubCard(
                     state = state,
-                    canBackup = endpoint.isNotBlank(),
-                    onSyncNow = viewModel::syncNow,
-                    onLoadBackups = viewModel::loadBackups,
+                    onSyncNow = {
+                        if (sync.awaitingChoice) confirmLocal = true else viewModel.syncNow()
+                    },
                 )
             }
 
@@ -116,11 +106,17 @@ fun DataManagementPage(
                     onUsernameChange = { username = it; testStatus = null },
                     onPasswordChange = { password = it; testStatus = null },
                     onRetentionChange = { retention = it },
+                    canSave = !busy && endpoint.isNotBlank(),
                     onSave = {
-                        WebDavCredentials.save(context, endpoint, username, password)
-                        viewModel.configureSync(SyncTarget.WEBDAV, retention)
-                        testStatus = "配置已保存"
-                        configExpanded = false
+                        val address = endpoint
+                        val user = username
+                        val secret = password
+                        testStatus = null
+                        viewModel.configureSync(
+                            retention,
+                            saveConnection = { WebDavCredentials.save(context.applicationContext, address, user, secret) },
+                            onSaved = { testStatus = "配置已保存" },
+                        )
                     },
                     onTest = {
                         scope.launch {
@@ -148,6 +144,7 @@ fun DataManagementPage(
                     )
                     IconButton(
                         onClick = viewModel::loadBackups,
+                        enabled = !busy && sync.config != null,
                         modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
@@ -160,18 +157,19 @@ fun DataManagementPage(
                 }
             }
 
-            if (state.backups.isEmpty()) {
+            if (sync.backups.isEmpty()) {
                 item {
                     OmniEmptyState(
                         icon = Icons.Default.CloudQueue,
-                        message = "暂无云端快照",
+                        message = if (state.isLoadingBackups) "正在读取云端历史…" else "暂无云端快照",
                         modifier = Modifier.padding(vertical = 16.dp),
                     )
                 }
             } else {
-                items(state.backups, key = { "${it.deviceId}-${it.backupId}" }) { backup ->
+                items(sync.backups, key = { "${it.deviceId}-${it.backupId}" }) { backup ->
                     CloudSnapshotRow(
                         backup = backup,
+                        enabled = !busy,
                         onRestore = { pendingRestore = backup },
                     )
                 }
@@ -192,23 +190,27 @@ fun DataManagementPage(
         }
     }
 
+    if (confirmLocal) {
+        AlertDialog(
+            onDismissRequest = { confirmLocal = false },
+            title = { Text("使用本机数据开始备份？") },
+            text = { Text("将上传本机当前数据并启用自动备份。若要找回旧数据，请取消并在云端历史中选择恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLocal = false
+                    viewModel.syncNow(useLocalData = true)
+                }) { Text("使用本机数据") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLocal = false }) { Text("取消") } },
+        )
+    }
+
     pendingRestore?.let { backup ->
         AlertDialog(
             onDismissRequest = { pendingRestore = null },
             title = { Text("完整恢复备份？") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("恢复会完整替换本机全部数据，不与当前数据合并。")
-                    Text("建议在恢复前先备份当前数据，避免数据意外丢失。", style = OmniText.caption, color = mutedContent())
-                    OutlinedButton(
-                        onClick = { viewModel.syncNow() },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    ) {
-                        Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("先备份当前数据")
-                    }
-                }
+                Text("将用这份快照替换本机账务数据、账本封面、偏好和 AI 配置（含 API Key），并启用自动备份。头像和 WebDAV 设置保持不变。")
             },
             confirmButton = {
                 TextButton(
