@@ -125,6 +125,7 @@ data class PeriodReconciliationSnapshot(
     val accountEntries: List<ReconciliationEntry> get() = accountItems.map { it.entry }
     val confirmedAccountCount: Int get() = accountItems.count { !it.isCarriedForward }
     val carriedForwardAccountCount: Int get() = accountItems.count { it.isCarriedForward }
+    val totalProfitLoss: Money get() = Money(accountItems.sumOf { it.entry.profitLoss.minor })
     fun summaryFor(roleId: RoleId): RoleReconciliationSummary? = roleSummaries.firstOrNull { it.roleId == roleId }
 }
 
@@ -151,4 +152,30 @@ data class ReconciliationAnnualReport(
     val totalCreditLimit: Money,
     val averageSavingsRate: Double,
     val recordedMonthsCount: Int,
-)
+    val previousYearIncome: Money? = null,
+    val previousYearExpense: Money? = null,
+) {
+    val averageMonthlyIncome: Money
+        get() = if (recordedMonthsCount > 0) Money(totalAnnualIncome.minor / recordedMonthsCount) else Money.Zero
+
+    val averageMonthlyExpense: Money
+        get() = if (recordedMonthsCount > 0) Money(totalAnnualExpense.minor / recordedMonthsCount) else Money.Zero
+
+    val averageMonthlySavings: Money
+        get() = if (recordedMonthsCount > 0) Money(totalAnnualSavings.minor / recordedMonthsCount) else Money.Zero
+
+    val annualIncomeGrowthPercent: Double?
+        get() = previousYearIncome?.takeIf { it.minor > 0L }?.let { prev ->
+            ((totalAnnualIncome.minor - prev.minor).toDouble() / prev.minor.toDouble()) * 100.0
+        }
+
+    val annualExpenseGrowthPercent: Double?
+        get() = previousYearExpense?.takeIf { it.minor > 0L }?.let { prev ->
+            ((totalAnnualExpense.minor - prev.minor).toDouble() / prev.minor.toDouble()) * 100.0
+        }
+
+    val annualGrowthRatePercent: Double?
+        get() = yearStartNetAssets?.takeIf { it.minor > 0L }?.let { start ->
+            (annualNetWorthGrowth.minor.toDouble() / start.minor.toDouble()) * 100.0
+        }
+}

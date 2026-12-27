@@ -1,7 +1,6 @@
 package com.omniflow.android.ui.feature.reconciliation
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,27 +11,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +42,14 @@ import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.feature.account.RoleManageSheet
+import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.feature.account.RoleFilterRow
+import com.omniflow.android.ui.feature.asset.AssetAccountSectionHeader
+import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.AccountRole
-import kotlinx.coroutines.delay
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountType
+import com.omniflow.core.domain.model.Money
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,18 +62,9 @@ internal fun ReconciliationScreen(
     val state by viewModel.state.collectAsState()
 
     var showIncomeSheet by remember { mutableStateOf(false) }
-    var showNotesSheet by remember { mutableStateOf(false) }
     var showPeriodPicker by remember { mutableStateOf(false) }
-    var showRoleManageSheet by remember { mutableStateOf(false) }
     var auditTargetAccounts by remember { mutableStateOf<List<Account>?>(null) }
     var auditInitialIndex by remember { mutableStateOf(0) }
-
-    LaunchedEffect(state.statusMessage) {
-        if (state.statusMessage != null) {
-            delay(3000)
-            viewModel.clearStatusMessage()
-        }
-    }
 
     OmniSubPageScaffold(
         title = "对账中心",
@@ -95,33 +85,28 @@ internal fun ReconciliationScreen(
                 .fillMaxSize()
                 .padding(horizontal = OmniSpacingTokens.pageHorizontal),
             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. Primary Mode Tabs: 月度对账 | 年度总览
             item(key = "view_mode_tabs") {
-                PrimaryTabRow(
-                    selectedTabIndex = state.viewMode.ordinal,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    ReconciliationViewMode.entries.forEach { mode ->
-                        Tab(
+                val modes = ReconciliationViewMode.entries
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    modes.forEachIndexed { index, mode ->
+                        SegmentedButton(
                             selected = state.viewMode == mode,
                             onClick = { viewModel.setViewMode(mode) },
-                            text = {
-                                Text(
-                                    text = mode.label,
-                                    fontWeight = if (state.viewMode == mode) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            },
-                        )
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                        ) {
+                            Text(
+                                text = mode.label,
+                                fontWeight = if (state.viewMode == mode) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
                     }
                 }
             }
 
-            // 2. Compact Period/Year Stepper + Role Filter Row
             item(key = "period_and_role_controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // Period / Year Stepper Bar
                     Surface(
                         shape = OmniShapeTokens.medium,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -201,115 +186,74 @@ internal fun ReconciliationScreen(
                         }
                     }
 
-                    // Role filter chips
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = state.selectedRoleId == null,
-                            onClick = { viewModel.selectRole(null) },
-                            label = { Text("家庭合并") },
-                        )
-                        state.roles.forEach { role ->
-                            FilterChip(
-                                selected = state.selectedRoleId == role.id,
-                                onClick = { viewModel.selectRole(role.id) },
-                                label = { Text(role.name) },
-                            )
-                        }
-                        AssistChip(
-                            onClick = { showRoleManageSheet = true },
-                            label = { Text("管理角色") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Brief status banner (e.g. after one-tap snapshot)
-            state.statusMessage?.let { msg ->
-                item(key = "status_banner") {
-                    Surface(
-                        shape = OmniShapeTokens.mediumSmall,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
-                    }
+                    RoleFilterRow(
+                        roles = state.roles,
+                        selectedRoleId = state.selectedRoleId,
+                        onSelectRole = viewModel::selectRole,
+                        allLabel = "全部",
+                    )
                 }
             }
 
             if (state.viewMode == ReconciliationViewMode.MONTHLY) {
                 val snapshot = state.periodSnapshot
                 val itemsByAccount = snapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
+                val assetAccounts = state.scopedAccounts
+                    .filter { it.type != AccountType.CREDIT_CARD }
+                    .sortedByDescending { acc -> itemsByAccount[acc.id]?.netValue?.minor ?: acc.balance.minor }
+                val liabilityAccounts = state.scopedAccounts
+                    .filter { it.type == AccountType.CREDIT_CARD }
+                    .sortedByDescending { acc -> itemsByAccount[acc.id]?.entry?.debt?.minor ?: acc.debt.minor }
+                val orderedAccounts = assetAccounts + liabilityAccounts
 
-                // 3. Monthly Audit Progress & Quick Action Workbench Card
-                item(key = "audit_progress") {
-                    ReconciliationProgressCard(
-                        period = state.selectedPeriod,
-                        isCurrentPeriod = state.isCurrentPeriod,
-                        confirmedCount = snapshot?.confirmedAccountCount ?: 0,
-                        carriedForwardCount = snapshot?.carriedForwardAccountCount ?: 0,
-                        totalAccountCount = state.scopedAccounts.size,
-                        onSnapshotAll = viewModel::snapshotAllAccounts,
+                item(key = "monthly_reconciliation_card") {
+                    MonthlyReconciliationCard(
+                        snapshot = snapshot,
+                        totalAccountCount = orderedAccounts.size,
+                        hideAmount = state.hideAmount,
+                        onEditIncome = {
+                            viewModel.loadLedgerIncomeReference()
+                            showIncomeSheet = true
+                        },
                         onStartSequentialAudit = {
-                            if (state.scopedAccounts.isNotEmpty()) {
-                                // Start at first unconfirmed account if any
-                                val firstUnconfirmedIdx = state.scopedAccounts.indexOfFirst { acc ->
+                            if (orderedAccounts.isNotEmpty()) {
+                                val firstUnconfirmedIdx = orderedAccounts.indexOfFirst { acc ->
                                     val existing = itemsByAccount[acc.id]
                                     existing == null || existing.isCarriedForward
                                 }.let { if (it >= 0) it else 0 }
-                                auditTargetAccounts = state.scopedAccounts
+                                auditTargetAccounts = orderedAccounts
                                 auditInitialIndex = firstUnconfirmedIdx
                             }
                         },
                     )
                 }
 
-                if (snapshot != null) {
-                    // 4. Monthly Scorecard Hero
-                    item(key = "monthly_hero") {
-                        MonthlyScorecardHero(
+                if (snapshot != null && snapshot.isRecorded) {
+                    item(key = "period_asset_composition") {
+                        PeriodAssetCompositionCard(
                             snapshot = snapshot,
-                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                             hideAmount = state.hideAmount,
-                            onEditIncome = {
-                                viewModel.loadLedgerIncomeReference()
-                                showIncomeSheet = true
-                            },
                         )
                     }
+                }
 
-                    // 5. Account Snapshot Breakdown List (no longer a black box!)
-                    if (state.scopedAccounts.isNotEmpty()) {
-                        item(key = "accounts_snapshot_header") {
-                            Text(
-                                text = "本期账户快照明细",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                if (orderedAccounts.isNotEmpty()) {
+                    if (assetAccounts.isNotEmpty()) {
+                        val assetTotal = Money(
+                            assetAccounts.sumOf { acc ->
+                                (itemsByAccount[acc.id]?.netValue?.minor ?: acc.balance.minor).coerceAtLeast(0L)
+                            },
+                        )
+                        item(key = "accounts_asset_header") {
+                            AssetAccountSectionHeader(
+                                title = "资产",
+                                subtotalText = AccountAggregator.formatAmount(assetTotal, state.hideAmount),
+                                subtotalColor = incomeColor(),
                             )
                         }
-
-                        item(key = "accounts_snapshot_group") {
+                        item(key = "accounts_asset_group") {
                             OmniSettingsGroup {
-                                state.scopedAccounts.forEach { acc ->
+                                assetAccounts.forEach { acc ->
                                     item {
                                         AccountSnapshotRow(
                                             account = acc,
@@ -325,58 +269,72 @@ internal fun ReconciliationScreen(
                                 }
                             }
                         }
-                    } else {
-                        item(key = "no_accounts_empty") {
-                            OmniEmptyState(
-                                status = "暂无可对账账户",
-                                value = "",
-                                actionLabel = "去管理账户",
-                                onAction = onOpenAccounts,
+                    }
+
+                    if (liabilityAccounts.isNotEmpty()) {
+                        val liabilityTotal = Money(
+                            liabilityAccounts.sumOf { acc ->
+                                itemsByAccount[acc.id]?.entry?.debt?.minor ?: acc.debt.minor
+                            },
+                        )
+                        item(key = "accounts_liability_header") {
+                            AssetAccountSectionHeader(
+                                title = "负债",
+                                subtotalText = if (liabilityTotal.minor > 0L) {
+                                    "欠款 ${AccountAggregator.formatAmount(liabilityTotal, state.hideAmount)}"
+                                } else {
+                                    "无欠款"
+                                },
+                                subtotalColor = if (liabilityTotal.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        item(key = "accounts_liability_group") {
+                            OmniSettingsGroup {
+                                liabilityAccounts.forEach { acc ->
+                                    item {
+                                        AccountSnapshotRow(
+                                            account = acc,
+                                            roleName = state.roleNameFor(acc.ownerRole),
+                                            item = itemsByAccount[acc.id],
+                                            hideAmount = state.hideAmount,
+                                            onClick = {
+                                                auditTargetAccounts = listOf(acc)
+                                                auditInitialIndex = 0
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
-
-                    // 6. Role Breakdown Card
-                    item(key = "role_breakdown") {
-                        RoleBreakdownCard(
-                            snapshot = snapshot,
-                            selectedRoleId = state.selectedRoleId,
-                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
-                            hideAmount = state.hideAmount,
-                        )
-                    }
-
-                    // 7. Monthly Notes Card
-                    item(key = "monthly_notes") {
-                        ReconciliationNotesCard(
-                            notes = snapshot.meta.notes,
-                            onEditNotes = { showNotesSheet = true },
+                } else {
+                    item(key = "no_accounts_empty") {
+                        OmniEmptyState(
+                            status = "暂无可对账账户",
+                            value = "",
+                            actionLabel = "去管理账户",
+                            onAction = onOpenAccounts,
                         )
                     }
                 }
             } else {
-                // ANNUAL VIEW MODE
                 state.annualReport?.let { report ->
-                    // 1. Annual Summary Card
                     item(key = "annual_summary") {
                         AnnualSummaryCard(
                             report = report,
                             roles = state.roles,
                             selectedRoleId = state.selectedRoleId,
-                            selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
                             hideAmount = state.hideAmount,
                         )
                     }
 
-                    // 2. Interactive Net Worth Trend Chart
                     item(key = "ladder_chart") {
                         NetWorthLadderChart(
-                            points = report.netWorthPoints,
+                            monthlySnapshots = report.monthlySnapshots,
                             hideAmount = state.hideAmount,
                         )
                     }
 
-                    // 3. Recorded Monthly Ledger Cards (reverse chronological, hide empty months by default)
                     val displayedMonths = if (state.showUnrecordedMonthsInAnnual) {
                         report.monthlySnapshots.reversed()
                     } else {
@@ -392,7 +350,7 @@ internal fun ReconciliationScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${state.selectedYear}年 月度台账",
+                                text = "${state.selectedYear}年 概览",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -437,7 +395,6 @@ internal fun ReconciliationScreen(
         }
     }
 
-    // Account Audit Sheet (Single or Sequential Batch)
     auditTargetAccounts?.let { targets ->
         val itemsByAccount = state.periodSnapshot?.accountItems?.associateBy { it.accountId }.orEmpty()
         AccountAuditSheet(
@@ -459,7 +416,6 @@ internal fun ReconciliationScreen(
         )
     }
 
-    // Monthly Income Sheet
     if (showIncomeSheet) {
         val snap = state.periodSnapshot
         MonthlyIncomeSheet(
@@ -472,28 +428,6 @@ internal fun ReconciliationScreen(
         )
     }
 
-    if (showRoleManageSheet) {
-        RoleManageSheet(
-            roles = state.roles,
-            onAddRole = viewModel::addRole,
-            onRenameRole = viewModel::renameRole,
-            onDeleteRole = viewModel::deleteRole,
-            onDismiss = { showRoleManageSheet = false },
-            errorMessage = state.error,
-        )
-    }
-
-    // Monthly Notes Sheet
-    if (showNotesSheet) {
-        MonthlyNotesSheet(
-            period = state.selectedPeriod,
-            initialNotes = state.periodSnapshot?.meta?.notes.orEmpty(),
-            onDismiss = { showNotesSheet = false },
-            onSave = viewModel::updateMonthlyNotes,
-        )
-    }
-
-    // Period Picker Sheet
     if (showPeriodPicker) {
         PeriodPickerSheet(
             selectedYear = state.selectedYear,

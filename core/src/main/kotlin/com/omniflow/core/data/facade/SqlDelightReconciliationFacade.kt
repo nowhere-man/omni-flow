@@ -159,36 +159,6 @@ class SqlDelightReconciliationFacade(
         }
     }
 
-    override suspend fun snapshotAllAccounts(period: String): Result<Int> = runCatching {
-        val accounts = accountRepository.activeAccounts()
-            .filter { it.deletedAt == null && it.includeInTotalAssets }
-        val entries = accounts.map { buildEntryForAccount(it, period) }
-        val db = database
-        if (db != null) {
-            db.transaction {
-                entries.forEach { entry ->
-                    db.reconciliationQueries.insertEntry(
-                        id = entry.id,
-                        account_id = entry.accountId,
-                        period = entry.period,
-                        date = entry.date.toEpochMilliseconds(),
-                        credit_limit_minor = entry.creditLimit.minor,
-                        available_limit_minor = entry.availableLimit?.minor,
-                        debt_minor = entry.debt.minor,
-                        deposit_minor = entry.deposit.minor,
-                        investment_minor = entry.investment.minor,
-                        profit_loss_minor = entry.profitLoss.minor,
-                        owner_role = entry.ownerRole,
-                        created_at = entry.createdAt.toEpochMilliseconds(),
-                    )
-                }
-            }
-        } else {
-            entries.forEach { reconciliationRepository.recordEntry(it) }
-        }
-        accounts.size
-    }
-
     override suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference> = runCatching {
         val db = database ?: return@runCatching MonthlyLedgerIncomeReference(
             period = period,
@@ -224,24 +194,6 @@ class SqlDelightReconciliationFacade(
             notes = notes,
             updatedAt = now(),
         )
-        reconciliationRepository.upsertMeta(meta)
-    }
-
-    override suspend fun updateMonthlyNotes(
-        period: String,
-        notes: String,
-    ): Result<Unit> = runCatching {
-        val existing = reconciliationRepository.metaForPeriod(period)
-        val meta = if (existing != null) {
-            existing.copy(notes = notes, updatedAt = now())
-        } else {
-            MonthlyReconciliationMeta(
-                period = period,
-                roleIncomes = emptyMap(),
-                notes = notes,
-                updatedAt = now(),
-            )
-        }
         reconciliationRepository.upsertMeta(meta)
     }
 

@@ -26,7 +26,7 @@ import kotlinx.datetime.toLocalDateTime
 
 enum class ReconciliationViewMode(val label: String) {
     MONTHLY("月度对账"),
-    ANNUAL("年度总览"),
+    ANNUAL("年度分析"),
 }
 
 data class ReconciliationUiState(
@@ -45,7 +45,6 @@ data class ReconciliationUiState(
     val annualReport: ReconciliationAnnualReport? = null,
     val periodSnapshot: PeriodReconciliationSnapshot? = null,
     val ledgerIncomeRef: MonthlyLedgerIncomeReference? = null,
-    val statusMessage: String? = null,
     val error: String? = null,
 ) {
     val isCurrentPeriod: Boolean get() = selectedPeriod == currentPeriod
@@ -170,36 +169,6 @@ class ReconciliationViewModel(
         queryFlow.update { it.copy(roleId = roleId) }
     }
 
-    fun addRole(name: String) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.create(name) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess { _state.update { it.copy(error = null) } }
-        }
-    }
-
-    fun renameRole(roleId: RoleId, newName: String) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.rename(roleId, newName) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess { _state.update { it.copy(error = null) } }
-        }
-    }
-
-    fun deleteRole(roleId: RoleId, fallbackRoleId: RoleId) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.delete(roleId, fallbackRoleId) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess {
-                    if (queryFlow.value.roleId == roleId) {
-                        selectRole(null)
-                    } else {
-                        _state.update { it.copy(error = null) }
-                    }
-                }
-        }
-    }
-
     fun setViewMode(mode: ReconciliationViewMode) {
         _state.update { it.copy(viewMode = mode) }
     }
@@ -210,29 +179,6 @@ class ReconciliationViewModel(
 
     fun toggleShowUnrecordedMonths() {
         _state.update { it.copy(showUnrecordedMonthsInAnnual = !it.showUnrecordedMonthsInAnnual) }
-    }
-
-    fun clearStatusMessage() {
-        _state.update { it.copy(statusMessage = null) }
-    }
-
-    fun snapshotAllAccounts() {
-        val period = _state.value.selectedPeriod
-        viewModelScope.launch {
-            sharedApp.reconciliation.snapshotAllAccounts(period).fold(
-                onSuccess = { count ->
-                    _state.update {
-                        it.copy(
-                            statusMessage = if (count > 0) "已将 $count 个账户当前余额快照至 $period" else "暂无可快照的账户",
-                            error = null,
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    _state.update { it.copy(error = err.message) }
-                },
-            )
-        }
     }
 
     fun recordAccountAudit(
@@ -269,22 +215,13 @@ class ReconciliationViewModel(
         }
     }
 
-    fun updateMonthlyNotes(notes: String) {
-        val period = _state.value.selectedPeriod
-        viewModelScope.launch {
-            sharedApp.reconciliation.updateMonthlyNotes(period = period, notes = notes)
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-        }
-    }
-
     fun updateMonthlyIncome(roleIncomes: Map<RoleId, Money>) {
         val period = _state.value.selectedPeriod
-        val notes = _state.value.periodSnapshot?.meta?.notes.orEmpty()
         viewModelScope.launch {
             sharedApp.reconciliation.updateMonthlyMeta(
                 period = period,
                 roleIncomes = roleIncomes,
-                notes = notes,
+                notes = "",
             ).onFailure { err -> _state.update { it.copy(error = err.message) } }
         }
     }

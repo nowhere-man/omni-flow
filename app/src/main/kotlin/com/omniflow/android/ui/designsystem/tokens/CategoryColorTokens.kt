@@ -4,7 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountType
 
 data class CategoryBadgeColors(
@@ -184,9 +186,28 @@ fun accountTypeBadgeColors(type: AccountType): CategoryBadgeColors =
 
 @Composable
 @ReadOnlyComposable
-fun accountCardGradient(type: AccountType): androidx.compose.ui.graphics.Brush {
+fun accountCardGradient(account: Account): androidx.compose.ui.graphics.Brush {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = CategoryColorTokens.accountTypeColors(type, isDark).container
+    val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val brandColor = BrandIcons.findBrandOption(account.iconKey, account.name)?.brandColor
+    if (brandColor != null) {
+        return if (isDark) {
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                colors = listOf(
+                    lerp(surface, brandColor, 0.24f),
+                    lerp(surface, brandColor, 0.11f),
+                ),
+            )
+        } else {
+            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                colors = listOf(
+                    lerp(Color.White, brandColor, 0.18f),
+                    lerp(Color.White, brandColor, 0.07f),
+                ),
+            )
+        }
+    }
+    val base = CategoryColorTokens.accountTypeColors(account.type, isDark).container
     return if (isDark) {
         androidx.compose.ui.graphics.Brush.horizontalGradient(
             colors = listOf(

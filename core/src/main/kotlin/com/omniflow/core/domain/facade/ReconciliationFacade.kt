@@ -23,18 +23,11 @@ interface ReconciliationFacade {
         syncToLiveAccount: Boolean = true,
     ): Result<Unit>
 
-    suspend fun snapshotAllAccounts(period: String): Result<Int>
-
     suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference>
 
     suspend fun updateMonthlyMeta(
         period: String,
         roleIncomes: Map<RoleId, Money>,
-        notes: String,
-    ): Result<Unit>
-
-    suspend fun updateMonthlyNotes(
-        period: String,
-        notes: String,
+        notes: String = "",
     ): Result<Unit>
 }

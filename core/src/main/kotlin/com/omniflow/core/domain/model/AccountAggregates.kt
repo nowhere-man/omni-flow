@@ -12,31 +12,6 @@ data class AccountGroup(
 /**
  * 单一角色的授信额度与占比份额。
  */
-data class RoleCreditPortion(
-    val roleId: RoleId,
-    val roleName: String,
-    val limit: Money,
-    val ratio: Float,
-    val percentage: Int,
-)
-
-/**
- * 家庭授信总储备及各角色构成汇总。
- */
-data class CreditBufferSummary(
-    val totalLimit: Money,
-    val portions: List<RoleCreditPortion> = emptyList(),
-) {
-    fun portionFor(roleId: RoleId): RoleCreditPortion? = portions.firstOrNull { it.roleId == roleId }
-
-    companion object {
-        val EMPTY = CreditBufferSummary(
-            totalLimit = Money.Zero,
-            portions = emptyList(),
-        )
-    }
-}
-
 object AccountAggregator {
 
     /**
@@ -87,48 +62,6 @@ object AccountAggregator {
     }
 
     /**
-     * 计算各角色授信储备及各自占比。
-     */
-    fun calculateCreditPortions(
-        roleLimits: List<Pair<AccountRole, Money>>,
-    ): CreditBufferSummary {
-        val totalMinor = roleLimits.sumOf { it.second.minor }
-        val portions = roleLimits.map { (role, limit) ->
-            val ratio = if (totalMinor > 0L) (limit.minor.toDouble() / totalMinor.toDouble()).toFloat() else 0f
-            val percentage = kotlin.math.round(ratio * 100).toInt()
-            RoleCreditPortion(
-                roleId = role.id,
-                roleName = role.name,
-                limit = limit,
-                ratio = ratio,
-                percentage = percentage,
-            )
-        }
-        return CreditBufferSummary(
-            totalLimit = Money(totalMinor),
-            portions = portions,
-        )
-    }
-
-    /**
-     * 从账户列表提取信用卡并按动态角色聚合授信储备及占比。
-     * 仅统计 type == CREDIT_CARD 且未软删除的账户。
-     */
-    fun calculateCreditBuffer(
-        accounts: List<Account>,
-        roles: List<AccountRole> = AccountRole.DefaultRoles,
-    ): CreditBufferSummary {
-        val activeCreditCards = accounts.filter { it.type == AccountType.CREDIT_CARD && it.deletedAt == null }
-        val limitByRole = mutableMapOf<RoleId, Long>()
-        for (a in activeCreditCards) {
-            limitByRole[a.ownerRole] = (limitByRole[a.ownerRole] ?: 0L) + a.creditLimit.minor
-        }
-        val effectiveRoles = resolveEffectiveRoles(roles, limitByRole.keys)
-        val pairs = effectiveRoles.map { role -> role to Money(limitByRole[role.id] ?: 0L) }
-        return calculateCreditPortions(pairs)
-    }
-
-    /**
      * 计算家庭资产全景视图所需的结构化指标（分类构成、成员对比、分类小计、未计入账户）。
      */
     fun buildAssetOverview(
@@ -140,14 +73,17 @@ object AccountAggregator {
         val roleScoped = if (roleId == null) activeAll else activeAll.filter { it.ownerRole == roleId }
         val included = roleScoped.filter { it.includeInTotalAssets }
         val excluded = roleScoped.filterNot { it.includeInTotalAssets }
+            .sortedByDescending { it.balance.minor }
 
         val summary = calculateSummary(included)
 
         val liquidAccounts = included.filter {
             it.type == AccountType.DEBIT_CARD || it.type == AccountType.E_WALLET || it.type == AccountType.CASH
-        }
+        }.sortedByDescending { it.balance.minor }
         val investmentAccounts = included.filter { it.type == AccountType.INVESTMENT }
+            .sortedByDescending { it.balance.minor }
         val creditCards = included.filter { it.type == AccountType.CREDIT_CARD }
+            .sortedWith(compareByDescending<Account> { it.debt.minor }.thenByDescending { it.creditLimit.minor })
 
         val liquidTotal = Money(liquidAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
         val investmentTotal = Money(investmentAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
@@ -186,7 +122,7 @@ object AccountAggregator {
                 add(
                     AssetBreakdownItem(
                         key = "LIABILITY",
-                        label = "负债欠款",
+                        label = "负债",
                         amount = totalDebt,
                         ratio = ratio,
                         isLiability = true,

@@ -211,9 +211,15 @@ class ReconciliationCalculatorTest {
 
         assertEquals(Money(80_000_00), accountRepo.activeAccounts().first().balance)
 
-        // Snapshot all active accounts into 2026-02
-        val count = facade.snapshotAllAccounts("2026-02").getOrThrow()
-        assertEquals(1, count)
+        // Record current month audit into 2026-02
+        facade.recordAccountUpdate(
+            accountId = acc.id,
+            period = "2026-02",
+            balance = Money(80_000_00),
+            availableLimit = null,
+            profitLoss = Money.Zero,
+            syncToLiveAccount = true,
+        ).getOrThrow()
 
         val feb = facade.observePeriodSnapshot("2026-02", null).first().getOrThrow()!!
         assertEquals(Money(80_000_00), feb.netAssets)
@@ -261,17 +267,16 @@ class ReconciliationCalculatorTest {
             ),
         )
 
-        // 2026-12: Only notes added, no account entries and no income
-        facade.updateMonthlyNotes("2026-12", "12月备忘：准备过年开销")
+        // 2026-12: Only meta added, no account entries and no income
+        facade.updateMonthlyMeta("2026-12", emptyMap(), "")
 
         val report = facade.observeAnnualReport(2026, null).first().getOrThrow()
 
         // 11月有真实对账，其净资产为 100,000.00
         assertEquals(Money(100_000_00), report.monthlySnapshots[10].netAssets)
 
-        // 12月无条目无收入仅备忘，其月度快照净资产为 0
+        // 12月无条目无收入，其月度快照净资产为 0
         assertEquals(Money.Zero, report.monthlySnapshots[11].netAssets)
-        assertEquals("12月备忘：准备过年开销", report.monthlySnapshots[11].meta.notes)
 
         // 年末净资产不应取到 12 月的 0，而必须取到 11 月真实快照的 100,000.00
         assertEquals(Money(100_000_00), report.yearEndNetAssets)

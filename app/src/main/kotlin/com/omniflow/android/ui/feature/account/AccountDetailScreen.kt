@@ -48,13 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.TransactionRow
 import com.omniflow.android.ui.asRmb
-import com.omniflow.android.ui.designsystem.components.OmniBadgeIcon
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
-import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
-import com.omniflow.android.ui.designsystem.tokens.accountTypeBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.label
@@ -82,8 +78,7 @@ internal fun AccountDetailScreen(
     }
 
     val state by viewModel.detailState.collectAsState()
-    val listState by viewModel.listState.collectAsState()
-    val hideAmount = listState.hideAmount
+    var hideAmount by remember { mutableStateOf(false) }
     var showCalibrateDialog by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
 
@@ -93,7 +88,7 @@ internal fun AccountDetailScreen(
         title = account?.name ?: "账户详情",
         onBack = onBack,
         actions = {
-            IconButton(onClick = viewModel::toggleHideAmount) {
+            IconButton(onClick = { hideAmount = !hideAmount }) {
                 Icon(
                     imageVector = if (hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     contentDescription = if (hideAmount) "显示金额" else "隐藏金额",
@@ -249,8 +244,7 @@ private fun AccountOverviewCard(
     onEditClick: () -> Unit,
 ) {
     val isLiability = account.balance.minor < 0
-    val badgeColors = accountTypeBadgeColors(account.type)
-    val cardGradient = accountCardGradient(account.type)
+    val cardGradient = accountCardGradient(account)
 
     Box(
         modifier = Modifier
@@ -272,11 +266,7 @@ private fun AccountOverviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OmniBadgeIcon(
-                    icon = getCategoryIcon(account.iconKey),
-                    containerColor = badgeColors.container,
-                    contentColor = badgeColors.content,
-                )
+                AccountIconBadge(account = account, size = 48.dp)
                 Spacer(Modifier.size(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

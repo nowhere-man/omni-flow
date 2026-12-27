@@ -29,7 +29,6 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.AccountAggregator
-import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 
 /**
@@ -78,18 +77,6 @@ internal fun ExpandableMonthLedgerCard(
                                 text = "未对账",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
-                    } else if (snapshot.meta.notes.isNotBlank()) {
-                        Surface(
-                            shape = OmniShapeTokens.extraSmall,
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                        ) {
-                            Text(
-                                text = "有备忘",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             )
                         }
@@ -153,21 +140,6 @@ internal fun ExpandableMonthLedgerCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-                    if (snapshot.meta.notes.isNotBlank()) {
-                        Surface(
-                            shape = OmniShapeTokens.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text = "备忘：${snapshot.meta.notes}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(10.dp),
-                            )
-                        }
-                    }
 
                     if (snapshot.isRecorded) {
                         snapshot.roleSummaries

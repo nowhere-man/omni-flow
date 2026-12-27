@@ -288,32 +288,6 @@ class SqlDelightReconciliationFacadeTest {
     }
 
     @Test
-    fun testUpdateMonthlyNotesDoesNotOverwriteIncome() = runBlocking {
-        // A3: updateMonthlyNotes updates notes without resetting incomes to Money.Zero
-        val (facade, reconciliationRepo, _) = setupTestEnvironment()
-
-        // Initial setup with established incomes
-        facade.updateMonthlyMeta(
-            period = "2026-04",
-            roleIncomes = mapOf(
-                AccountRole.DEFAULT_HUSBAND_ID to Money(30_000_00),
-                AccountRole.DEFAULT_WIFE_ID to Money(25_000_00),
-            ),
-            notes = "初始备忘",
-        )
-
-        // Now call atomic updateMonthlyNotes
-        val result = facade.updateMonthlyNotes("2026-04", "修改后的备忘：年终奖结清")
-        assertTrue(result.isSuccess)
-
-        val loadedMeta = reconciliationRepo.metaForPeriod("2026-04")
-        assertNotNull(loadedMeta)
-        assertEquals(Money(30_000_00), loadedMeta.incomeFor(AccountRole.DEFAULT_HUSBAND_ID))
-        assertEquals(Money(25_000_00), loadedMeta.incomeFor(AccountRole.DEFAULT_WIFE_ID))
-        assertEquals("修改后的备忘：年终奖结清", loadedMeta.notes)
-    }
-
-    @Test
     fun testFamilyRoleExplicitHandling() = runBlocking {
         // A4: AccountRole.FAMILY is handled explicitly and not mixed into HUSBAND
         val (facade, reconciliationRepo, accountRepo) = setupTestEnvironment()

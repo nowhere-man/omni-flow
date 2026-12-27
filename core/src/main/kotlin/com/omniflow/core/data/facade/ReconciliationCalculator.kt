@@ -234,6 +234,18 @@ internal object ReconciliationCalculator {
             (totalAnnualSavings.minor.toDouble() / totalAnnualIncome.minor.toDouble()) * 100.0
         } else 0.0
 
+        val prevYearPrefix = "${year - 1}-"
+        val prevYearRecorded = (1..12).mapNotNull { monthNum ->
+            val key = "$prevYearPrefix${monthNum.toString().padStart(2, '0')}"
+            periodSnapshots[key]?.takeIf(::isRecordedSnapshot)
+        }
+        val previousYearIncome = prevYearRecorded
+            .takeIf { it.isNotEmpty() }
+            ?.let { list -> Money(list.sumOf { it.effectiveIncome.minor }) }
+        val previousYearExpense = prevYearRecorded
+            .takeIf { it.isNotEmpty() }
+            ?.let { list -> Money(list.sumOf { it.derivedExpense.minor }) }
+
         return ReconciliationAnnualReport(
             year = year,
             monthlySnapshots = monthlySnapshots,
@@ -248,6 +260,8 @@ internal object ReconciliationCalculator {
             totalCreditLimit = totalCreditLimit,
             averageSavingsRate = averageSavingsRate,
             recordedMonthsCount = recordedSnapshots.size,
+            previousYearIncome = previousYearIncome,
+            previousYearExpense = previousYearExpense,
         )
     }
 

@@ -1,15 +1,23 @@
 package com.omniflow.android.ui.feature.account
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,12 +28,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.IconPickerGrid
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
-import com.omniflow.android.ui.designsystem.tokens.CategoryIconOptions
+import com.omniflow.android.ui.designsystem.tokens.BrandIcons
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.label
 import com.omniflow.android.ui.toDecimal
@@ -62,7 +73,10 @@ internal fun AccountSheet(
     var roleId by remember(account, roles) {
         mutableStateOf(account?.ownerRole ?: roles.firstOrNull()?.id ?: AccountRole.DEFAULT_HUSBAND_ID)
     }
-    var icon by remember(account) { mutableStateOf(account?.iconKey ?: "wallet-cards") }
+    var icon by remember(account) {
+        val matchedBrand = account?.let { BrandIcons.findBrandOption(it.iconKey, it.name)?.key }
+        mutableStateOf(matchedBrand ?: "brand_wallet")
+    }
     var card by remember(account) { mutableStateOf(account?.cardNumber.orEmpty()) }
     var note by remember(account) { mutableStateOf(account?.note.orEmpty()) }
     var balance by remember(account) { mutableStateOf(account?.balance?.toDecimal().orEmpty()) }
@@ -176,7 +190,7 @@ internal fun AccountSheet(
         }
 
         Text("图标", style = MaterialTheme.typography.labelLarge)
-        IconPickerGrid(CategoryIconOptions, icon) { icon = it }
+        BrandIconPickerGrid(selectedKey = icon, onSelect = { icon = it })
 
         OmniTextField(card, { card = it }, label = "卡号（可选）")
         OmniTextField(note, { note = it }, label = "备注（可选）")
@@ -205,6 +219,69 @@ internal fun AccountSheet(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
         )
+    }
+}
+
+@Composable
+private fun BrandIconPickerGrid(
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        BrandIcons.AccountBrandOptions.chunked(5).forEach { rowBrands ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                rowBrands.forEach { brand ->
+                    val isSelected = selectedKey == brand.key
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = if (isSelected) {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelect(brand.key) },
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(id = brand.drawableRes),
+                                contentDescription = brand.label,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                            )
+                            Text(
+                                text = brand.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                repeat(5 - rowBrands.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

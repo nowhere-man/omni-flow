@@ -2,6 +2,7 @@ package com.omniflow.android.ui.feature.reconciliation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +13,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -319,7 +324,7 @@ internal fun AccountAuditSheet(
 }
 
 /**
- * 月度收入录入 BottomSheet（按动态角色录入，附带当月记账流水收入参考一键填入）
+ * 月度收入录入 BottomSheet（按动态角色录入，支持多笔追加累加 + 记账流水参考一键填入）
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -339,9 +344,11 @@ internal fun MonthlyIncomeSheet(
             }
         }
     }
+    var quickRoleId by remember(roles) { mutableStateOf(roles.firstOrNull()?.id.orEmpty()) }
+    var quickAddText by remember { mutableStateOf("") }
 
     OmniSheetScaffold(
-        title = "录入 $period 收入",
+        title = "$period 收入",
         onDismiss = onDismiss,
         onSave = {
             val result = buildMap {
@@ -353,8 +360,92 @@ internal fun MonthlyIncomeSheet(
             onSave(result)
             onDismiss()
         },
-        saveText = "保存收入",
+        saveText = "保存",
     ) {
+        // 快捷追加一笔收入（支持工资/奖金/副业等多笔多次累加）
+        if (roles.isNotEmpty()) {
+            Surface(
+                shape = OmniShapeTokens.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "追加一笔收入",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (roles.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            roles.forEach { role ->
+                                val selected = quickRoleId == role.id
+                                Surface(
+                                    onClick = { quickRoleId = role.id },
+                                    shape = CircleShape,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                ) {
+                                    Text(
+                                        text = role.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = quickAddText,
+                            onValueChange = { quickAddText = it },
+                            placeholder = { Text("输入单笔金额，可多次累加") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            shape = OmniShapeTokens.textField,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val delta = quickAddText.toMoneyOrNull()
+                        FilledTonalButton(
+                            onClick = {
+                                if (delta != null && delta.minor > 0L && quickRoleId.isNotEmpty()) {
+                                    val current = incomeInputs[quickRoleId]?.toMoneyOrNull() ?: Money.Zero
+                                    incomeInputs[quickRoleId] = (current + delta).toDecimal()
+                                    quickAddText = ""
+                                }
+                            },
+                            enabled = delta != null && delta.minor > 0L,
+                            shape = OmniShapeTokens.button,
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(2.dp))
+                            Text("累加")
+                        }
+                    }
+                }
+            }
+        }
+
         if (ledgerRef != null && ledgerRef.totalIncome.minor > 0L) {
             val refDetails = roles.mapNotNull { role ->
                 val amount = ledgerRef.incomeFor(role.id)
@@ -414,11 +505,13 @@ internal fun MonthlyIncomeSheet(
             }
         }
 
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
         roles.forEach { role ->
             OutlinedTextField(
                 value = incomeInputs[role.id].orEmpty(),
                 onValueChange = { incomeInputs[role.id] = it },
-                label = { Text("${role.name} 本月收入（元）") },
+                label = { Text("${role.name} 本月总收入（元）") },
                 placeholder = { Text("0.00") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -426,47 +519,6 @@ internal fun MonthlyIncomeSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-/**
- * 月度备忘多行编辑 BottomSheet
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun MonthlyNotesSheet(
-    period: String,
-    initialNotes: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var notesStr by remember(period, initialNotes) { mutableStateOf(initialNotes) }
-
-    OmniSheetScaffold(
-        title = "$period 财务备忘",
-        onDismiss = onDismiss,
-        onSave = {
-            onSave(notesStr.trim())
-            onDismiss()
-        },
-        saveText = "保存备忘",
-    ) {
-        Text(
-            text = "记录当月大额转账、年终奖、税费、大宗消费等核心事件，便于年度复盘。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        OutlinedTextField(
-            value = notesStr,
-            onValueChange = { notesStr = it },
-            label = { Text("备忘内容") },
-            placeholder = { Text("例如：年终奖到账；更换家电支出；家庭内部转账...") },
-            minLines = 3,
-            maxLines = 6,
-            shape = OmniShapeTokens.textField,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

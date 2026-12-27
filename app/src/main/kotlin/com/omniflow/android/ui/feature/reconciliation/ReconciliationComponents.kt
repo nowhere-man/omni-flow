@@ -1,10 +1,7 @@
 package com.omniflow.android.ui.feature.reconciliation
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,15 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
-import androidx.compose.material.icons.automirrored.filled.Notes
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -34,21 +29,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.OmniText
-import com.omniflow.android.ui.designsystem.tokens.BrandIcons
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.tokens.accountTypeBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.RoleBadge
-import com.omniflow.android.ui.feature.account.roleAccentColor
-import com.omniflow.android.ui.feature.account.roleContainerColors
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -58,22 +48,22 @@ import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
 import com.omniflow.core.domain.model.RoleId
-import com.omniflow.core.domain.model.RoleReconciliationSummary
 
 /**
- * 月度盘点进度与快捷操作工作台卡片
+ * 月度对账主卡：核心收支净存 + 核对进度。
+ * 支持开始核对、继续核对以及完成后重新核对（覆盖更新当月最新值）；点击「本月收入」即可录入或追加多笔收入。
  */
 @Composable
-internal fun ReconciliationProgressCard(
-    period: String,
-    isCurrentPeriod: Boolean,
-    confirmedCount: Int,
-    carriedForwardCount: Int,
+internal fun MonthlyReconciliationCard(
+    snapshot: PeriodReconciliationSnapshot?,
     totalAccountCount: Int,
-    onSnapshotAll: () -> Unit,
+    hideAmount: Boolean,
+    onEditIncome: () -> Unit,
     onStartSequentialAudit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val confirmedCount = snapshot?.confirmedAccountCount ?: 0
+    val remainingCount = (totalAccountCount - confirmedCount).coerceAtLeast(0)
     val progress = if (totalAccountCount > 0) {
         (confirmedCount.toFloat() / totalAccountCount.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -81,11 +71,11 @@ internal fun ReconciliationProgressCard(
 
     Surface(
         shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -93,173 +83,54 @@ internal fun ReconciliationProgressCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isComplete) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.FactCheck,
-                        contentDescription = null,
-                        tint = if (isComplete) incomeColor() else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Column {
-                        Text(
-                            text = if (isComplete) "$period 盘点已完成" else "$period 账户盘点进度",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = when {
-                                totalAccountCount == 0 -> "当前视角下暂无计入总资产的账户"
-                                carriedForwardCount > 0 -> "已核对 $confirmedCount/$totalAccountCount · $carriedForwardCount 个沿用上期"
-                                else -> "已核对 $confirmedCount / $totalAccountCount 个账户"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
                 Surface(
                     shape = OmniShapeTokens.small,
                     color = if (isComplete) incomeColor().copy(alpha = 0.14f) else MaterialTheme.colorScheme.primaryContainer,
                 ) {
-                    Text(
-                        text = "${(progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isComplete) incomeColor() else MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-
-            if (totalAccountCount > 0) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(OmniShapeTokens.extraSmall),
-                    color = if (isComplete) incomeColor() else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (isCurrentPeriod) {
-                        FilledTonalButton(
-                            onClick = onSnapshotAll,
-                            shape = OmniShapeTokens.button,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Bolt,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("一键快照")
-                        }
-                    }
-                    Button(
-                        onClick = onStartSequentialAudit,
-                        shape = OmniShapeTokens.button,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (confirmedCount == 0) "开始逐项盘点" else "继续核对")
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * 月度对账核心结论看板（公式化呈现：期初 → 期末，收入 - 支出 = 净存）
- */
-@Composable
-internal fun MonthlyScorecardHero(
-    snapshot: PeriodReconciliationSnapshot,
-    selectedRoleName: String?,
-    hideAmount: Boolean,
-    onEditIncome: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = OmniShapeTokens.small,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Text(
-                        text = "${snapshot.period} ${selectedRoleName ?: "家庭合并"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-
-                Surface(
-                    shape = OmniShapeTokens.small,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.clickable(onClick = onEditIncome),
-                ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "录入收入",
-                            tint = MaterialTheme.colorScheme.primary,
+                            imageVector = if (isComplete) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.FactCheck,
+                            contentDescription = null,
+                            tint = if (isComplete) incomeColor() else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = "录入收入",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
+                            text = if (isComplete) "已完成核对" else "已核对 $confirmedCount/$totalAccountCount",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isComplete) incomeColor() else MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+
+                if (snapshot != null && snapshot.effectiveIncome.minor > 0 && !hideAmount) {
+                    val rateColor = if (snapshot.savingsRatePercent >= 0) incomeColor() else expenseColor()
+                    Surface(
+                        shape = OmniShapeTokens.small,
+                        color = rateColor.copy(alpha = 0.14f),
+                    ) {
+                        Text(
+                            text = "储蓄率 ${String.format("%.1f%%", snapshot.savingsRatePercent)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = rateColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                 }
             }
 
-            // Hero: Net Savings + Savings Rate
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = "本月净存（净资产增量）",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+            if (snapshot != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "本月净存",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     val netSavingsStr = if (hideAmount) {
                         "••••••"
                     } else {
@@ -273,91 +144,203 @@ internal fun MonthlyScorecardHero(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (snapshot.effectiveIncome.minor > 0 && !hideAmount) {
-                        val ratePositive = snapshot.savingsRatePercent >= 0
-                        val rateColor = if (ratePositive) incomeColor() else expenseColor()
-                        Surface(
-                            shape = OmniShapeTokens.small,
-                            color = rateColor.copy(alpha = 0.14f),
-                        ) {
-                            Text(
-                                text = "储蓄率 ${String.format("%.1f%%", snapshot.savingsRatePercent)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = rateColor,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                    }
                 }
 
-                // Period-over-period bridge
-                snapshot.previousNetAssets?.let { prevNet ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .clip(OmniShapeTokens.small)
+                            .clickable(onClick = onEditIncome)
+                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "收入",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "录入收入",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
+                        Text(
+                            text = AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = incomeColor(),
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "支出",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = expenseColor(),
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "净资产",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = AccountAggregator.formatAmount(snapshot.netAssets, hideAmount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+
+            if (totalAccountCount > 0) {
+                if (!isComplete) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(OmniShapeTokens.extraSmall),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        strokeCap = StrokeCap.Round,
+                    )
+
+                    Button(
+                        onClick = onStartSequentialAudit,
+                        shape = OmniShapeTokens.button,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.FactCheck,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (confirmedCount == 0) "开始核对" else "继续核对（剩 $remainingCount 个）",
+                        )
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onStartSequentialAudit,
+                        shape = OmniShapeTokens.button,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("重新核对")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 本期资产构成摘要卡：查看当月或任意历史月份时，呈现该账期的流动存款、投资理财（含盈亏）与负债欠款。
+ */
+@Composable
+internal fun PeriodAssetCompositionCard(
+    snapshot: PeriodReconciliationSnapshot,
+    hideAmount: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = OmniShapeTokens.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "资产",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = AccountAggregator.formatAmount(snapshot.depositAssets, hideAmount),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "理财投资",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = AccountAggregator.formatAmount(snapshot.investmentValue, hideAmount),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (snapshot.totalProfitLoss.minor != 0L && !hideAmount) {
+                    val isGain = snapshot.totalProfitLoss.minor > 0L
                     Text(
-                        text = "期初 ${AccountAggregator.formatAmount(prevNet, hideAmount)} → 期末 ${AccountAggregator.formatAmount(snapshot.netAssets, hideAmount)}",
+                        text = "${if (isGain) "+" else ""}${AccountAggregator.formatAmount(snapshot.totalProfitLoss, false)}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isGain) incomeColor() else expenseColor(),
                     )
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-            // 3 Core Columns: Scoped Income, Derived Expense, Period-End Net Worth
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Column(
-                    modifier = Modifier.clickable(onClick = onEditIncome),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "本月收入",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = incomeColor(),
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "倒推支出",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = expenseColor(),
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "月末净资产",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(snapshot.netAssets, hideAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                Text(
+                    text = "负债",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = AccountAggregator.formatAmount(snapshot.totalLiabilities, hideAmount),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (snapshot.totalLiabilities.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
@@ -375,8 +358,6 @@ internal fun AccountSnapshotRow(
     modifier: Modifier = Modifier,
     roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
 ) {
-    val brandRes = BrandIcons.findBrandDrawable(account.iconKey, account.name)
-    val badgeColors = accountTypeBadgeColors(account.type)
     val isCredit = account.type == AccountType.CREDIT_CARD
 
     Row(
@@ -392,30 +373,7 @@ internal fun AccountSnapshotRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f, fill = false),
         ) {
-            if (brandRes != null) {
-                Image(
-                    painter = painterResource(id = brandRes),
-                    contentDescription = account.name,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(OmniShapeTokens.small),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(badgeColors.container),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = getCategoryIcon(account.iconKey),
-                        contentDescription = null,
-                        tint = badgeColors.content,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            AccountIconBadge(account = account, size = 36.dp)
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
@@ -432,7 +390,6 @@ internal fun AccountSnapshotRow(
                     RoleBadge(roleId = account.ownerRole, roleName = roleName)
                 }
 
-                // Audit status pill
                 val (statusText, statusColor) = when {
                     item == null -> "待盘点" to MaterialTheme.colorScheme.onSurfaceVariant
                     item.isCarriedForward -> "沿用上期 · 待核对" to MaterialTheme.colorScheme.tertiary
@@ -509,224 +466,13 @@ internal fun AccountSnapshotRow(
 }
 
 /**
- * 家庭角色对账构成卡（动态呈现所有角色的流动存款、投资理财、负债欠款与净资产；角色筛选时自动聚焦）
- */
-@Composable
-internal fun RoleBreakdownCard(
-    snapshot: PeriodReconciliationSnapshot,
-    selectedRoleId: RoleId?,
-    selectedRoleName: String?,
-    hideAmount: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val rolesToShow = if (selectedRoleId != null) {
-        snapshot.summaryFor(selectedRoleId)?.let(::listOf)
-            ?: listOf(RoleReconciliationSummary.empty(selectedRoleId, selectedRoleName ?: selectedRoleId))
-    } else {
-        snapshot.roleSummaries.filter {
-            it.totalAssets.minor > 0L || it.totalLiabilities.minor > 0L || it.income.minor > 0L
-        }.ifEmpty { snapshot.roleSummaries.take(2) }
-    }
-
-    if (rolesToShow.isEmpty()) return
-
-    Surface(
-        shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = if (selectedRoleName == null) "家庭成员对账构成" else "${selectedRoleName}对账构成",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-
-            rolesToShow.chunked(2).forEach { pair ->
-                if (pair.size == 2 && selectedRoleId == null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        pair.forEach { summary ->
-                            val (bg, _) = roleContainerColors(summary.roleId)
-                            RoleSummaryBlock(
-                                summary = summary,
-                                hideAmount = hideAmount,
-                                containerColor = bg.copy(alpha = 0.35f),
-                                accentColor = roleAccentColor(summary.roleId),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                } else {
-                    pair.forEach { summary ->
-                        val (bg, _) = roleContainerColors(summary.roleId)
-                        RoleSummaryBlock(
-                            summary = summary,
-                            hideAmount = hideAmount,
-                            containerColor = bg.copy(alpha = 0.35f),
-                            accentColor = roleAccentColor(summary.roleId),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RoleSummaryBlock(
-    summary: RoleReconciliationSummary,
-    hideAmount: Boolean,
-    containerColor: Color,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(OmniShapeTokens.mediumSmall)
-            .background(containerColor)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            text = summary.roleName,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accentColor,
-        )
-        if (summary.income.minor > 0) {
-            MetricLine("收入", AccountAggregator.formatAmount(summary.income, hideAmount), incomeColor())
-        }
-        MetricLine("流动存款", AccountAggregator.formatAmount(summary.depositAssets, hideAmount))
-        if (summary.investmentValue.minor > 0) {
-            MetricLine("投资理财", AccountAggregator.formatAmount(summary.investmentValue, hideAmount))
-        }
-        MetricLine(
-            "负债欠款",
-            AccountAggregator.formatAmount(summary.totalLiabilities, hideAmount),
-            if (summary.totalLiabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 2.dp),
-            color = accentColor.copy(alpha = 0.2f),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "净资产",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor,
-            )
-            Text(
-                text = AccountAggregator.formatAmount(summary.netAssets, hideAmount),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = accentColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MetricLine(
-    label: String,
-    value: String,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium,
-            color = valueColor,
-        )
-    }
-}
-
-/**
- * 月度备忘卡片（归口在对账中心）
- */
-@Composable
-internal fun ReconciliationNotesCard(
-    notes: String,
-    onEditNotes: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onEditNotes),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Notes,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "月度财务备忘",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "编辑备忘",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-
-            Text(
-                text = if (notes.isNotBlank()) notes else "暂无本月备忘，点击记录大额收支、转账或奖金说明",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (notes.isNotBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-/**
- * 年度核心成绩单卡片
+ * 年度统计分析卡片：总计 + 月均统计 + 年内净资产变动（含增长率）+ 成员收入分布。
  */
 @Composable
 internal fun AnnualSummaryCard(
     report: ReconciliationAnnualReport,
     roles: List<AccountRole>,
     selectedRoleId: RoleId?,
-    selectedRoleName: String?,
     hideAmount: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -739,27 +485,13 @@ internal fun AnnualSummaryCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "${report.year}年 ${selectedRoleName ?: "家庭合并"}年度成绩单",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "已记录 ${report.recordedMonthsCount} 个月对账快照",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (report.totalAnnualIncome.minor > 0 && !hideAmount) {
-                    val isPos = report.averageSavingsRate >= 0
-                    val color = if (isPos) incomeColor() else expenseColor()
+            if (report.totalAnnualIncome.minor > 0 && !hideAmount) {
+                val isPos = report.averageSavingsRate >= 0
+                val color = if (isPos) incomeColor() else expenseColor()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
                     Surface(
                         shape = OmniShapeTokens.small,
                         color = color.copy(alpha = 0.14f),
@@ -781,7 +513,7 @@ internal fun AnnualSummaryCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "年度总收入",
+                        text = "总收入",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -798,7 +530,7 @@ internal fun AnnualSummaryCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "年度倒推支出",
+                        text = "总支出",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -815,7 +547,7 @@ internal fun AnnualSummaryCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = "最新净资产",
+                        text = "净资产",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -825,6 +557,64 @@ internal fun AnnualSummaryCard(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                }
+            }
+
+            if (report.recordedMonthsCount > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "月均收入",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = AccountAggregator.formatAmount(report.averageMonthlyIncome, hideAmount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "月均支出",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = AccountAggregator.formatAmount(report.averageMonthlyExpense, hideAmount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "月均净存",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val avgSav = report.averageMonthlySavings
+                        Text(
+                            text = AccountAggregator.formatAmount(avgSav, hideAmount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (avgSav.minor >= 0L) incomeColor() else expenseColor(),
+                        )
+                    }
                 }
             }
 
@@ -860,32 +650,89 @@ internal fun AnnualSummaryCard(
                 }
             }
 
-            if (report.recordedMonthsCount > 0 && !hideAmount) {
-                val growth = report.annualNetWorthGrowth
-                val isUp = growth.minor >= 0L
-                val growthColor = if (isUp) incomeColor() else expenseColor()
-                Surface(
-                    shape = OmniShapeTokens.mediumSmall,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+            if (report.recordedMonthsCount > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                val growthTextStyle = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+
+                Row(
                     modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    val incRate = report.annualIncomeGrowthPercent
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "年内净资产变动",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = "收入涨幅",
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "${if (isUp) "+" else ""}${AccountAggregator.formatAmount(growth, false)}",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = growthColor,
+                            text = when {
+                                hideAmount -> "••"
+                                incRate == null -> "--"
+                                else -> "${if (incRate >= 0) "+" else ""}${String.format("%.1f%%", incRate)}"
+                            },
+                            style = growthTextStyle,
+                            color = when {
+                                incRate == null || hideAmount -> MaterialTheme.colorScheme.onSurfaceVariant
+                                incRate >= 0 -> incomeColor()
+                                else -> expenseColor()
+                            },
+                        )
+                    }
+
+                    val expRate = report.annualExpenseGrowthPercent
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "支出涨幅",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = when {
+                                hideAmount -> "••"
+                                expRate == null -> "--"
+                                else -> "${if (expRate >= 0) "+" else ""}${String.format("%.1f%%", expRate)}"
+                            },
+                            style = growthTextStyle,
+                            color = when {
+                                expRate == null || hideAmount -> MaterialTheme.colorScheme.onSurfaceVariant
+                                expRate > 0 -> expenseColor()
+                                else -> incomeColor()
+                            },
+                        )
+                    }
+
+                    val netRate = report.annualGrowthRatePercent
+                    val growth = report.annualNetWorthGrowth
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "净资产涨幅",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = when {
+                                hideAmount -> "••"
+                                netRate != null -> "${if (netRate >= 0) "+" else ""}${String.format("%.1f%%", netRate)}"
+                                growth.minor != 0L -> "${if (growth.minor > 0) "+" else ""}${AccountAggregator.formatAmount(growth, false)}"
+                                else -> "--"
+                            },
+                            style = growthTextStyle,
+                            color = when {
+                                hideAmount || (netRate == null && growth.minor == 0L) -> MaterialTheme.colorScheme.onSurfaceVariant
+                                (netRate ?: growth.minor.toDouble()) >= 0 -> incomeColor()
+                                else -> expenseColor()
+                            },
                         )
                     }
                 }

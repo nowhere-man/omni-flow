@@ -20,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +48,8 @@ import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.feature.account.AccountIconBadge
+import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.surfaceCard
@@ -115,10 +115,12 @@ fun SearchFilterPanel(
 
             // 账本与账户
             var showLedgerPicker by remember { mutableStateOf(false) }
+            var showAccountPicker by remember { mutableStateOf(false) }
             val ledgerLabel = when (val scope = state.query.scope) {
                 LedgerScope.All -> "所有账本"
                 is LedgerScope.Single -> state.ledgers.firstOrNull { it.id == scope.ledgerId }?.name ?: "账本"
             }
+            val selectedAccount = state.accounts.firstOrNull { it.id == state.query.accountId }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     onClick = { showLedgerPicker = true },
@@ -140,15 +142,30 @@ fun SearchFilterPanel(
                         Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
                     }
                 }
-                FilterMenu(
-                    label = state.accounts.firstOrNull { it.id == state.query.accountId }?.name ?: "所有账户",
-                    allLabel = "所有账户",
-                    values = state.accounts,
-                    valueLabel = Account::name,
-                    onAll = { onAccount(null) },
-                    onSelected = { onAccount(it.id) },
-                    modifier = Modifier.weight(1f),
-                )
+                Surface(
+                    onClick = { showAccountPicker = true },
+                    modifier = Modifier.weight(1f).height(FieldHeight),
+                    shape = OmniShapeTokens.mediumSmall,
+                    color = surfaceInset(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (selectedAccount != null) {
+                            AccountIconBadge(account = selectedAccount, size = 18.dp)
+                        }
+                        Text(
+                            selectedAccount?.name ?: "所有账户",
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
+                    }
+                }
             }
             if (showLedgerPicker) {
                 LedgerCoverPickerSheet(
@@ -158,6 +175,16 @@ fun SearchFilterPanel(
                     onSelectAll = { onScope(LedgerScope.All) },
                     onSelectLedger = { onScope(LedgerScope.Single(it.id)) },
                     onDismiss = { showLedgerPicker = false },
+                )
+            }
+            if (showAccountPicker) {
+                AccountPickerSheet(
+                    accounts = state.accounts,
+                    selectedAccountId = state.query.accountId,
+                    isAllSelected = state.query.accountId == null,
+                    onSelectAll = { onAccount(null) },
+                    onSelectAccount = { onAccount(it.id) },
+                    onDismiss = { showAccountPicker = false },
                 )
             }
 
@@ -311,44 +338,6 @@ fun FilterField(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-fun <T> FilterMenu(
-    label: String,
-    allLabel: String,
-    values: List<T>,
-    valueLabel: (T) -> String,
-    onAll: () -> Unit,
-    onSelected: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        Surface(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().height(FieldHeight),
-            shape = OmniShapeTokens.mediumSmall,
-            color = surfaceInset(),
-        ) {
-            Row(Modifier.padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    label,
-                    modifier = Modifier.weight(1f),
-                    style = OmniText.bodyRow,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
-            }
-        }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(allLabel) }, onClick = { expanded = false; onAll() })
-            values.forEach { value ->
-                DropdownMenuItem(text = { Text(valueLabel(value)) }, onClick = { expanded = false; onSelected(value) })
             }
         }
     }

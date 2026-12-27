@@ -43,12 +43,8 @@ data class AssetUiState(
     val selectedRoleId: RoleId? = null,
     val selectedBreakdownKey: String? = null,
     val hideAmount: Boolean = false,
-    val excludedExpanded: Boolean = false,
-    val currentPeriod: String = "",
     val latestSnapshotPeriod: String? = null,
     val netWorthDeltaFromLastSnapshot: Money? = null,
-    val currentPeriodConfirmedCount: Int = 0,
-    val totalIncludedAccountCount: Int = 0,
     val error: String? = null,
 ) {
     fun roleNameFor(roleId: RoleId): String = AccountRole.displayNameFor(roleId, roles)
@@ -65,7 +61,7 @@ class AssetViewModel(
     }
 
     private val selectedRoleFlow = MutableStateFlow<RoleId?>(null)
-    private val _state = MutableStateFlow(AssetUiState(currentPeriod = currentPeriod))
+    private val _state = MutableStateFlow(AssetUiState())
     val state: StateFlow<AssetUiState> = _state.asStateFlow()
 
     init {
@@ -75,12 +71,11 @@ class AssetViewModel(
                     sharedApp.management.observeAccounts(),
                     sharedApp.management.observeAccountRoles(),
                     sharedApp.reconciliation.observeLatestSnapshot(roleId),
-                    sharedApp.reconciliation.observePeriodSnapshot(currentPeriod, roleId),
-                ) { accountsResult, rolesResult, latestResult, currentPeriodResult ->
-                    Quad(accountsResult, rolesResult, latestResult, currentPeriodResult) to roleId
+                ) { accountsResult, rolesResult, latestResult ->
+                    Triple(accountsResult, rolesResult, latestResult) to roleId
                 }
             }.collect { (results, roleId) ->
-                val (accountsResult, rolesResult, latestResult, currentPeriodResult) = results
+                val (accountsResult, rolesResult, latestResult) = results
                 val roles = rolesResult.getOrDefault(AccountRole.DefaultRoles)
                 val effectiveRoleId = roleId?.takeIf { id -> roles.any { it.id == id } }
                 if (effectiveRoleId != roleId) {
@@ -90,10 +85,6 @@ class AssetViewModel(
                     onSuccess = { accounts ->
                         val overview = AccountAggregator.buildAssetOverview(accounts, effectiveRoleId, roles)
                         val latestSnapshot: PeriodReconciliationSnapshot? = latestResult.getOrNull()
-                        val currentSnapshot: PeriodReconciliationSnapshot? = currentPeriodResult.getOrNull()
-                        val totalIncluded = overview.liquidAccounts.size +
-                            overview.investmentAccounts.size +
-                            overview.creditCards.size
 
                         val deltaFromSnapshot = latestSnapshot?.let { snap ->
                             if (snap.period == currentPeriod && snap.previousNetAssets != null) {
@@ -121,8 +112,6 @@ class AssetViewModel(
                                 selectedRoleId = effectiveRoleId,
                                 latestSnapshotPeriod = baselineLabel,
                                 netWorthDeltaFromLastSnapshot = deltaFromSnapshot,
-                                currentPeriodConfirmedCount = currentSnapshot?.confirmedAccountCount ?: 0,
-                                totalIncludedAccountCount = totalIncluded,
                                 error = null,
                             )
                         }
@@ -140,36 +129,6 @@ class AssetViewModel(
         _state.update { it.copy(selectedRoleId = roleId, selectedBreakdownKey = null) }
     }
 
-    fun addRole(name: String) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.create(name) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess { _state.update { it.copy(error = null) } }
-        }
-    }
-
-    fun renameRole(roleId: RoleId, newName: String) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.rename(roleId, newName) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess { _state.update { it.copy(error = null) } }
-        }
-    }
-
-    fun deleteRole(roleId: RoleId, fallbackRoleId: RoleId) {
-        viewModelScope.launch {
-            runCatching { sharedApp.accountRoles.delete(roleId, fallbackRoleId) }
-                .onFailure { err -> _state.update { it.copy(error = err.message) } }
-                .onSuccess {
-                    if (selectedRoleFlow.value == roleId) {
-                        selectRole(null)
-                    } else {
-                        _state.update { it.copy(error = null) }
-                    }
-                }
-        }
-    }
-
     fun toggleBreakdownSelection(key: String) {
         _state.update {
             it.copy(selectedBreakdownKey = if (it.selectedBreakdownKey == key) null else key)
@@ -179,12 +138,6 @@ class AssetViewModel(
     fun toggleHideAmount() {
         _state.update { it.copy(hideAmount = !it.hideAmount) }
     }
-
-    fun toggleExcludedExpanded() {
-        _state.update { it.copy(excludedExpanded = !it.excludedExpanded) }
-    }
-
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }
 
 class AssetViewModelFactory(

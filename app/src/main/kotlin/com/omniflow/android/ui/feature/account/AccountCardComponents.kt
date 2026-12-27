@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,33 +28,47 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniText
+import androidx.compose.ui.unit.sp
+import com.omniflow.android.R
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.tokens.BrandIcons
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
-import com.omniflow.android.ui.designsystem.tokens.accountTypeBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
-import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.AccountType
-import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.RoleId
+
+/**
+ * 公共账户图标徽章：展示匹配的品牌图标，未匹配时回退至通用钱包图标。
+ */
+@Composable
+internal fun AccountIconBadge(
+    account: Account,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+) {
+    val drawableRes = BrandIcons.findBrandDrawable(account.iconKey, account.name) ?: R.drawable.brand_wallet
+    Image(
+        painter = painterResource(id = drawableRes),
+        contentDescription = account.name,
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp)),
+    )
+}
 
 @Composable
 internal fun ThinSubtotalStrip(
     type: AccountType,
-    subtotal: Money,
-    hideAmount: Boolean,
+    summaryText: String,
 ) {
     Row(
         modifier = Modifier
@@ -72,9 +85,9 @@ internal fun ThinSubtotalStrip(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = if (hideAmount) "••••••" else subtotal.asRmb(),
+            text = summaryText,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -86,38 +99,48 @@ internal fun RoleBadge(
     roleName: String = AccountRole.displayNameFor(roleId, AccountRole.DefaultRoles),
     modifier: Modifier = Modifier,
 ) {
-    val (containerColor, contentColor) = roleContainerColors(roleId)
+    val accent = roleAccentColor(roleId)
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = containerColor,
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.10f),
         modifier = modifier,
     ) {
-        Text(
-            text = roleName,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+            Text(
+                text = roleName,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                fontWeight = FontWeight.Medium,
+                color = accent,
+                maxLines = 1,
+            )
+        }
     }
 }
 
+/**
+ * 紧凑账户卡片：聚焦账户本身（名称、归属角色、尾号/备注；信用卡保留授信额度，不展示余额和欠款）。
+ */
 @Composable
 internal fun OmniBankCard(
     account: Account,
-    hideAmount: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
     alpha: Float = 1.0f,
 ) {
     val isCreditCard = account.type == AccountType.CREDIT_CARD
-    val hasCreditLimit = account.creditLimit.minor > 0
-    val debt = account.debt
-    val isLiability = debt.minor > 0 || account.balance.minor < 0
-    val badgeColors = accountTypeBadgeColors(account.type)
-    val cardGradient = accountCardGradient(account.type)
-    val brandRes = BrandIcons.findBrandDrawable(account.iconKey, account.name)
+    val hasCreditLimit = isCreditCard && account.creditLimit.minor > 0
+    val cardGradient = accountCardGradient(account)
 
     val tailOrNote = listOfNotNull(
         account.cardNumber?.takeLast(4)?.takeIf(String::isNotBlank)?.let { "尾号 $it" },
@@ -127,195 +150,70 @@ internal fun OmniBankCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(cardGradient)
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f * alpha),
-                RoundedCornerShape(20.dp),
+                RoundedCornerShape(16.dp),
             )
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Top row: Brand / Type Icon + Type Name + Role Badge + Liability Tag
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (brandRes != null) {
-                        Image(
-                            painter = painterResource(id = brandRes),
-                            contentDescription = account.name,
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp)),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(badgeColors.container),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = getCategoryIcon(account.iconKey),
-                                contentDescription = null,
-                                tint = badgeColors.content,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
+                AccountIconBadge(account = account, size = 36.dp)
 
-                    Text(
-                        text = account.type.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    RoleBadge(roleId = account.ownerRole, roleName = roleName)
-                }
-
-                if (isLiability) {
-                    Surface(
-                        shape = CircleShape,
-                        color = expenseColor().copy(alpha = 0.2f),
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = if (isCreditCard && debt.minor > 0) "待还欠款" else "负债",
-                            color = expenseColor(),
-                            style = MaterialTheme.typography.labelSmall,
+                            text = account.name,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-
-            // Center amount
-            if (isCreditCard && hasCreditLimit) {
-                // For credit cards: Show available limit hero or debt
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    Column {
-                        Text(
-                            text = "可用额度",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = if (hideAmount) "••••••" else (account.availableLimit?.asRmb() ?: account.balance.asRmb()),
-                            style = OmniText.amountHero,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        RoleBadge(roleId = account.ownerRole, roleName = roleName)
+                    }
+
+                    if (tailOrNote.isNotBlank()) {
+                        Text(
+                            text = tailOrNote,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-
-                    if (debt.minor > 0) {
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "当期欠款",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = expenseColor(),
-                            )
-                            Text(
-                                text = if (hideAmount) "••••••" else debt.asRmb(),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = expenseColor(),
-                            )
-                        }
-                    }
                 }
+            }
 
-                // Credit line & utilization bar
-                val limitMinor = account.creditLimit.minor
-                val availMinor = account.availableLimit?.minor ?: limitMinor
-                val usedMinor = (limitMinor - availMinor).coerceAtLeast(0L)
-                val utilizationRatio = if (limitMinor > 0) (usedMinor.toFloat() / limitMinor.toFloat()).coerceIn(0f, 1f) else 0f
-
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LinearProgressIndicator(
-                        progress = { utilizationRatio },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = if (utilizationRatio > 0.8f) expenseColor() else MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        strokeCap = StrokeCap.Round,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "总授信 ${if (hideAmount) "••••" else account.creditLimit.asRmb()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "使用率 ${(utilizationRatio * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                // Deposit / Cash / Investment accounts
-                Column {
+            if (hasCreditLimit) {
+                Spacer(Modifier.width(12.dp))
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = if (account.type == AccountType.INVESTMENT) "持仓总资产" else "账户余额",
+                        text = "授信额度",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = if (hideAmount) "••••••" else account.balance.asRmb(),
-                        style = OmniText.amountHero,
-                        color = if (isLiability) expenseColor() else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // Bottom row: account name + card number / note
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = account.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (tailOrNote.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = tailOrNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = account.creditLimit.asRmb(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -332,8 +230,8 @@ internal fun DashedNewAccountCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(96.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(68.dp)
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -344,7 +242,7 @@ internal fun DashedNewAccountCard(
                     width = 2.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f),
                 ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(20.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
             )
         }
         Row(

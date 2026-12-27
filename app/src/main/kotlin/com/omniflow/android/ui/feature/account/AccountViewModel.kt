@@ -5,13 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.AccountAggregator
-import com.omniflow.core.domain.model.AccountGroup
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
-import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
-import com.omniflow.core.domain.model.CreditBufferSummary
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.SearchTransactionItem
@@ -29,12 +25,7 @@ data class AccountListUiState(
     val accounts: List<Account> = emptyList(),
     val filteredAccounts: List<Account> = emptyList(),
     val roles: List<AccountRole> = AccountRole.DefaultRoles,
-    val groups: List<AccountGroup> = emptyList(),
-    val summary: AccountSummary = AccountSummary(Money.Zero, Money.Zero),
-    val totalCreditLimit: Money = Money.Zero,
-    val creditBuffer: CreditBufferSummary = CreditBufferSummary.EMPTY,
     val selectedRoleId: RoleId? = null,
-    val hideAmount: Boolean = false,
     val error: String? = null,
 ) {
     fun roleNameFor(roleId: RoleId): String = AccountRole.displayNameFor(roleId, roles)
@@ -108,19 +99,11 @@ class AccountViewModel(
             accounts.filter { it.ownerRole == selectedRoleId }
         }
 
-        val groups = AccountAggregator.groupByType(filtered)
-        val summary = AccountAggregator.calculateSummary(filtered)
-        val creditBuffer = AccountAggregator.calculateCreditBuffer(accounts, roles)
-
         _listState.update {
             it.copy(
                 accounts = accounts,
                 filteredAccounts = filtered,
                 roles = roles,
-                groups = groups,
-                summary = summary,
-                totalCreditLimit = creditBuffer.totalLimit,
-                creditBuffer = creditBuffer,
                 selectedRoleId = selectedRoleId,
                 error = null,
             )
@@ -160,10 +143,6 @@ class AccountViewModel(
                     }
                 }
         }
-    }
-
-    fun toggleHideAmount() {
-        _listState.update { it.copy(hideAmount = !it.hideAmount) }
     }
 
     fun loadAccountDetail(accountId: AccountId) {

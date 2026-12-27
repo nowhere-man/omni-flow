@@ -28,7 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.TransactionEditorUiState
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.feature.account.AccountIconBadge
+import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.TransactionType
@@ -41,7 +42,7 @@ fun EditorAttributeRow(
     modifier: Modifier = Modifier,
 ) {
     val selectedAccount = state.accounts.firstOrNull { it.id == state.accountId }
-    var accountExpanded by remember { mutableStateOf(false) }
+    var showAccountPicker by remember { mutableStateOf(false) }
     var tagExpanded by remember { mutableStateOf(false) }
 
     Row(
@@ -49,39 +50,22 @@ fun EditorAttributeRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box {
-            val defaultLabel = if (state.type == TransactionType.INCOME) "收入账户" else "支出账户"
-            EditorChip(
-                label = selectedAccount?.name ?: defaultLabel,
-                onClick = { accountExpanded = true },
-                leading = {
+        val defaultLabel = if (state.type == TransactionType.INCOME) "收入账户" else "支出账户"
+        EditorChip(
+            label = selectedAccount?.name ?: defaultLabel,
+            onClick = { showAccountPicker = true },
+            leading = {
+                if (selectedAccount != null) {
+                    AccountIconBadge(account = selectedAccount, size = 18.dp)
+                } else {
                     Icon(
-                        imageVector = selectedAccount?.let { getCategoryIcon(it.iconKey) }
-                            ?: Icons.Default.AccountBalanceWallet,
+                        imageVector = Icons.Default.AccountBalanceWallet,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                     )
-                },
-            )
-            DropdownMenu(expanded = accountExpanded, onDismissRequest = { accountExpanded = false }) {
-                state.accounts.forEach { account ->
-                    DropdownMenuItem(
-                        text = { Text(account.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = getCategoryIcon(account.iconKey),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = {
-                            accountExpanded = false
-                            onAccount(account)
-                        },
-                    )
                 }
-            }
-        }
+            },
+        )
 
         if (state.tags.isNotEmpty()) {
             Box {
@@ -112,6 +96,16 @@ fun EditorAttributeRow(
                 }
             }
         }
+    }
+
+    if (showAccountPicker) {
+        AccountPickerSheet(
+            accounts = state.accounts,
+            selectedAccountId = state.accountId,
+            title = if (state.type == TransactionType.INCOME) "选择收入账户" else "选择支出账户",
+            onSelectAccount = onAccount,
+            onDismiss = { showAccountPicker = false },
+        )
     }
 }
 
