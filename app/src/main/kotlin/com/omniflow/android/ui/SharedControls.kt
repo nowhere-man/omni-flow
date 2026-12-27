@@ -232,7 +232,6 @@ internal fun ImportSourceIcon(format: ImportFormat, modifier: Modifier = Modifie
         ImportFormat.WECHAT -> R.drawable.brand_wechat
         ImportFormat.JD -> R.drawable.brand_jd
         ImportFormat.CCB -> R.drawable.brand_ccb
-        ImportFormat.QINGZI -> R.drawable.brand_qingzi
         ImportFormat.MEITUAN -> R.drawable.brand_meituan
         ImportFormat.BOC -> R.drawable.brand_boc
         ImportFormat.CMB -> R.drawable.brand_cmb
@@ -264,7 +263,6 @@ internal val ImportFormat.label: String
         ImportFormat.CCB -> "建设银行"
         ImportFormat.BOC -> "中国银行"
         ImportFormat.CMB -> "招商银行"
-        ImportFormat.QINGZI -> "青子记账"
     }
 
 /**

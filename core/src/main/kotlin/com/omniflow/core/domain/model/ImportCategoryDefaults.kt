@@ -1,6 +1,5 @@
 package com.omniflow.core.domain.model
 
-import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
 
 /**
@@ -56,7 +55,6 @@ object ImportCategoryDefaults {
         type: TransactionType?,
         categories: List<Category>,
     ): CategoryId? {
-        if (raw.format == ImportFormat.QINGZI) return null // 青子账单自带分类名，交给记忆和规则处理
         val name = defaultCategoryName(raw, type) ?: return null
         return categories.firstOrNull { it.parentId == null && it.type == type && it.name == name }?.id
     }

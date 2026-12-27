@@ -30,7 +30,8 @@ import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
-import com.omniflow.core.domain.model.QingziExportRequest
+import com.omniflow.core.domain.model.CsvExportRequest
+import com.omniflow.core.domain.model.CsvExportResult
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.Reminder
 import com.omniflow.core.domain.model.ReminderSchedule
@@ -174,10 +175,7 @@ data class MoreUiState(
     val importBatchIndex: Int = 0,
     val importQueueRemaining: Int = 0,
     val importMessage: String? = null,
-    val exportPayload: String? = null,
-    val exportWarnings: List<String> = emptyList(),
-    val exportPreviewCount: Int? = null,
-    val isLoadingExportPreview: Boolean = false,
+    val exportPreview: CsvExportResult? = null,
     val isImporting: Boolean = false,
     val isExporting: Boolean = false,
     val isLoadingBackups: Boolean = false,
@@ -221,7 +219,6 @@ class OmniFlowViewModel(
     private var batchExcludedTotal: Int = 0
     private var batchTotalFiles: Int = 0
     private var batchCurrentIndex: Int = 0
-    private var exportPreviewJob: Job? = null
     private var loadBackupsJob: Job? = null
     private var entityDetailJob: Job? = null
     private var ledgerStatsJob: Job? = null
@@ -1196,46 +1193,18 @@ class OmniFlowViewModel(
         }
     }
 
-    fun observeExportPreview(scope: LedgerScope, dateRange: DateRange?, type: TransactionType?) {
-        exportPreviewJob?.cancel()
-        _moreUiState.value = _moreUiState.value.copy(
-            exportPreviewCount = null,
-            isLoadingExportPreview = true,
-            error = null,
-        )
-        exportPreviewJob = viewModelScope.launch {
-            sharedApp.home.observeTransactionDetails(
-                TransactionDetailQuery(scope, dateRange ?: allExportDateRange, type),
-            ).collect { result ->
-                result.onSuccess { detail ->
-                    _moreUiState.value = _moreUiState.value.copy(
-                        exportPreviewCount = detail.items.size,
-                        isLoadingExportPreview = false,
-                        error = null,
-                    )
-                }.onFailure { error ->
-                    _moreUiState.value = _moreUiState.value.copy(
-                        isLoadingExportPreview = false,
-                        error = error.message,
-                    )
-                }
-            }
-        }
-    }
-
-    fun prepareExport(scope: LedgerScope, dateRange: DateRange?, type: TransactionType?) {
+    fun prepareExportPreview(scope: LedgerScope, dateRange: DateRange?, type: TransactionType?) {
         _moreUiState.value = _moreUiState.value.copy(isExporting = true, error = null)
         viewModelScope.launch {
             val ledgerIds = when (scope) {
                 LedgerScope.All -> emptySet()
                 is LedgerScope.Single -> setOf(scope.ledgerId)
             }
-            sharedApp.qingzi.export(
-                QingziExportRequest(ledgerIds = ledgerIds, dateRange = dateRange, type = type),
+            sharedApp.csvExport.export(
+                CsvExportRequest(ledgerIds = ledgerIds, dateRange = dateRange, type = type),
             ).onSuccess { result ->
                 _moreUiState.value = _moreUiState.value.copy(
-                    exportPayload = result.payload,
-                    exportWarnings = result.warnings,
+                    exportPreview = result,
                     isExporting = false,
                 )
             }.onFailure { error ->
@@ -1244,8 +1213,8 @@ class OmniFlowViewModel(
         }
     }
 
-    fun consumeExportPayload() {
-        _moreUiState.value = _moreUiState.value.copy(exportPayload = null)
+    fun clearExportPreview() {
+        _moreUiState.value = _moreUiState.value.copy(exportPreview = null, error = null)
     }
 
     fun clearMoreMessage() {
@@ -1285,6 +1254,5 @@ internal fun monthRange(date: LocalDate): DateRange = DateRange.ofMonth(date, Ap
 internal fun dateRange(date: LocalDate): DateRange = DateRange.ofDay(date, AppTimeZone)
 private fun javaDate(date: LocalDate) = JavaLocalDate.of(date.year, date.monthNumber, date.dayOfMonth)
 private fun JavaLocalDate.toKotlinDate() = LocalDate(year, monthValue, dayOfMonth)
-private val allExportDateRange = DateRange(Instant.fromEpochMilliseconds(0), Instant.fromEpochMilliseconds(Long.MAX_VALUE))
 
 private fun Money.toInputString(): String = "${minor / 100}.${kotlin.math.abs(minor % 100).toString().padStart(2, '0')}"

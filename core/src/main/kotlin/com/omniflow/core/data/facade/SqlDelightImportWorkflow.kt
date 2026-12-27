@@ -46,7 +46,6 @@ import com.omniflow.core.parser.RawTransaction
 import com.omniflow.core.parser.csv.CsvCharset
 import com.omniflow.core.parser.csv.CsvDecoder
 import com.omniflow.core.parser.csv.CsvBillParser
-import com.omniflow.core.parser.qingzi.QingziBillParser
 import com.omniflow.core.parser.pdf.BocPdfBillParser
 import com.omniflow.core.parser.pdf.CmbPdfBillParser
 import com.omniflow.core.parser.spreadsheet.SpreadsheetBillParser
@@ -72,7 +71,6 @@ class SqlDelightImportWorkflow(
     private val previewFactory: CreateImportPreviewUseCase = CreateImportPreviewUseCase(),
     private val formatDetector: BillFormatDetector = BillFormatDetector(),
     private val csvParser: CsvBillParser = CsvBillParser(),
-    private val qingziParser: QingziBillParser = QingziBillParser(),
     private val ids: UuidGenerator = UuidGenerator(),
 ) : ImportWorkflow {
     override fun preview(request: ImportRequest): Flow<Result<ImportPreviewState>> = flow {
@@ -380,7 +378,6 @@ class SqlDelightImportWorkflow(
     private fun parse(format: ImportFormat, bytes: ByteArray): List<RawTransaction> = when (format) {
         ImportFormat.ALIPAY -> csvParser.parse(format, CsvDecoder.decode(bytes, CsvCharset.GB18030)).getOrThrow()
         ImportFormat.JD, ImportFormat.MEITUAN -> csvParser.parse(format, CsvDecoder.decode(bytes, CsvCharset.UTF8)).getOrThrow()
-        ImportFormat.QINGZI -> qingziParser.parse(CsvDecoder.decode(bytes, CsvCharset.UTF8)).getOrThrow().transactions
         ImportFormat.WECHAT, ImportFormat.CCB -> SpreadsheetBillParser.parse(format, bytes).getOrThrow()
         ImportFormat.BOC -> BocPdfBillParser.parse(bytes).getOrThrow()
         ImportFormat.CMB -> CmbPdfBillParser.parse(bytes).getOrThrow()

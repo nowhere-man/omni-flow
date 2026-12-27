@@ -7,7 +7,7 @@ import com.omniflow.core.data.facade.SqlDelightBatchTransactionFacade
 import com.omniflow.core.data.facade.SqlDelightHomeFacade
 import com.omniflow.core.data.facade.SqlDelightImportWorkflow
 import com.omniflow.core.data.facade.SqlDelightManagementFacade
-import com.omniflow.core.data.facade.SqlDelightQingziInteropFacade
+import com.omniflow.core.data.facade.SqlDelightCsvExportFacade
 import com.omniflow.core.data.facade.SqlDelightBudgetFacade
 import com.omniflow.core.data.facade.SqlDelightReminderFacade
 import com.omniflow.core.data.local.createDatabase
@@ -34,7 +34,7 @@ import com.omniflow.core.domain.facade.BatchTransactionFacade
 import com.omniflow.core.domain.facade.HomeFacade
 import com.omniflow.core.domain.facade.ImportWorkflow
 import com.omniflow.core.domain.facade.ManagementFacade
-import com.omniflow.core.domain.facade.QingziInteropFacade
+import com.omniflow.core.domain.facade.CsvExportFacade
 import com.omniflow.core.domain.facade.BudgetFacade
 import com.omniflow.core.domain.facade.ReminderFacade
 import com.omniflow.core.domain.facade.SyncFacade
@@ -101,7 +101,7 @@ class SharedApp(
     val preferences: AppPreferenceFacade = preferenceFacade
     val reminders: ReminderFacade = SqlDelightReminderFacade(database)
     val budgets: BudgetFacade = SqlDelightBudgetFacade(database)
-    val qingzi: QingziInteropFacade = SqlDelightQingziInteropFacade(database)
+    val csvExport: CsvExportFacade = SqlDelightCsvExportFacade(database)
     val sync: SyncFacade = SqlDelightSyncEngine(
         database = database,
         preferences = preferenceFacade,

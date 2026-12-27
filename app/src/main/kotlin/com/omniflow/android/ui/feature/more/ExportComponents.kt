@@ -1,32 +1,29 @@
 package com.omniflow.android.ui.feature.more
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.OmniText
+import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.mutedContent
-
-internal enum class ExportFormatChoice(val label: String, val extension: String, val mimeType: String) {
-    CSV("CSV 表格", "csv", "text/csv"),
-    JSON("JSON 备份", "json", "application/json"),
-}
+import com.omniflow.core.domain.model.CsvExportPreviewRow
+import com.omniflow.core.domain.model.CsvExportResult
+import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.TransactionType
 
 internal enum class ExportTimeSpan(val label: String) {
     ALL("全部日期"),
@@ -36,54 +33,124 @@ internal enum class ExportTimeSpan(val label: String) {
 }
 
 @Composable
-internal fun ExportPreviewHubCard(
-    count: Int?,
-    isLoading: Boolean,
-    format: ExportFormatChoice,
+internal fun ExportPreviewSummaryCard(
+    result: CsvExportResult,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
+    Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("导出实时预览", style = OmniText.caption, color = mutedContent())
-                Text(
-                    text = when {
-                        isLoading -> "正在计算…"
-                        count != null -> "$count 笔明细"
-                        else -> "—"
-                    },
-                    style = OmniText.amountPrimary,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text("按当前条件筛选 · 将导出为 ${format.label}", style = OmniText.caption, color = mutedContent())
-            }
+            SummaryMetricColumn(
+                label = "导出笔数",
+                value = "${result.exportedCount} 笔",
+                valueColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetricColumn(
+                label = "总支出",
+                value = Money(result.totalExpenseMinor).asRmb(),
+                valueColor = expenseColor(),
+                modifier = Modifier.weight(1f),
+            )
+            SummaryMetricColumn(
+                label = "总收入",
+                value = Money(result.totalIncomeMinor).asRmb(),
+                valueColor = incomeColor(),
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(48.dp),
+@Composable
+private fun SummaryMetricColumn(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, style = OmniText.caption, color = mutedContent())
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun ExportPreviewRowItem(
+    row: CsvExportPreviewRow,
+    modifier: Modifier = Modifier,
+) {
+    val isIncome = row.type == TransactionType.INCOME
+    val amountPrefix = if (isIncome) "+" else "-"
+    val metaText = listOf(row.ledgerName, row.accountName, row.occurredAtText)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ReceiptLong,
-                        contentDescription = null,
-                        modifier = Modifier.size(26.dp),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                Text(
+                    text = row.categoryName.ifBlank { if (isIncome) "收入" else "支出" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (row.note.isNotBlank()) {
+                    Text(
+                        text = row.note,
+                        style = OmniText.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = metaText,
+                    style = OmniText.caption,
+                    color = mutedContent(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
+            Text(
+                text = "$amountPrefix${Money(row.amountMinor).asRmb()}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isIncome) incomeColor() else expenseColor(),
+            )
         }
     }
 }

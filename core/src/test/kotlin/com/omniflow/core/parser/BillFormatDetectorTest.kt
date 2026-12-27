@@ -17,7 +17,6 @@ class BillFormatDetectorTest {
         ))
         assertEquals(listOf(ImportFormat.JD), detector.detect("京东.csv", fixture("京东.csv").readText()))
         assertEquals(listOf(ImportFormat.MEITUAN), detector.detect("美团.csv", fixture("美团.csv").readText()))
-        assertEquals(listOf(ImportFormat.QINGZI), detector.detect("青子记账.json", fixture("青子记账.json").readText()))
     }
 
     private fun fixture(name: String): File {
