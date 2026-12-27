@@ -32,6 +32,7 @@ import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.CalendarDaySummary
+import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.calendarAmountText
 import java.time.LocalDate as JavaLocalDate
 import kotlinx.datetime.Clock
@@ -46,17 +47,25 @@ internal fun CalendarMonth(
     summaries: List<CalendarDaySummary>,
     onDateSelected: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
 ) {
     val totals = remember(summaries) { summaries.associateBy(CalendarDaySummary::date) }
     val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
     val first = JavaLocalDate.of(month.year, month.monthNumber, 1)
-    val leading = first.dayOfWeek.value % 7
+    val leading = when (weekStartDay) {
+        WeekStartDay.MONDAY -> first.dayOfWeek.value - 1
+        WeekStartDay.SUNDAY -> first.dayOfWeek.value % 7
+    }
+    val weekdays = when (weekStartDay) {
+        WeekStartDay.MONDAY -> listOf("一", "二", "三", "四", "五", "六", "日")
+        WeekStartDay.SUNDAY -> listOf("日", "一", "二", "三", "四", "五", "六")
+    }
     val cells = List(leading) { null } + (1..first.lengthOfMonth()).map { day ->
         LocalDate(month.year, month.monthNumber, day)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            listOf("日", "一", "二", "三", "四", "五", "六").forEach { weekday ->
+            weekdays.forEach { weekday ->
                 Text(
                     weekday,
                     modifier = Modifier.weight(1f),

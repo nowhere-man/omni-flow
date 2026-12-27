@@ -33,12 +33,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -223,17 +224,18 @@ internal fun WebDavConfigCard(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("备份保留份数", style = OmniText.caption, color = mutedContent())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(5, 10, 20, 30).forEach { count ->
-                                FilterChip(
+                        val retentionOptions = listOf(1, 3, 5, 10)
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp),
+                        ) {
+                            retentionOptions.forEachIndexed { index, count ->
+                                SegmentedButton(
                                     selected = retention == count,
                                     onClick = { onRetentionChange(count) },
+                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = retentionOptions.size),
                                     label = { Text("${count}份") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = systemColors.container,
-                                        selectedLabelColor = systemColors.content,
-                                    ),
                                 )
                             }
                         }

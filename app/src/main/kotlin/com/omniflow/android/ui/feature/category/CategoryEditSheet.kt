@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,13 +17,12 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,10 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.NullableValueMenu
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.CategoryIconOptions
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
@@ -54,33 +50,32 @@ internal fun CategoryEditSheet(
     category: Category?,
     presetParentId: String?,
     presetType: TransactionType,
-    ledgerId: String,
-    categories: List<Category>,
     onDismiss: () -> Unit,
     onDelete: (String) -> Unit,
     onSave: (parentId: String?, name: String, iconKey: String?, type: TransactionType) -> Unit,
 ) {
-    var type by remember(category) { mutableStateOf(category?.type ?: presetType) }
-    var parentId by remember(category) { mutableStateOf(category?.parentId ?: presetParentId) }
+    val parentId = category?.parentId ?: presetParentId
+    val isPrimary = parentId == null
+    var type by remember(category, presetType) { mutableStateOf(category?.type ?: presetType) }
     var name by remember(category) { mutableStateOf(category?.name.orEmpty()) }
     var icon by remember(category) { mutableStateOf(category?.iconKey ?: CategoryIconOptions.first().key) }
     var confirmDelete by remember(category) { mutableStateOf(false) }
 
-    val primaryCandidates = remember(categories, ledgerId, type, category) {
-        categories.filter {
-            it.ledgerId == ledgerId && it.parentId == null && it.type == type && it.id != category?.id
-        }
+    val badgeColors = categoryBadgeColors(icon)
+    val sheetTitle = when {
+        category == null && isPrimary -> "新建分类"
+        category == null -> "新建二级分类"
+        isPrimary -> "编辑分类"
+        else -> "编辑二级分类"
     }
 
-    val badgeColors = categoryBadgeColors(icon)
-
     OmniSheetScaffold(
-        title = if (category == null) "新建分类" else "编辑分类",
+        title = sheetTitle,
         onDismiss = onDismiss,
         saveText = "保存",
         saveEnabled = name.isNotBlank(),
         onSave = {
-            onSave(parentId, name.trim(), if (parentId == null) icon else null, type)
+            onSave(parentId, name.trim(), if (isPrimary) icon else null, type)
         },
     ) {
         Column(
@@ -89,83 +84,71 @@ internal fun CategoryEditSheet(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Live Preview Tile
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            if (isPrimary) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(badgeColors.container),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = getCategoryIcon(icon),
-                            contentDescription = null,
-                            tint = badgeColors.content,
-                            modifier = Modifier.size(28.dp),
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(badgeColors.container),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = getCategoryIcon(icon),
+                                contentDescription = null,
+                                tint = badgeColors.content,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Text(
+                            text = name.ifBlank { "分类名称" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Text(
-                        text = name.ifBlank { "分类名称" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                }
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = type == TransactionType.EXPENSE,
+                        onClick = { type = TransactionType.EXPENSE },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) {
+                        Text("支出")
+                    }
+                    SegmentedButton(
+                        selected = type == TransactionType.INCOME,
+                        onClick = { type = TransactionType.INCOME },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) {
+                        Text("收入")
+                    }
                 }
             }
 
-            // Type segmented buttons
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = type == TransactionType.EXPENSE,
-                    onClick = { type = TransactionType.EXPENSE; parentId = null },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) {
-                    Text("支出")
-                }
-                SegmentedButton(
-                    selected = type == TransactionType.INCOME,
-                    onClick = { type = TransactionType.INCOME; parentId = null },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) {
-                    Text("收入")
-                }
-            }
-
-            // Parent hierarchy menu
-            NullableValueMenu(
-                label = primaryCandidates.firstOrNull { it.id == parentId }?.name ?: "作为一级分类",
-                allLabel = "作为一级分类",
-                values = primaryCandidates,
-                valueLabel = Category::name,
-                onAll = { parentId = null },
-                onSelected = { parentId = it.id },
-            )
-
-            // Name field
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("分类名称") },
+                label = { Text(if (isPrimary) "分类名称" else "二级分类名称") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
             )
 
-            // Icon grid for primary categories
-            if (parentId == null) {
+            if (isPrimary) {
                 Text(
                     text = "选择图标",
                     style = MaterialTheme.typography.labelLarge,
@@ -206,7 +189,6 @@ internal fun CategoryEditSheet(
                 }
             }
 
-            // Delete action
             if (category != null) {
                 TextButton(
                     onClick = { confirmDelete = true },

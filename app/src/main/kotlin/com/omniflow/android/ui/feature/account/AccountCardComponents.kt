@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -150,6 +151,7 @@ internal fun OmniBankCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 78.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(cardGradient)
             .border(
@@ -158,7 +160,8 @@ internal fun OmniBankCard(
                 RoundedCornerShape(16.dp),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -170,7 +173,7 @@ internal fun OmniBankCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                AccountIconBadge(account = account, size = 36.dp)
+                AccountIconBadge(account = account, size = 40.dp)
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(

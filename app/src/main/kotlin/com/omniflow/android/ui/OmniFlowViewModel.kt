@@ -10,6 +10,7 @@ import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountSummary
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AnalyticsDashboardState
+import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AnalyticsQuery
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppearanceMode
@@ -56,6 +57,7 @@ import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionSearchQuery
 import com.omniflow.core.domain.model.TransactionSummary
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.occurredDateBounds
 import com.omniflow.core.domain.usecase.CreateTransactionCommand
 import com.omniflow.core.parser.ImportFormat
@@ -302,14 +304,21 @@ class OmniFlowViewModel(
             sharedApp.preferences.observe().collect { result ->
                 result.onSuccess { saved ->
                     val homeScopeChanged = homeQuery.scope != saved.homeLedgerScope
+                    val monthStartChanged = preferences.monthStartDay != saved.monthStartDay
                     preferences = saved
-                    homeQuery = homeQuery.copy(scope = saved.homeLedgerScope)
+                    val updatedMonth = if (monthStartChanged) {
+                        val today = Clock.System.now().toLocalDateTime(AppTimeZone).date
+                        DateRange.ofBillingMonth(today, saved.monthStartDay, AppTimeZone)
+                    } else {
+                        homeQuery.month
+                    }
+                    homeQuery = homeQuery.copy(scope = saved.homeLedgerScope, month = updatedMonth)
                     _homeUiState.value = _homeUiState.value.copy(
                         displayMode = saved.transactionDetailDisplayMode,
                         appearanceMode = saved.appearanceMode,
                     )
                     _moreUiState.value = _moreUiState.value.copy(preferences = saved)
-                    if (homeScopeChanged) observeHome()
+                    if (homeScopeChanged || monthStartChanged) observeHome()
                 }
             }
         }
@@ -326,7 +335,7 @@ class OmniFlowViewModel(
     fun previousMonth() = updateHomeMonth(-1)
     fun nextMonth() = updateHomeMonth(1)
     fun selectHomeMonth(date: LocalDate) {
-        homeQuery = homeQuery.copy(month = monthRange(date))
+        homeQuery = homeQuery.copy(month = DateRange.ofBillingMonth(date, preferences.monthStartDay, AppTimeZone))
         observeHome()
     }
     fun selectLedger(scope: LedgerScope) {
@@ -383,8 +392,14 @@ class OmniFlowViewModel(
 
     private fun updateHomeMonth(delta: Long) {
         val start = homeQuery.month.startInclusive.toLocalDateTime(AppTimeZone).date
-        val month = JavaLocalDate.of(start.year, start.monthNumber, 1).plusMonths(delta)
-        homeQuery = homeQuery.copy(month = monthRange(LocalDate(month.year, month.monthValue, 1)))
+        val shifted = JavaLocalDate.of(start.year, start.monthNumber, preferences.monthStartDay).plusMonths(delta)
+        homeQuery = homeQuery.copy(
+            month = DateRange.ofBillingMonth(
+                LocalDate(shifted.year, shifted.monthValue, shifted.dayOfMonth),
+                preferences.monthStartDay,
+                AppTimeZone,
+            ),
+        )
         observeHome()
     }
 
@@ -523,7 +538,10 @@ class OmniFlowViewModel(
         val accounts = _transactionUiState.value.accounts
         val selectedLedger = ledgerId ?: defaultLedgerId
         val now = Clock.System.now().toLocalDateTime(AppTimeZone)
-        val defaultAccount = accounts.firstOrNull { it.type == AccountType.CASH }?.id ?: accounts.firstOrNull()?.id
+        val defaultAccount = preferences.defaultAccountId
+            ?.takeIf { id -> accounts.any { it.id == id } }
+            ?: accounts.firstOrNull { it.type == AccountType.CASH }?.id
+            ?: accounts.firstOrNull()?.id
         _transactionUiState.value = TransactionEditorUiState(
             ledgers = _transactionUiState.value.ledgers,
             accounts = accounts,
@@ -749,6 +767,11 @@ class OmniFlowViewModel(
     fun setAppearanceMode(mode: AppearanceMode) = savePreferences(preferences.copy(appearanceMode = mode))
     fun setThemeColor(color: ThemeColor) = savePreferences(preferences.copy(themeColor = color))
     fun setUserName(name: String) = savePreferences(preferences.copy(userName = name))
+    fun setDefaultAccountId(accountId: String?) = savePreferences(preferences.copy(defaultAccountId = accountId))
+    fun setHapticFeedbackEnabled(enabled: Boolean) = savePreferences(preferences.copy(hapticFeedbackEnabled = enabled))
+    fun setDefaultAnalyticsRange(range: AnalyticsDefaultRange) = savePreferences(preferences.copy(defaultAnalyticsRange = range))
+    fun setWeekStartDay(day: WeekStartDay) = savePreferences(preferences.copy(weekStartDay = day))
+    fun setMonthStartDay(day: Int) = savePreferences(preferences.copy(monthStartDay = day.coerceIn(1, 28)))
     fun configureSync(target: SyncTarget, retention: Int) {
         viewModelScope.launch {
             sharedApp.sync.configure(SyncConfig(target, retention)).onFailure { error ->

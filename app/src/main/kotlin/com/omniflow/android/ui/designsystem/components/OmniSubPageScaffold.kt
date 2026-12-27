@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.designsystem.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -32,13 +30,7 @@ import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.readableContentWidth
 
 /**
- * 更多家族统一全页脚手架。
- *
- * 规格契约：
- * - 64dp TopBar + 40dp 胶囊返回键
- * - 强制避让系统状态栏 (statusBarsPadding)、导航栏 (navigationBarsPadding) 与输入法 (imePadding)
- * - 统一页面暖底色令牌 (MaterialTheme.colorScheme.background)
- * - 底部安全留白
+ * 更多家族统一全页脚手架：64dp TopBar + 40dp 圆形返回键。
  */
 @Composable
 fun OmniSubPageScaffold(
@@ -59,7 +51,6 @@ fun OmniSubPageScaffold(
                 .statusBarsPadding()
                 .imePadding(),
         ) {
-            // 64dp TopBar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

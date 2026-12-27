@@ -21,6 +21,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,7 @@ internal fun <T> ReorderableColumn(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
+    val hapticEnabled = LocalOmniHapticEnabled.current
     val slotHeight = rowHeight + spacing
     val slotHeightPx = with(density) { slotHeight.toPx() }
     var ordered by remember(items, resetSignal) { mutableStateOf(items) }
@@ -78,7 +80,9 @@ internal fun <T> ReorderableColumn(
                                     draggedKey = key(item)
                                     dragOffset = 0f
                                     changed = false
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (hapticEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
                                 },
                                 onDragCancel = {
                                     ordered = items

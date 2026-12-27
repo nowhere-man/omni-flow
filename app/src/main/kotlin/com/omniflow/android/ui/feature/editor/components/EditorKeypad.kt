@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 
 /**
  * 记账专属 4x4 紧凑数字键盘（与「保存再记」「完成」整合，省去底部独立按钮行）。
@@ -32,6 +33,7 @@ fun EditorKeypad(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val hapticEnabled = LocalOmniHapticEnabled.current
     val rows = listOf(
         listOf("1", "2", "3", "+"),
         listOf("4", "5", "6", "-"),
@@ -71,7 +73,9 @@ fun EditorKeypad(
 
                     Surface(
                         onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (hapticEnabled) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
                             when (key) {
                                 "保存再记" -> onSaveAgain()
                                 "完成" -> onDone()

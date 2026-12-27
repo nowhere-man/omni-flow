@@ -148,24 +148,3 @@ internal fun <T> ValueMenu(label: String, values: List<T>, valueLabel: (T) -> St
         }
     }
 }
-
-@Composable
-internal fun <T> NullableValueMenu(
-    label: String,
-    allLabel: String,
-    values: List<T>,
-    valueLabel: (T) -> String,
-    onAll: () -> Unit,
-    onSelected: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Column {
-        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) { Text(label) }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(text = { Text(allLabel) }, onClick = { expanded = false; onAll() })
-            values.forEach { value ->
-                DropdownMenuItem(text = { Text(valueLabel(value)) }, onClick = { expanded = false; onSelected(value) })
-            }
-        }
-    }
-}

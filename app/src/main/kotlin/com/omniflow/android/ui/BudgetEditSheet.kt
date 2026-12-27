@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ internal fun BudgetEditSheet(
     usedCategoryIds: Set<String>,
     hasOverall: Boolean,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (categoryId: String?, amount: Money) -> Unit,
 ) {
     var categoryId by remember(editing) { mutableStateOf(editing?.budget?.categoryId) }
@@ -111,6 +113,14 @@ internal fun BudgetEditSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,
                 )
+                if (onDelete != null) {
+                    TextButton(
+                        onClick = onDelete,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("删除预算", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))

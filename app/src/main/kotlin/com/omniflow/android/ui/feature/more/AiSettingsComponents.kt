@@ -1,260 +1,239 @@
 package com.omniflow.android.ui.feature.more
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.automirrored.filled.Rule
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.AiCategoryAdapter
+import com.omniflow.android.AiProviderProfile
 import com.omniflow.android.ui.OmniRadius
 import com.omniflow.android.ui.OmniText
+import com.omniflow.android.ui.OmniTextField
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.mutedContent
-import com.omniflow.android.ui.surfaceInset
+import kotlinx.coroutines.launch
 
 @Composable
-internal fun AiPlayableDemoBox(
+internal fun AiProviderCard(
+    provider: AiProviderProfile,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var inputText by remember { mutableStateOf("午饭在麦当劳吃了 38.5 元微信支付") }
-    val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
-    val planningColors = semanticBadgeColors(SemanticBadgeType.PLANNING)
-    val systemColors = semanticBadgeColors(SemanticBadgeType.SYSTEM)
-
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .background(aiColors.container, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = aiColors.content,
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        "实时智能解析演示",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        "输入任意自然语言句子，实时预览智能识别效果",
-                        style = OmniText.caption,
-                        color = mutedContent(),
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("例如：打车去公司花了 25 元支付宝") },
-                maxLines = 2,
-                shape = RoundedCornerShape(14.dp),
-            )
-
-            // 解析结果筹码行
-            val amount = parseDemoAmount(inputText)
-            val category = parseDemoCategory(inputText)
-            val account = parseDemoAccount(inputText)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("识别结果：", style = OmniText.caption, color = mutedContent())
-                DemoResultChip(label = amount, containerColor = planningColors.container, contentColor = planningColors.content)
-                DemoResultChip(label = category, containerColor = aiColors.container, contentColor = aiColors.content)
-                DemoResultChip(label = account, containerColor = systemColors.container, contentColor = systemColors.content)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DemoResultChip(
-    label: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
-) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = containerColor,
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = contentColor,
-        )
-    }
-}
-
-private fun parseDemoAmount(text: String): String {
-    val regex = Regex("""(\d+(\.\d+)?)""")
-    val match = regex.find(text)
-    return match?.let { "¥${it.value}" } ?: "¥0.00"
-}
-
-private fun parseDemoCategory(text: String): String = when {
-    text.contains("饭") || text.contains("吃") || text.contains("麦当劳") || text.contains("咖啡") || text.contains("外卖") -> "餐饮美食"
-    text.contains("车") || text.contains("地铁") || text.contains("打车") || text.contains("滴滴") -> "交通出行"
-    text.contains("买") || text.contains("超市") || text.contains("商场") -> "日常购物"
-    text.contains("工资") || text.contains("兼职") || text.contains("收入") -> "职业薪酬"
-    else -> "其他支出"
-}
-
-private fun parseDemoAccount(text: String): String = when {
-    text.contains("微信") -> "微信零钱"
-    text.contains("支付宝") -> "支付宝余额"
-    text.contains("银行") || text.contains("卡") -> "招商银行卡"
-    text.contains("现金") -> "现金"
-    else -> "默认账户"
-}
-
-@Composable
-internal fun DecisionFlowCard(modifier: Modifier = Modifier) {
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(
-                "三级决策分流体系",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                DecisionStepNode(title = "1. 用户规则", desc = "明确指令优先", icon = Icons.AutoMirrored.Filled.Rule)
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outlineVariant)
-                DecisionStepNode(title = "2. 本地记忆", desc = "历史商户匹配", icon = Icons.Default.Memory)
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.outlineVariant)
-                DecisionStepNode(title = "3. 大模型", desc = "语义推断兜底", icon = Icons.Default.AutoAwesome)
-            }
-        }
-    }
-}
-
-@Composable
-private fun DecisionStepNode(
-    title: String,
-    desc: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-) {
-    val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(aiColors.container, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = aiColors.content)
-        }
-        Text(title, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
-        Text(desc, style = OmniText.caption, color = mutedContent())
-    }
-}
-
-@Composable
-internal fun AiPrivacyCard(modifier: Modifier = Modifier) {
     val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
 
     Surface(
+        onClick = onSelect,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = surfaceInset(),
+        color = if (selected) aiColors.container.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.Top,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                Icons.Default.Security,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = if (selected) "当前使用" else "选择",
+                tint = if (selected) MaterialTheme.colorScheme.primary else mutedContent(),
+                modifier = Modifier.size(22.dp),
             )
-            Spacer(Modifier.width(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "本地隐私与安全承诺",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+            Text(
+                text = provider.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "编辑",
+                    tint = mutedContent(),
+                    modifier = Modifier.size(18.dp),
                 )
-                Text(
-                    "仅在规则和记忆未命中时，发送脱敏后的交易摘要与分类候选集；" +
-                        "绝不发送银行卡号、账号及余额；API Key 由设备 Keystore 硬件级加密存储，" +
-                        "绝不随备份文件明文导出。",
-                    style = OmniText.caption,
-                    color = mutedContent(),
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    imageVector = Icons.Default.DeleteOutline,
+                    contentDescription = "移除",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AiProviderEditSheet(
+    initial: AiProviderProfile?,
+    onDismiss: () -> Unit,
+    onSave: (AiProviderProfile) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
+
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var baseUrl by remember(initial) { mutableStateOf(initial?.baseUrl.orEmpty()) }
+    var apiKey by remember(initial) { mutableStateOf(initial?.apiKey.orEmpty()) }
+    var model by remember(initial) { mutableStateOf(initial?.model.orEmpty()) }
+    var testing by remember { mutableStateOf(false) }
+    var testMessage by remember { mutableStateOf<String?>(null) }
+
+    val draft = AiProviderProfile(
+        id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+        name = name.trim(),
+        baseUrl = baseUrl.trim(),
+        apiKey = apiKey,
+        model = model.trim(),
+    )
+    val canSave = draft.name.isNotBlank() && draft.baseUrl.isNotBlank() && draft.model.isNotBlank()
+
+    OmniSheetScaffold(
+        title = if (initial == null) "新增模型配置" else "编辑模型配置",
+        onDismiss = onDismiss,
+        cancelText = "取消",
+        onCancel = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OmniTextField(
+                value = name,
+                onValueChange = { name = it; testMessage = null },
+                label = "供应商名称",
+                placeholder = "例如 DeepSeek / OpenAI",
+                leadingIcon = Icons.Default.Storefront,
+            )
+
+            OmniTextField(
+                value = baseUrl,
+                onValueChange = { baseUrl = it; testMessage = null },
+                label = "Base URL",
+                placeholder = "https://api.example.com/v1",
+                leadingIcon = Icons.Default.CloudSync,
+            )
+
+            OmniTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it; testMessage = null },
+                label = "API Key",
+                placeholder = "sk-...",
+                isPassword = true,
+                leadingIcon = Icons.Default.Lock,
+            )
+
+            OmniTextField(
+                value = model,
+                onValueChange = { model = it; testMessage = null },
+                label = "Model",
+                placeholder = "输入模型名称",
+                leadingIcon = Icons.Default.AutoAwesome,
+            )
+
+            testMessage?.let { msg ->
+                val isError = msg.contains("失败")
+                Surface(
+                    shape = RoundedCornerShape(OmniRadius.small),
+                    color = if (isError) MaterialTheme.colorScheme.errorContainer else aiColors.container,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = msg,
+                        style = OmniText.caption,
+                        color = if (isError) MaterialTheme.colorScheme.onErrorContainer else aiColors.content,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        testing = true
+                        testMessage = null
+                        scope.launch {
+                            val result = AiCategoryAdapter(context).testConnection(draft)
+                            testing = false
+                            testMessage = result.getOrElse { "连接失败：${it.message ?: "未知错误"}" }
+                        }
+                    },
+                    enabled = !testing && draft.baseUrl.isNotBlank() && draft.model.isNotBlank(),
+                    shape = OmniShapeTokens.button,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                ) {
+                    Text(if (testing) "测试中…" else "测试连接")
+                }
+
+                Button(
+                    onClick = { onSave(draft) },
+                    enabled = canSave,
+                    shape = OmniShapeTokens.button,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                ) {
+                    Text("保存")
+                }
             }
         }
     }

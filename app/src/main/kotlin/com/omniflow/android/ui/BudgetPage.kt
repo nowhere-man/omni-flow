@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -135,7 +138,6 @@ internal fun BudgetPage(
                         CategoryBudgetBarCard(
                             progress = progress,
                             onClick = { editing = progress },
-                            onDelete = { confirmDelete = progress },
                         )
                     }
                 }
@@ -156,6 +158,12 @@ internal fun BudgetPage(
             usedCategoryIds = state.budgets.mapNotNullTo(mutableSetOf()) { it.budget.categoryId },
             hasOverall = overall != null,
             onDismiss = { creating = false; editing = null },
+            onDelete = editing?.let { target ->
+                {
+                    editing = null
+                    confirmDelete = target
+                }
+            },
         ) { categoryId, amount ->
             viewModel.saveBudget(editing?.budget?.id, categoryId, amount)
             creating = false
@@ -200,15 +208,24 @@ private fun BudgetHeroRingCard(
         else -> incomeColor()
     }
 
+    val cardBase = MaterialTheme.colorScheme.surfaceContainerLow
+    val ambientBrush = Brush.verticalGradient(
+        0f to ringColor.copy(alpha = 0.14f),
+        0.55f to cardBase,
+        1f to cardBase,
+    )
+
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, ringColor.copy(alpha = 0.22f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(ambientBrush)
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -221,20 +238,31 @@ private fun BudgetHeroRingCard(
                 Text(
                     text = "本月总预算",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (progress.isOverspent) "已超支" else "正常",
-                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (progress.isOverspent) expenseColor() else incomeColor(),
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                Surface(
+                    shape = CircleShape,
+                    color = ringColor.copy(alpha = 0.15f),
+                ) {
+                    Text(
+                        text = when {
+                            progress.isOverspent -> "已超支"
+                            progress.ratio >= 0.8f -> "接近上限"
+                            else -> "健康"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ringColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
 
             // OmniProgressRing total-budget ring
             OmniProgressRing(
                 progress = progress.ratio.coerceIn(0f, 1f),
-                modifier = Modifier.size(160.dp),
+                size = 168.dp,
                 strokeWidth = 14.dp,
                 color = ringColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -248,9 +276,10 @@ private fun BudgetHeroRingCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = progress.remaining.asRmb(),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = if (progress.isOverspent) expenseColor() else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -262,26 +291,85 @@ private fun BudgetHeroRingCard(
             // 「今日可花」 daily-allowance capsule
             Surface(
                 shape = CircleShape,
-                color = if (progress.isOverspent) expenseColor().copy(alpha = 0.2f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                color = ringColor.copy(alpha = 0.14f),
             ) {
                 Text(
                     text = if (progress.isOverspent) {
                         "本月已超支，暂无每日建议额度"
                     } else {
-                        "今日可花 ${dailyAllowance.dailyAllowance.asRmb()} · 本月剩 ${dailyAllowance.remainingDays} 天"
+                        "今日可花 ${dailyAllowance.dailyAllowance.asRmb()}"
                     },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = if (progress.isOverspent) expenseColor() else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = ringColor,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                 )
             }
 
-            Text(
-                text = "已用 ${progress.spent.asRmb()} / 预算 ${progress.budget.amount.asRmb()}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // 三列轻分割指标：已用 / 预算 / 本月剩余天数
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
+                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BudgetMetricCell(
+                    label = "本月已用",
+                    value = progress.spent.asRmb(),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(24.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                )
+                BudgetMetricCell(
+                    label = "月度预算",
+                    value = progress.budget.amount.asRmb(),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(24.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                )
+                BudgetMetricCell(
+                    label = "剩余天数",
+                    value = "${dailyAllowance.remainingDays} 天",
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun BudgetMetricCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

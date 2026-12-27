@@ -86,6 +86,27 @@ class DateRangeTest {
     }
 
     @Test
+    fun ofWeekAnchorsToSundayWhenConfigured() {
+        // 2026-06-17 is Wednesday; Sunday start -> 2026-06-14 .. 2026-06-20
+        val wednesday = LocalDate(2026, 6, 17)
+        val week = DateRange.ofWeek(wednesday, AppTimeZone, WeekStartDay.SUNDAY)
+
+        assertEquals(LocalDate(2026, 6, 14), week.startLocalDate())
+        assertEquals(LocalDate(2026, 6, 20), week.endLocalDateInclusive())
+    }
+
+    @Test
+    fun ofBillingMonthRespectsCustomStartDay() {
+        val beforeStart = DateRange.ofBillingMonth(LocalDate(2026, 6, 10), startDay = 15)
+        assertEquals(LocalDate(2026, 5, 15), beforeStart.startLocalDate())
+        assertEquals(LocalDate(2026, 6, 14), beforeStart.endLocalDateInclusive())
+
+        val onStart = DateRange.ofBillingMonth(LocalDate(2026, 6, 15), startDay = 15)
+        assertEquals(LocalDate(2026, 6, 15), onStart.startLocalDate())
+        assertEquals(LocalDate(2026, 7, 14), onStart.endLocalDateInclusive())
+    }
+
+    @Test
     fun invalidRangeThrowsException() {
         val t1 = Instant.parse("2026-06-01T00:00:00Z")
         val t2 = Instant.parse("2026-05-01T00:00:00Z")

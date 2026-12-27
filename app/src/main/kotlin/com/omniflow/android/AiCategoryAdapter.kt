@@ -11,6 +11,7 @@ import com.omniflow.core.domain.model.CategoryId
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -18,6 +19,8 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * 用 OpenAI 兼容接口给导入条目建议分类。
@@ -32,16 +35,17 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
     override suspend fun isConfigured(): Boolean = AiCredentials.load(context).isUsable
 
     override suspend fun suggest(request: CategorySuggestionRequest): Result<Map<String, CategoryId>> = io {
-        val config = AiCredentials.load(context)
-        require(config.isUsable) { "还没有配置 AI 服务" }
+        val settings = AiCredentials.load(context)
+        val provider = settings.activeProvider
+        require(settings.enabled && provider != null && provider.isUsable) { "还没有配置 AI 服务" }
         buildMap {
             // 支出和收入的候选分类不同，分开问；每批最多 BATCH_SIZE 条，串行发避免触发限流
             request.entries.groupBy { it.type }.forEach { (type, typed) ->
                 val options = request.optionsFor(type)
                 if (options.isEmpty()) return@forEach
                 typed.chunked(OpenAiChatProtocol.BATCH_SIZE).forEach { batch ->
-                    val body = OpenAiChatProtocol.requestBody(config.model, batch, options)
-                    val content = OpenAiChatProtocol.parseContent(post(config, body))
+                    val body = OpenAiChatProtocol.requestBody(provider.model, batch, options)
+                    val content = OpenAiChatProtocol.parseContent(post(provider, body))
                     putAll(OpenAiChatProtocol.parseSuggestions(content, batch, options))
                 }
             }
@@ -49,15 +53,15 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
     }
 
     /** 配置页的「测试连接」：一次最小请求就能同时验证地址、密钥和模型名。 */
-    suspend fun testConnection(config: AiConfig): Result<String> = io {
-        require(config.baseUrl.isNotBlank()) { "请先填写服务地址" }
-        require(config.model.isNotBlank()) { "请先填写模型名称" }
-        val reply = OpenAiChatProtocol.parseContent(post(config, OpenAiChatProtocol.pingBody(config.model))).trim()
+    suspend fun testConnection(provider: AiProviderProfile): Result<String> = io {
+        require(provider.baseUrl.isNotBlank()) { "请先填写服务地址" }
+        require(provider.model.isNotBlank()) { "请先填写模型名称" }
+        val reply = OpenAiChatProtocol.parseContent(post(provider, OpenAiChatProtocol.pingBody(provider.model))).trim()
         if (reply.isEmpty()) "连接成功" else "连接成功：${reply.take(40)}"
     }
 
-    private fun post(config: AiConfig, body: String): String {
-        val connection = (URL(OpenAiChatProtocol.endpoint(config.baseUrl)).openConnection() as HttpURLConnection).apply {
+    private fun post(provider: AiProviderProfile, body: String): String {
+        val connection = (URL(OpenAiChatProtocol.endpoint(provider.baseUrl)).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
             // 大模型出字慢，读超时给到 60s；再长用户早就以为卡死了
@@ -65,7 +69,7 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
             doInput = true
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            if (config.apiKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer ${config.apiKey}")
+            if (provider.apiKey.isNotEmpty()) setRequestProperty("Authorization", "Bearer ${provider.apiKey}")
         }
         try {
             connection.outputStream.use { it.write(body.encodeToByteArray()) }
@@ -90,43 +94,103 @@ class AiCategoryAdapter(context: Context) : CategorySuggester {
     }
 }
 
-data class AiConfig(
-    val enabled: Boolean,
+data class AiProviderProfile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
     val baseUrl: String,
     val apiKey: String,
     val model: String,
 ) {
-    /** 本地 Ollama 之类的服务不需要密钥，所以只要地址和模型名齐了就算可用。 */
-    val isUsable: Boolean get() = enabled && baseUrl.isNotBlank() && model.isNotBlank()
+    /** 本地模型之类的服务不需要密钥，只要地址和模型名齐了就算可用。 */
+    val isUsable: Boolean get() = baseUrl.isNotBlank() && model.isNotBlank()
+}
+
+data class AiSettings(
+    val enabled: Boolean = false,
+    val activeProviderId: String? = null,
+    val providers: List<AiProviderProfile> = emptyList(),
+) {
+    val activeProvider: AiProviderProfile?
+        get() = providers.firstOrNull { it.id == activeProviderId } ?: providers.firstOrNull()
+
+    val isUsable: Boolean
+        get() = enabled && activeProvider?.isUsable == true
 }
 
 /**
  * AI 配置的落盘。密钥必须走 Keystore 加密后再进 SharedPreferences——
  * 放 `AppPreferences` 会被 `SqlDelightBackupStore` 整表写进 WebDAV 备份的明文 JSON。
- * 逐行对应 [WebDavCredentials]。
  */
 object AiCredentials {
     private const val FILE = "ai"
     private const val ALIAS = "omniflow-ai"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun load(context: Context): AiConfig {
+    fun load(context: Context): AiSettings {
         val preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-        return AiConfig(
-            enabled = preferences.getBoolean("enabled", false),
-            baseUrl = preferences.getString("base_url", "").orEmpty(),
-            apiKey = preferences.getString("encrypted_api_key", null)?.let(::decrypt).orEmpty(),
-            model = preferences.getString("model", "").orEmpty(),
+        val enabled = preferences.getBoolean("enabled", false)
+        val activeProviderId = preferences.getString("active_provider_id", null)
+        val rawProviders = preferences.getString("providers_json", null).orEmpty()
+        val providers = parseProviders(rawProviders)
+        val resolvedActiveId = providers.firstOrNull { it.id == activeProviderId }?.id
+            ?: providers.firstOrNull()?.id
+        return AiSettings(
+            enabled = enabled,
+            activeProviderId = resolvedActiveId,
+            providers = providers,
         )
     }
 
-    fun save(context: Context, config: AiConfig) {
+    fun save(context: Context, settings: AiSettings) {
+        val array = JSONArray()
+        settings.providers.forEach { provider ->
+            array.put(
+                JSONObject()
+                    .put("id", provider.id)
+                    .put("name", provider.name.trim())
+                    .put("base_url", provider.baseUrl.trim().trimEnd('/'))
+                    .put("encrypted_api_key", encrypt(provider.apiKey))
+                    .put("model", provider.model.trim()),
+            )
+        }
+        val activeId = settings.providers.firstOrNull { it.id == settings.activeProviderId }?.id
+            ?: settings.providers.firstOrNull()?.id
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putBoolean("enabled", config.enabled)
-            .putString("base_url", config.baseUrl.trim().trimEnd('/'))
-            .putString("model", config.model.trim())
-            .putString("encrypted_api_key", encrypt(config.apiKey))
+            .putBoolean("enabled", settings.enabled)
+            .putString("active_provider_id", activeId)
+            .putString("providers_json", array.toString())
+            .remove("base_url")
+            .remove("model")
+            .remove("encrypted_api_key")
             .apply()
+    }
+
+    private fun parseProviders(raw: String): List<AiProviderProfile> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList(array.length()) {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val id = item.optString("id").ifBlank { UUID.randomUUID().toString() }
+                    val name = item.optString("name")
+                    val baseUrl = item.optString("base_url")
+                    val apiKey = item.optString("encrypted_api_key").let(::decrypt)
+                    val model = item.optString("model")
+                    if (name.isNotBlank() || baseUrl.isNotBlank()) {
+                        add(
+                            AiProviderProfile(
+                                id = id,
+                                name = name,
+                                baseUrl = baseUrl,
+                                apiKey = apiKey,
+                                model = model,
+                            ),
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun encrypt(value: String): String {

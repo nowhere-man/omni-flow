@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -88,7 +88,6 @@ internal fun ReminderScreen(
 ) {
     var editing by remember { mutableStateOf<Reminder?>(null) }
     var showNew by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf<Reminder?>(null) }
     var pausedExpanded by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -213,27 +212,32 @@ internal fun ReminderScreen(
                 if (activeReminders.isNotEmpty()) {
                     item(key = "timeline_header") {
                         Text(
-                            text = "提醒时间线",
+                            text = "时间线",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(start = 4.dp),
                         )
                     }
 
-                    items(activeReminders, key = { it.id }) { reminder ->
-                        val day = reminder.schedule.dayOfMonth ?: 1
-                        val isOverdue = reminder.schedule.kind == ReminderScheduleKind.FIXED_REPAYMENT_DAY && day < today.dayOfMonth
+                    item(key = "active_timeline_list") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            activeReminders.forEachIndexed { index, reminder ->
+                                val day = reminder.schedule.dayOfMonth ?: 1
+                                val isOverdue = reminder.schedule.kind == ReminderScheduleKind.FIXED_REPAYMENT_DAY && day < today.dayOfMonth
 
-                        TimelineReminderItem(
-                            reminder = reminder,
-                            isOverdue = isOverdue,
-                            onClick = { editing = reminder },
-                            onToggle = { enabled ->
-                                if (enabled) onRequestNotificationPermission()
-                                viewModel.setReminderPaused(reminder, !enabled)
-                            },
-                            onDelete = { confirmDelete = reminder },
-                        )
+                                TimelineReminderItem(
+                                    reminder = reminder,
+                                    isOverdue = isOverdue,
+                                    isFirst = index == 0,
+                                    isLast = index == activeReminders.lastIndex,
+                                    onClick = { editing = reminder },
+                                    onToggle = { enabled ->
+                                        if (enabled) onRequestNotificationPermission()
+                                        viewModel.setReminderPaused(reminder, !enabled)
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -269,18 +273,19 @@ internal fun ReminderScreen(
                                 )
                             }
                             AnimatedVisibility(visible = pausedExpanded) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pausedReminders.forEach { reminder ->
+                                Column {
+                                    pausedReminders.forEachIndexed { index, reminder ->
                                         TimelineReminderItem(
                                             reminder = reminder,
                                             isOverdue = false,
+                                            isFirst = index == 0,
+                                            isLast = index == pausedReminders.lastIndex,
                                             isMuted = true,
                                             onClick = { editing = reminder },
                                             onToggle = { enabled ->
                                                 if (enabled) onRequestNotificationPermission()
                                                 viewModel.setReminderPaused(reminder, !enabled)
                                             },
-                                            onDelete = { confirmDelete = reminder },
                                         )
                                     }
                                 }
@@ -313,23 +318,6 @@ internal fun ReminderScreen(
                 showNew = false
                 editing = null
             },
-        )
-    }
-
-    confirmDelete?.let { reminder ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("删除提醒「${reminder.name}」？") },
-            text = { Text("此操作无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    viewModel.deleteReminder(reminder.id)
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("取消") } },
         )
     }
 }

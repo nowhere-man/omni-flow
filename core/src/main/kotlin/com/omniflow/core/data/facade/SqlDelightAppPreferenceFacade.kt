@@ -4,6 +4,7 @@ import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.AppPreferenceFacade
+import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AppPreferenceKey
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppearanceMode
@@ -12,6 +13,7 @@ import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.SyncTarget
 import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
+import com.omniflow.core.domain.model.WeekStartDay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -39,6 +41,11 @@ class SqlDelightAppPreferenceFacade(
             save(AppPreferenceKey.SyncTarget, preferences.syncTarget?.name, timestamp)
             save(AppPreferenceKey.BackupRetention, preferences.backupRetention.toString(), timestamp)
             save(AppPreferenceKey.UserName, preferences.userName, timestamp)
+            save(AppPreferenceKey.DefaultAccountId, preferences.defaultAccountId, timestamp)
+            save(AppPreferenceKey.HapticFeedbackEnabled, preferences.hapticFeedbackEnabled.toString(), timestamp)
+            save(AppPreferenceKey.DefaultAnalyticsRange, preferences.defaultAnalyticsRange.name, timestamp)
+            save(AppPreferenceKey.WeekStartDay, preferences.weekStartDay.name, timestamp)
+            save(AppPreferenceKey.MonthStartDay, preferences.monthStartDay.toString(), timestamp)
         }
     }
 
@@ -70,6 +77,23 @@ class SqlDelightAppPreferenceFacade(
             ?.takeIf { it > 0 }
             ?: DEFAULT_BACKUP_RETENTION.toInt(),
         userName = values[AppPreferenceKey.UserName]?.trim()?.takeIf { it.isNotEmpty() } ?: "我",
+        defaultAccountId = values[AppPreferenceKey.DefaultAccountId]?.trim()?.takeIf { it.isNotEmpty() },
+        hapticFeedbackEnabled = values[AppPreferenceKey.HapticFeedbackEnabled]
+            ?.trim()
+            ?.lowercase()
+            ?.toBooleanStrictOrNull()
+            ?: true,
+        defaultAnalyticsRange = values[AppPreferenceKey.DefaultAnalyticsRange]
+            ?.let { runCatching { AnalyticsDefaultRange.valueOf(it.trim().uppercase()) }.getOrNull() }
+            ?: AnalyticsDefaultRange.YEAR,
+        weekStartDay = values[AppPreferenceKey.WeekStartDay]
+            ?.let { runCatching { WeekStartDay.valueOf(it.trim().uppercase()) }.getOrNull() }
+            ?: WeekStartDay.MONDAY,
+        monthStartDay = values[AppPreferenceKey.MonthStartDay]
+            ?.trim()
+            ?.toIntOrNull()
+            ?.takeIf { it in 1..28 }
+            ?: 1,
     )
 
     private fun encode(scope: LedgerScope): String = when (scope) {

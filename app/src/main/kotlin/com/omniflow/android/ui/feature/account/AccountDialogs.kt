@@ -292,16 +292,30 @@ internal fun CalibrateBalanceDialog(
     onDismiss: () -> Unit,
     onConfirm: (Money) -> Unit,
 ) {
-    var text by remember(account) { mutableStateOf(account.balance.toDecimal()) }
+    val isDebtAccount = account.type == AccountType.CREDIT_CARD
+    val initialDecimal = if (isDebtAccount) {
+        Money(kotlin.math.abs(account.balance.minor)).toDecimal()
+    } else {
+        account.balance.toDecimal()
+    }
+    var text by remember(account) { mutableStateOf(initialDecimal) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("校准“${account.name}”余额") },
+        title = {
+            Text(
+                if (isDebtAccount) "调整「${account.name}」待还金额" else "调整「${account.name}」余额",
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "系统将生成一笔校准差异记录，使账户余额与实际金额一致。",
+                    text = if (isDebtAccount) {
+                        "输入当前实际待还金额（正数），系统将自动校准差额。"
+                    } else {
+                        "系统将生成一笔校准差异记录，使账户余额与实际金额一致。"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -311,7 +325,7 @@ internal fun CalibrateBalanceDialog(
                         text = it
                         error = null
                     },
-                    label = "实际余额",
+                    label = if (isDebtAccount) "当前待还金额" else "实际余额",
                     placeholder = "0.00",
                     supportingText = error,
                 )
@@ -323,8 +337,10 @@ internal fun CalibrateBalanceDialog(
                     val parsed = text.toMoneyOrNull()
                     if (parsed == null) {
                         error = "请输入有效金额"
+                    } else if (isDebtAccount && parsed.minor < 0) {
+                        error = "待还金额请输入非负数"
                     } else {
-                        onConfirm(parsed)
+                        onConfirm(if (isDebtAccount) Money(-parsed.minor) else parsed)
                     }
                 },
             ) {

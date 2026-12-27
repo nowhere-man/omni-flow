@@ -3,8 +3,11 @@ package com.omniflow.android.ui.designsystem.tokens
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.omniflow.core.domain.model.ThemeColor
+
+val LocalOmniHapticEnabled = staticCompositionLocalOf { true }
 
 fun themePrimaryColor(themeColor: ThemeColor, darkTheme: Boolean): Color = when (themeColor) {
     ThemeColor.MIST_BLUE -> Color(if (darkTheme) 0xFF9CC3E5 else 0xFF52779A)
@@ -58,8 +61,8 @@ fun omniColorScheme(
             onPrimaryContainer = primary,
             secondary = secondary,
             onSecondary = Color(0xFF171512),
-            secondaryContainer = Color(0xFF282B30),
-            onSecondaryContainer = Color(0xFFE4E7ED),
+            secondaryContainer = primaryContainer,
+            onSecondaryContainer = primary,
             tertiary = tertiary,
             onTertiary = Color(0xFF241E19),
             tertiaryContainer = Color(0xFF383B40),
@@ -80,8 +83,8 @@ fun omniColorScheme(
             onPrimaryContainer = primary,
             secondary = secondary,
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE4E7ED),
-            onSecondaryContainer = Color(0xFF181C20),
+            secondaryContainer = primaryContainer,
+            onSecondaryContainer = primary,
             tertiary = tertiary,
             onTertiary = Color.White,
             tertiaryContainer = Color(0xFFE8EBF2),

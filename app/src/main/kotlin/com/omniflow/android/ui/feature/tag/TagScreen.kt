@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.tag
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,6 +113,31 @@ internal fun TagScreen(
                     }
                 } else {
                     item {
+                        // 顶部轻概览条：标签数量 + 多彩微点
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 14.dp, start = 4.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "共 ${activeTags.size} 个标签",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                pastelKeys.take(5).forEach { key ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(categoryBadgeColors(key).content.copy(alpha = 0.65f)),
+                                    )
+                                }
+                            }
+                        }
+
                         // Flowing chip wall
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -172,22 +198,31 @@ private fun TagCapsuleChip(
         onClick = onClick,
         shape = CircleShape,
         color = badgeColors.container,
+        border = BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.16f)),
         modifier = Modifier.height(if (isProminent) 38.dp else 32.dp),
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = if (isProminent) 14.dp else 10.dp,
-                vertical = if (isProminent) 6.dp else 4.dp,
+                start = if (isProminent) 8.dp else 6.dp,
+                end = if (isProminent) 14.dp else 11.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = "#",
-                style = if (isProminent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = badgeColors.content.copy(alpha = 0.7f),
-            )
+            Box(
+                modifier = Modifier
+                    .size(if (isProminent) 22.dp else 18.dp)
+                    .clip(CircleShape)
+                    .background(badgeColors.content.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "#",
+                    style = if (isProminent) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColors.content,
+                )
+            }
             Text(
                 text = tag.name,
                 style = if (isProminent) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
@@ -205,14 +240,14 @@ private fun DashedNewTagChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strokeColor = MaterialTheme.colorScheme.outlineVariant
+    val strokeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 40.dp)
             .height(38.dp)
             .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -222,7 +257,7 @@ private fun DashedNewTagChip(
                     width = 1.5.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
                 ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(19.dp.toPx()),
             )
         }
         Row(
@@ -238,6 +273,7 @@ private fun DashedNewTagChip(
             Text(
                 text = "新建标签",
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
             )
         }

@@ -82,6 +82,7 @@ import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
 import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -130,6 +131,7 @@ import com.omniflow.core.domain.model.TransactionDetailState
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.yearMonthText
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
@@ -262,6 +264,9 @@ fun OmniFlowApp(
         }
     }
 
+    CompositionLocalProvider(
+        com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled provides moreState.preferences.hapticFeedbackEnabled,
+    ) {
     MaterialTheme(
         colorScheme = omniColorScheme(
             moreState.preferences.themeColor,
@@ -358,6 +363,7 @@ fun OmniFlowApp(
                     onBatchChangeLedger = { ids, ledgerId ->
                         viewModel.batchUpdateTransactionLedger(ids, ledgerId) { showBatchResultToast(it, "修改账本") }
                     },
+                    weekStartDay = moreState.preferences.weekStartDay,
                     modifier = Modifier.padding(padding),
                 )
                 OmniRoute.Analytics -> AnalyticsScreen(
@@ -589,6 +595,7 @@ fun OmniFlowApp(
         }
         }
     }
+    }
 }
 
 /**
@@ -689,6 +696,7 @@ private fun HomeScreen(
     onBatchChangeCategory: (List<String>, String) -> Unit,
     onBatchChangeAccount: (List<String>, String) -> Unit,
     onBatchChangeLedger: (List<String>, String) -> Unit,
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     modifier: Modifier = Modifier,
 ) {
     val home = state.home
@@ -739,6 +747,7 @@ private fun HomeScreen(
                             month = home.month.startInclusive.toLocalDateTime(AppTimeZone).date,
                             summaries = home.calendar,
                             onDateSelected = onDateSelected,
+                            weekStartDay = weekStartDay,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         )
                     }

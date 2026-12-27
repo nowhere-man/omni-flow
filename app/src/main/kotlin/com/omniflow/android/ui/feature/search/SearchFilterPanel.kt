@@ -1,10 +1,11 @@
 package com.omniflow.android.ui.feature.search
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,14 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +47,7 @@ import com.omniflow.android.ui.CategoryPickerSheet
 import com.omniflow.android.ui.OmniRadius
 import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
@@ -60,6 +63,7 @@ import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
+import com.omniflow.core.domain.model.Tag
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
@@ -82,6 +86,7 @@ fun SearchFilterPanel(
     modifier: Modifier = Modifier,
 ) {
     var showCategoryPicker by remember { mutableStateOf(false) }
+    var showTagPicker by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -256,28 +261,64 @@ fun SearchFilterPanel(
                 }
             }
 
-            // 标签多选 Chips
+            // 标签选择器
             if (state.tags.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                val selectedTags = state.tags
+                    .map { it.name }
+                    .filter { name ->
+                        name in state.query.tagNames ||
+                            (state.query.tagText.isNotBlank() && name == state.query.tagText)
+                    }
+                val hasSelectedTags = selectedTags.isNotEmpty()
+                val tagLabel = if (hasSelectedTags) {
+                    selectedTags.joinToString("、") { "#$it" }
+                } else {
+                    "所有标签"
+                }
+
+                Surface(
+                    onClick = { showTagPicker = true },
+                    modifier = Modifier.fillMaxWidth().height(FieldHeight),
+                    shape = OmniShapeTokens.mediumSmall,
+                    color = surfaceInset(),
                 ) {
-                    Text(
-                        text = "标签:",
-                        style = OmniText.caption,
-                        color = mutedContent(),
-                        modifier = Modifier.padding(end = 2.dp),
-                    )
-                    state.tags.forEach { tag ->
-                        val isSelected = tag.name in state.query.tagNames ||
-                            (state.query.tagText.isNotBlank() && tag.name == state.query.tagText)
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onTagToggle(tag.name) },
-                            label = { Text("#${tag.name}", maxLines = 1) },
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Label,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = if (hasSelectedTags) MaterialTheme.colorScheme.primary else mutedContent(),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = tagLabel,
+                            modifier = Modifier.weight(1f),
+                            style = OmniText.bodyRow,
+                            color = if (hasSelectedTags) MaterialTheme.colorScheme.onSurface else mutedContent(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (hasSelectedTags) {
+                            IconButton(
+                                onClick = { selectedTags.forEach(onTagToggle) },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "清除标签",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = mutedContent(),
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = mutedContent(),
                         )
                     }
                 }
@@ -308,6 +349,47 @@ fun SearchFilterPanel(
                 onCategorySelected(primary, secondary)
             },
         )
+    }
+
+    if (showTagPicker) {
+        SearchTagPickerSheet(
+            tags = state.tags,
+            selectedTagNames = state.query.tagNames + listOfNotNull(state.query.tagText.takeIf(String::isNotBlank)),
+            onToggleTag = onTagToggle,
+            onDismiss = { showTagPicker = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SearchTagPickerSheet(
+    tags: List<Tag>,
+    selectedTagNames: Set<String>,
+    onToggleTag: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    OmniSheetScaffold(
+        title = "选择标签",
+        onDismiss = onDismiss,
+        cancelText = "完成",
+        onCancel = onDismiss,
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            tags.forEach { tag ->
+                FilterChip(
+                    selected = tag.name in selectedTagNames,
+                    onClick = { onToggleTag(tag.name) },
+                    label = { Text("#${tag.name}", maxLines = 1) },
+                )
+            }
+        }
     }
 }
 

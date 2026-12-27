@@ -1,10 +1,12 @@
 package com.omniflow.android.ui.feature.category
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,14 +30,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,11 +62,26 @@ internal fun PrimaryCategoryTreeCard(
     onAddChild: () -> Unit,
 ) {
     val badgeColors = categoryBadgeColors(primary.iconKey)
+    val containerColor by animateColorAsState(
+        targetValue = if (expanded) {
+            badgeColors.container.copy(alpha = 0.28f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        label = "category-card-bg",
+    )
+    val previewSummary = if (children.isEmpty()) {
+        null
+    } else {
+        val names = children.take(3).joinToString(" · ") { it.name }
+        if (children.size > 3) "$names +${children.size - 3}" else names
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
+        border = if (expanded) BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.22f)) else null,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -92,14 +109,27 @@ internal fun PrimaryCategoryTreeCard(
 
                 Spacer(Modifier.size(12.dp))
 
-                Text(
-                    text = primary.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Column(
                     modifier = Modifier.weight(1f),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = primary.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!expanded && previewSummary != null) {
+                        Text(
+                            text = previewSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
 
                 IconButton(onClick = onEdit) {
                     Icon(
@@ -114,7 +144,7 @@ internal fun PrimaryCategoryTreeCard(
                     Icon(
                         imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (expanded) "收起" else "展开",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (expanded) badgeColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -133,22 +163,27 @@ internal fun PrimaryCategoryTreeCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     children.forEach { child ->
-                        FilterChip(
-                            selected = false,
+                        Surface(
                             onClick = { onEditChild(child) },
-                            label = {
+                            shape = CircleShape,
+                            color = badgeColors.container.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.16f)),
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Text(
                                     text = child.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = badgeColors.content,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            shape = CircleShape,
-                        )
+                            }
+                        }
                     }
 
                     // Dashed "+ 新建二级" chip
@@ -164,13 +199,15 @@ internal fun DashedNewChildChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strokeColor = MaterialTheme.colorScheme.outlineVariant
+    val strokeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Box(
         modifier = modifier
-            .height(32.dp)
+            .defaultMinSize(minWidth = 104.dp)
+            .height(34.dp)
             .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
@@ -180,12 +217,13 @@ internal fun DashedNewChildChip(
                     width = 1.5.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
                 ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()),
             )
         }
         Text(
             text = "+ 新建二级",
             style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary,
         )
     }
@@ -197,12 +235,13 @@ internal fun DashedNewCategoryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val strokeColor = MaterialTheme.colorScheme.outlineVariant
+    val strokeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

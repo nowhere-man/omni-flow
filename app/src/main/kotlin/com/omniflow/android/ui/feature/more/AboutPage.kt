@@ -4,9 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
@@ -34,15 +34,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
@@ -169,40 +167,27 @@ fun AboutPage(
 
 @Composable
 private fun BrandHero(versionName: String) {
-    val primary = MaterialTheme.colorScheme.primary
-    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val context = LocalContext.current
+    val appIconBitmap = remember(context) {
+        runCatching {
+            context.packageManager.getApplicationIcon(context.packageName)
+                .toBitmap(width = 256, height = 256)
+                .asImageBitmap()
+        }.getOrNull()
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.small),
     ) {
-        // 80dp Canvas 矢量 Logo
-        Canvas(modifier = Modifier.size(80.dp)) {
-            val center = Offset(size.width / 2f, size.height / 2f)
-            drawCircle(
-                color = primaryContainer,
-                radius = size.width / 2f,
-                center = center,
-            )
-
-            val flowPath = Path().apply {
-                val w = size.width
-                val h = size.height
-                moveTo(w * 0.25f, h * 0.55f)
-                cubicTo(w * 0.35f, h * 0.35f, w * 0.45f, h * 0.70f, w * 0.60f, h * 0.42f)
-                cubicTo(w * 0.68f, h * 0.28f, w * 0.75f, h * 0.45f, w * 0.78f, h * 0.48f)
-            }
-            drawPath(
-                path = flowPath,
-                color = primary,
-                style = Stroke(width = 6f, cap = StrokeCap.Round),
-            )
-
-            drawCircle(
-                color = primary,
-                radius = 7f,
-                center = Offset(size.width * 0.78f, size.height * 0.48f),
+        if (appIconBitmap != null) {
+            Image(
+                bitmap = appIconBitmap,
+                contentDescription = "OmniFlow",
+                modifier = Modifier
+                    .size(80.dp)
+                    .clip(RoundedCornerShape(20.dp)),
             )
         }
 

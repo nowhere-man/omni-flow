@@ -8,6 +8,7 @@ import com.omniflow.core.domain.facade.AnalyticsFacade
 import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.facade.AppPreferenceFacade
 import com.omniflow.core.domain.model.AnalyticsDashboardState
+import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AnalyticsQuery
 import com.omniflow.core.domain.model.AppPreferences
 import com.omniflow.core.domain.model.AppTimeZone
@@ -18,6 +19,7 @@ import com.omniflow.core.domain.model.StatementTable
 import com.omniflow.core.domain.model.TimeGranularity
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.TrendTimeWindowCalculator
+import com.omniflow.core.domain.model.WeekStartDay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +63,7 @@ class AnalyticsViewModel(
     private var anchorDate: LocalDate = Clock.System.now().toLocalDateTime(AppTimeZone).date
     private var observeJob: Job? = null
     private var appPreferences: AppPreferences = AppPreferences()
+    private var appliedDefaultRange: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -73,9 +76,27 @@ class AnalyticsViewModel(
             preferences.observe().collect { result ->
                 result.onSuccess { saved ->
                     val scopeChanged = _uiState.value.scope != saved.analyticsLedgerScope
+                    val weekChanged = appPreferences.weekStartDay != saved.weekStartDay
+                    val monthChanged = appPreferences.monthStartDay != saved.monthStartDay
+                    val defaultRangeChanged = !appliedDefaultRange || appPreferences.defaultAnalyticsRange != saved.defaultAnalyticsRange
                     appPreferences = saved
-                    if (scopeChanged) {
-                        _uiState.value = _uiState.value.copy(scope = saved.analyticsLedgerScope)
+                    val targetMode = if (defaultRangeChanged) {
+                        appliedDefaultRange = true
+                        saved.defaultAnalyticsRange.toRangeMode()
+                    } else {
+                        _uiState.value.rangeMode
+                    }
+                    if (scopeChanged || weekChanged || monthChanged || defaultRangeChanged) {
+                        val updatedRange = if (targetMode == AnalyticsRangeMode.CUSTOM) {
+                            _uiState.value.range
+                        } else {
+                            analyticsRange(targetMode, anchorDate, saved.weekStartDay, saved.monthStartDay)
+                        }
+                        _uiState.value = _uiState.value.copy(
+                            scope = saved.analyticsLedgerScope,
+                            rangeMode = targetMode,
+                            range = updatedRange,
+                        )
                         observeAnalytics()
                     }
                 }
@@ -93,7 +114,7 @@ class AnalyticsViewModel(
     }
 
     fun setRangeMode(mode: AnalyticsRangeMode) {
-        val newRange = analyticsRange(mode, anchorDate)
+        val newRange = analyticsRange(mode, anchorDate, appPreferences.weekStartDay, appPreferences.monthStartDay)
         _uiState.value = _uiState.value.copy(rangeMode = mode, range = newRange)
         observeAnalytics()
     }
@@ -106,7 +127,7 @@ class AnalyticsViewModel(
             AnalyticsRangeMode.CUSTOM -> anchorDate
         }
         _uiState.value = _uiState.value.copy(
-            range = analyticsRange(_uiState.value.rangeMode, anchorDate),
+            range = analyticsRange(_uiState.value.rangeMode, anchorDate, appPreferences.weekStartDay, appPreferences.monthStartDay),
         )
         observeAnalytics()
     }
@@ -115,7 +136,9 @@ class AnalyticsViewModel(
         val mode = _uiState.value.rangeMode
         if (mode == AnalyticsRangeMode.CUSTOM) return
         anchorDate = Clock.System.now().toLocalDateTime(AppTimeZone).date
-        _uiState.value = _uiState.value.copy(range = analyticsRange(mode, anchorDate))
+        _uiState.value = _uiState.value.copy(
+            range = analyticsRange(mode, anchorDate, appPreferences.weekStartDay, appPreferences.monthStartDay),
+        )
         observeAnalytics()
     }
 
@@ -169,7 +192,13 @@ class AnalyticsViewModel(
     private fun observeAnalytics() {
         observeJob?.cancel()
         val current = _uiState.value
-        val tRange = trendRange(current.rangeMode, anchorDate, customRange = current.range)
+        val tRange = trendRange(
+            mode = current.rangeMode,
+            anchor = anchorDate,
+            customRange = current.range,
+            weekStartDay = appPreferences.weekStartDay,
+            monthStartDay = appPreferences.monthStartDay,
+        )
         _uiState.value = current.copy(isLoading = true, error = null)
         observeJob = viewModelScope.launch {
             analytics.observeDashboard(
@@ -196,11 +225,16 @@ class AnalyticsViewModel(
     private fun JavaLocalDate.toKotlinDate() = LocalDate(year, monthValue, dayOfMonth)
 }
 
-internal fun analyticsRange(mode: AnalyticsRangeMode, anchor: LocalDate): DateRange = when (mode) {
-    AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone)
-    AnalyticsRangeMode.MONTH -> DateRange.ofMonth(anchor, AppTimeZone)
+internal fun analyticsRange(
+    mode: AnalyticsRangeMode,
+    anchor: LocalDate,
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    monthStartDay: Int = 1,
+): DateRange = when (mode) {
+    AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone, weekStartDay)
+    AnalyticsRangeMode.MONTH -> DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
     AnalyticsRangeMode.YEAR -> DateRange.ofYear(anchor.year, AppTimeZone)
-    AnalyticsRangeMode.CUSTOM -> DateRange.ofMonth(anchor, AppTimeZone)
+    AnalyticsRangeMode.CUSTOM -> DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
 }
 
 internal fun trendRange(
@@ -208,11 +242,23 @@ internal fun trendRange(
     anchor: LocalDate,
     today: LocalDate = Clock.System.now().toLocalDateTime(AppTimeZone).date,
     customRange: DateRange = DateRange.ofMonth(anchor, AppTimeZone),
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    monthStartDay: Int = 1,
 ): DateRange = when (mode) {
-    AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone)
-    AnalyticsRangeMode.MONTH -> TrendTimeWindowCalculator.monthToDate(anchor, today, AppTimeZone)
+    AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone, weekStartDay)
+    AnalyticsRangeMode.MONTH -> if (monthStartDay == 1) {
+        TrendTimeWindowCalculator.monthToDate(anchor, today, AppTimeZone)
+    } else {
+        DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
+    }
     AnalyticsRangeMode.YEAR -> TrendTimeWindowCalculator.rolling12Months(anchor, AppTimeZone)
     AnalyticsRangeMode.CUSTOM -> customRange
+}
+
+private fun AnalyticsDefaultRange.toRangeMode(): AnalyticsRangeMode = when (this) {
+    AnalyticsDefaultRange.WEEK -> AnalyticsRangeMode.WEEK
+    AnalyticsDefaultRange.MONTH -> AnalyticsRangeMode.MONTH
+    AnalyticsDefaultRange.YEAR -> AnalyticsRangeMode.YEAR
 }
 
 internal fun analyticsGranularity(mode: AnalyticsRangeMode, range: DateRange): TimeGranularity = when (mode) {

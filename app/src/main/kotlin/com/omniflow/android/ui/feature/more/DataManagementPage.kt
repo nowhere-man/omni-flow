@@ -45,6 +45,7 @@ import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.mutedContent
+import com.omniflow.core.domain.model.DEFAULT_BACKUP_RETENTION
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.SyncTarget
 import kotlinx.coroutines.launch
@@ -67,7 +68,12 @@ fun DataManagementPage(
     var endpoint by remember { mutableStateOf(secure.getString("endpoint", "").orEmpty()) }
     var username by remember { mutableStateOf(secure.getString("username", "").orEmpty()) }
     var password by remember { mutableStateOf(WebDavCredentials.password(context)) }
-    var retention by remember(state.preferences.backupRetention) { mutableStateOf(state.preferences.backupRetention) }
+    val initialRetention = if (state.preferences.syncTarget == null) {
+        DEFAULT_BACKUP_RETENTION.toInt()
+    } else {
+        state.preferences.backupRetention
+    }
+    var retention by remember(initialRetention) { mutableStateOf(initialRetention) }
     var pendingRestore by remember { mutableStateOf<RemoteBackupMeta?>(null) }
     var testStatus by remember { mutableStateOf<String?>(null) }
     var isTesting by remember { mutableStateOf(false) }

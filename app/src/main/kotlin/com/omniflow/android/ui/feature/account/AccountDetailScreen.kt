@@ -137,7 +137,7 @@ internal fun AccountDetailScreen(
 
             item {
                 Text(
-                    text = "该账户流水",
+                    text = "账户明细",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -146,7 +146,7 @@ internal fun AccountDetailScreen(
             if (state.transactions.isEmpty()) {
                 item {
                     OmniEmptyState(
-                        message = "该账户暂无交易记录",
+                        message = "暂无交易记录",
                     )
                 }
             } else {
@@ -181,7 +181,7 @@ internal fun AccountDetailScreen(
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             TextButton(onClick = { onSeeAll(accountId) }) {
-                                Text("查看全部流水")
+                                Text("查看全部明细")
                             }
                         }
                     }
@@ -243,8 +243,20 @@ private fun AccountOverviewCard(
     onCalibrateClick: () -> Unit,
     onEditClick: () -> Unit,
 ) {
+    val isDebtAccount = account.type == AccountType.CREDIT_CARD
     val isLiability = account.balance.minor < 0
     val cardGradient = accountCardGradient(account)
+
+    val amountLabel = when {
+        isDebtAccount && account.balance.minor > 0 -> "当前溢缴款"
+        isDebtAccount -> "当前待还"
+        else -> "当前余额"
+    }
+    val displayAmount = if (isDebtAccount) {
+        Money(kotlin.math.abs(account.balance.minor))
+    } else {
+        account.balance
+    }
 
     Box(
         modifier = Modifier
@@ -289,16 +301,25 @@ private fun AccountOverviewCard(
 
             Column {
                 Text(
-                    text = "当前余额",
+                    text = amountLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = AccountAggregator.formatAmount(account.balance, hideAmount),
+                    text = AccountAggregator.formatAmount(displayAmount, hideAmount),
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                     color = if (isLiability) expenseColor() else MaterialTheme.colorScheme.onSurface,
                 )
+                if (account.type == AccountType.CREDIT_CARD && account.creditLimit.minor > 0) {
+                    val availableMinor = (account.creditLimit.minor + account.balance.minor).coerceAtLeast(0L)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "授信额度 ${AccountAggregator.formatAmount(account.creditLimit, hideAmount)} · 可用 ${AccountAggregator.formatAmount(Money(availableMinor), hideAmount)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 account.note?.takeIf(String::isNotBlank)?.let { note ->
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -319,7 +340,7 @@ private fun AccountOverviewCard(
                 ) {
                     Icon(Icons.Default.Tune, contentDescription = null)
                     Spacer(Modifier.size(4.dp))
-                    Text("调整余额")
+                    Text(if (isDebtAccount) "调整待还" else "调整余额")
                 }
                 OutlinedButton(
                     onClick = onEditClick,

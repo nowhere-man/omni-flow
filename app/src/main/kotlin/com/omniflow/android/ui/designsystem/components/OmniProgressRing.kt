@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,10 +53,14 @@ fun OmniProgressRing(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(size)) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val strokePx = strokeWidth.toPx()
-            val arcSize = Size(size.toPx() - strokePx, size.toPx() - strokePx)
-            val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+            val diameter = this.size.minDimension
+            val arcSize = Size(diameter - strokePx, diameter - strokePx)
+            val topLeft = Offset(
+                (this.size.width - arcSize.width) / 2f,
+                (this.size.height - arcSize.height) / 2f,
+            )
 
             // 底轨
             drawArc(
@@ -68,12 +73,26 @@ fun OmniProgressRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round),
             )
 
-            // 进度轨 (从顶部 -90 度开始)
+            // 进度轨 (柔光外晕 + 渐变弧)
             if (animatedProgress.value > 0f) {
+                val sweep = animatedProgress.value * 360f
                 drawArc(
-                    color = color,
+                    color = color.copy(alpha = 0.16f),
                     startAngle = -90f,
-                    sweepAngle = animatedProgress.value * 360f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx + 6.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        0f to color.copy(alpha = 0.72f),
+                        0.5f to color,
+                        1f to color.copy(alpha = 0.9f),
+                    ),
+                    startAngle = -90f,
+                    sweepAngle = sweep,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,

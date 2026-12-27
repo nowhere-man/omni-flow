@@ -62,6 +62,8 @@ import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.TransactionType
@@ -97,7 +99,7 @@ internal fun CategoryScreen(
                 viewModel.selectMoreLedger(it)
             }
 
-            // Segmented switch for Expense / Income
+            // Segmented switch for Expense / Income with semantic tint
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -107,6 +109,10 @@ internal fun CategoryScreen(
                     selected = type == TransactionType.EXPENSE,
                     onClick = { type = TransactionType.EXPENSE },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = expenseColor().copy(alpha = 0.14f),
+                        activeContentColor = expenseColor(),
+                    ),
                 ) {
                     Text("支出分类")
                 }
@@ -114,6 +120,10 @@ internal fun CategoryScreen(
                     selected = type == TransactionType.INCOME,
                     onClick = { type = TransactionType.INCOME },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = incomeColor().copy(alpha = 0.14f),
+                        activeContentColor = incomeColor(),
+                    ),
                 ) {
                     Text("收入分类")
                 }
@@ -191,8 +201,6 @@ internal fun CategoryScreen(
             category = editing,
             presetParentId = newParentId,
             presetType = type,
-            ledgerId = ledgerId,
-            categories = state.categories,
             onDismiss = {
                 showNew = false
                 editing = null
