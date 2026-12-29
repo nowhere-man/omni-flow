@@ -1220,10 +1220,6 @@ class OmniFlowViewModel(
         _moreUiState.value = _moreUiState.value.copy(exportPreview = null, isExporting = false, error = null)
     }
 
-    fun clearMoreMessage() {
-        _moreUiState.value = _moreUiState.value.copy(error = null, importMessage = null)
-    }
-
     private fun mutate(block: suspend () -> Result<Unit>) {
         _moreUiState.value = _moreUiState.value.copy(error = null)
         viewModelScope.launch {

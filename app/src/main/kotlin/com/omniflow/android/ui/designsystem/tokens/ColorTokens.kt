@@ -219,10 +219,6 @@ fun warningColor(): Color =
         OmniColorTokens.WarningLight
     }
 
-@Composable
-@ReadOnlyComposable
-fun errorColor(): Color = expenseColor()
-
 /** 分段列表 (OmniSettingsGroup) 每一项的底色。 */
 @Composable
 @ReadOnlyComposable

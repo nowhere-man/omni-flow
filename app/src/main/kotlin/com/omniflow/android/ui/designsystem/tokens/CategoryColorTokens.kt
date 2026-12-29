@@ -176,11 +176,6 @@ fun categoryBadgeColors(key: String?): CategoryBadgeColors =
 
 @Composable
 @ReadOnlyComposable
-fun accountTypeBadgeColors(type: AccountType): CategoryBadgeColors =
-    CategoryColorTokens.accountTypeColors(type, MaterialTheme.colorScheme.background.luminance() < 0.5f)
-
-@Composable
-@ReadOnlyComposable
 fun accountCardGradient(account: Account): androidx.compose.ui.graphics.Brush {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val surface = MaterialTheme.colorScheme.surfaceContainerLow

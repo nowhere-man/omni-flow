@@ -63,8 +63,6 @@ internal fun LocalDate.displayName(): String {
     return "${monthNumber}月${dayOfMonth}日 ${day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)}"
 }
 
-internal fun Instant.displayTime(): String = toLocalDateTime(AppTimeZone).time.toString().take(5)
-
 /** 备份列表用的本地时间，精确到秒。 */
 internal fun Instant.backupTimeText(): String {
     val local = toLocalDateTime(AppTimeZone)

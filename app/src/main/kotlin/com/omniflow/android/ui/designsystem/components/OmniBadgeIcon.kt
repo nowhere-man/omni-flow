@@ -14,8 +14,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import com.omniflow.android.ui.designsystem.tokens.OmniIconTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
-import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 
 /**
@@ -63,27 +61,4 @@ fun OmniBadgeIcon(
             modifier = Modifier.size(iconSize),
         )
     }
-}
-
-/**
- * 分类专属 Expressive 粉彩徽章：从 CategoryColorTokens 自动获取对应的低饱和配色。
- */
-@Composable
-fun OmniCategoryBadgeIcon(
-    iconKey: String?,
-    modifier: Modifier = Modifier,
-    containerSize: Dp = OmniIconTokens.badgeContainerSize,
-    iconSize: Dp = OmniIconTokens.badgeIconSize,
-    contentDescription: String? = null,
-) {
-    val colors = categoryBadgeColors(iconKey)
-    OmniBadgeIcon(
-        icon = getCategoryIcon(iconKey),
-        containerColor = colors.container,
-        contentColor = colors.content,
-        modifier = modifier,
-        containerSize = containerSize,
-        iconSize = iconSize,
-        contentDescription = contentDescription,
-    )
 }
