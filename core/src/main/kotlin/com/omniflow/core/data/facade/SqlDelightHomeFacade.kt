@@ -33,7 +33,21 @@ class SqlDelightHomeFacade(
 
     override fun observeTransactionDetails(query: TransactionDetailQuery): Flow<Result<TransactionDetailState>> =
         observeRows(query.scope, query.date).map { rows -> runCatching {
-            val items = rows.map(Transaction_detail::toListItem).filter { query.type == null || it.type == query.type }
+            val items = rows.asSequence()
+                .filter { row ->
+                    val typeOk = query.type == null || TransactionType.valueOf(row.type) == query.type
+                    val primaryOk = query.primaryCategoryName == null || row.primary_category_name == query.primaryCategoryName
+                    val secondaryOk = when {
+                        query.secondaryCategoryName != null ->
+                            row.category_id != row.primary_category_id && row.category_name == query.secondaryCategoryName
+                        query.directPrimaryOnly -> row.category_id == row.primary_category_id
+                        else -> true
+                    }
+                    val exclusionOk = query.primaryCategoryName == null || row.is_excluded == 0L
+                    typeOk && primaryOk && secondaryOk && exclusionOk
+                }
+                .map(Transaction_detail::toListItem)
+                .toList()
             TransactionDetailState(
                 scope = query.scope,
                 date = query.date,
@@ -54,8 +68,7 @@ class SqlDelightHomeFacade(
         database.transactionRows(scope, range).asFlow().mapToList(Dispatchers.Default)
 
     private fun homeState(query: HomeQuery, rows: List<Transaction_detail>): HomeState {
-        val groups = rows.asSequence().filter { it.is_excluded == 0L }
-            .map(Transaction_detail::toListItem).toList().groupByDay()
+        val groups = rows.map(Transaction_detail::toListItem).groupByDay()
         val overview = LedgerAggregator.calculateOverview(groups)
         return HomeState(
             scope = query.scope,

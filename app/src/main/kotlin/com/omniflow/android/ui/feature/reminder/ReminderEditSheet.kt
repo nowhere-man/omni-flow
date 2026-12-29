@@ -117,8 +117,10 @@ internal fun ReminderEditSheet(
                 OmniChoice(
                     selected = type == ReminderType.REPAYMENT,
                     onClick = {
-                        type = ReminderType.REPAYMENT
-                        kind = ReminderScheduleKind.FIXED_REPAYMENT_DAY
+                        if (type != ReminderType.REPAYMENT) {
+                            type = ReminderType.REPAYMENT
+                            kind = ReminderScheduleKind.FIXED_REPAYMENT_DAY
+                        }
                     },
                     index = 0, count = 2,
                     label = { Text("还款提醒") },
@@ -126,8 +128,10 @@ internal fun ReminderEditSheet(
                 OmniChoice(
                     selected = type == ReminderType.SUBSCRIPTION,
                     onClick = {
-                        type = ReminderType.SUBSCRIPTION
-                        kind = ReminderScheduleKind.MONTHLY
+                        if (type != ReminderType.SUBSCRIPTION) {
+                            type = ReminderType.SUBSCRIPTION
+                            kind = ReminderScheduleKind.MONTHLY
+                        }
                     },
                     index = 1, count = 2,
                     label = { Text("订阅提醒") },

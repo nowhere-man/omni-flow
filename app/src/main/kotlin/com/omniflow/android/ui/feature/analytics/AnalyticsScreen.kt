@@ -32,7 +32,6 @@ fun AnalyticsScreen(
     onCustomRangeSelected: (DateRange) -> Unit,
     onCategoryShareTypeChange: (TransactionType) -> Unit,
     onRankingTypeChange: (TransactionType) -> Unit,
-    onCategoryClick: (String) -> Unit,
     onTransactionClick: (String) -> Unit,
     onSummaryClick: (TransactionDetailQuery) -> Unit,
     onViewStatementTable: (Int) -> Unit,
@@ -78,7 +77,18 @@ fun AnalyticsScreen(
                 FinancialInsightCard(
                     insight = dashboard.insight,
                     onClick = dashboard.insight.transactionId?.let { id -> { onTransactionClick(id) } }
-                        ?: dashboard.insight.categoryId?.let { id -> { onCategoryClick(id) } },
+                        ?: dashboard.insight.highlightCategory?.takeIf { dashboard.insight.categoryId != null }?.let { name ->
+                            {
+                                onSummaryClick(
+                                    TransactionDetailQuery(
+                                        scope = dashboard.query.scope,
+                                        date = dashboard.query.range,
+                                        type = TransactionType.EXPENSE,
+                                        primaryCategoryName = name,
+                                    ),
+                                )
+                            }
+                        },
                 )
             }
 
@@ -111,7 +121,16 @@ fun AnalyticsScreen(
                     categoryDiffs = dashboard.categoryDiffs,
                     currentSummary = dashboard.summary,
                     previousSummary = dashboard.previousSummary,
-                    onCategoryClick = onCategoryClick,
+                    onCategoryClick = { primaryName ->
+                        onSummaryClick(
+                            TransactionDetailQuery(
+                                scope = dashboard.query.scope,
+                                date = dashboard.query.range,
+                                type = TransactionType.EXPENSE,
+                                primaryCategoryName = primaryName,
+                            ),
+                        )
+                    },
                 )
             }
 
@@ -120,7 +139,18 @@ fun AnalyticsScreen(
                     categoryBreakdowns = dashboard.categoryBreakdowns,
                     selectedType = dashboard.query.categoryShareType,
                     onTypeChange = onCategoryShareTypeChange,
-                    onCategoryClick = onCategoryClick,
+                    onCategoryClick = { item ->
+                        onSummaryClick(
+                            TransactionDetailQuery(
+                                scope = dashboard.query.scope,
+                                date = dashboard.query.range,
+                                type = dashboard.query.categoryShareType,
+                                primaryCategoryName = item.primaryCategoryName,
+                                secondaryCategoryName = item.secondaryCategoryName,
+                                directPrimaryOnly = item.directPrimaryOnly,
+                            ),
+                        )
+                    },
                 )
             }
 

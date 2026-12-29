@@ -173,6 +173,7 @@ fun SearchFilterPanel(
                 AccountPickerSheet(
                     accounts = state.accounts,
                     selectedAccountId = state.query.accountId,
+                    roles = state.accountRoles,
                     isAllSelected = state.query.accountId == null,
                     onSelectAll = { onAccount(null) },
                     onSelectAccount = { onAccount(it.id) },

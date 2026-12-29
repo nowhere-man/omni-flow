@@ -57,4 +57,4 @@ categoriesForSearch:
 SELECT * FROM category ORDER BY parent_id, type, sort_order, created_at, id;
 
 categoriesByIds:
-SELECT id, name, type, icon_key, ledger_id FROM category WHERE id IN :ids;
+SELECT id, parent_id, name, type, icon_key, ledger_id FROM category WHERE id IN :ids;

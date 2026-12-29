@@ -89,11 +89,7 @@ internal fun AccountAuditSheet(
 
     // Pre-fill from existing snapshot entry if present, otherwise from live account
     val initialAvail = existing?.entry?.availableLimit ?: account.availableLimit ?: account.creditLimit
-    val initialBal = when {
-        existing == null -> account.balance
-        isInvest -> existing.entry.investment
-        else -> existing.entry.deposit
-    }
+    val initialBal = existing?.entry?.restoredBalance(isInvest, hasCredit) ?: account.balance
     val initialPl = existing?.entry?.profitLoss ?: account.profitLoss
 
     var availText by remember(account.id, currentIndex) { mutableStateOf(initialAvail.toDecimal()) }

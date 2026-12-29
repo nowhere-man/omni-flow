@@ -216,6 +216,9 @@ class AccountViewModel(
         sortOrder: Int = 0,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
+            val existingProfitLoss = _listState.value.accounts.firstOrNull { it.id == id }?.profitLoss
+                ?: _detailState.value.account?.takeIf { it.id == id }?.profitLoss
+                ?: Money.Zero
             val account = Account(
                 id = id,
                 name = name,
@@ -225,6 +228,7 @@ class AccountViewModel(
                 balance = balance,
                 creditLimit = creditLimit,
                 availableLimit = availableLimit,
+                profitLoss = existingProfitLoss,
                 ownerRole = roleId,
                 includeInTotalAssets = includeInTotalAssets,
                 sortOrder = sortOrder,

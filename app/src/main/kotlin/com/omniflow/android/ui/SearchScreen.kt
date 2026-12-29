@@ -231,6 +231,7 @@ internal fun SearchScreen(
             accounts = state.accounts,
             ledgers = state.ledgers,
             callbacks = batchCallbacks,
+            roles = state.accountRoles,
         )
     }
 }

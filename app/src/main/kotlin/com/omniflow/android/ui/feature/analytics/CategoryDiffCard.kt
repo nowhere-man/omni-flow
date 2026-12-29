@@ -124,7 +124,7 @@ fun CategoryDiffCard(
                     CategoryIcon(iconKey = iconKey, size = 20)
                 },
                 onItemClick = { item ->
-                    onCategoryClick?.invoke(item.id)
+                    onCategoryClick?.invoke(item.name)
                 },
             )
             if (categoryDiffs.size > 4) {

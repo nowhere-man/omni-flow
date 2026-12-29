@@ -76,6 +76,7 @@ internal fun BatchActionBar(
     ledgers: List<Ledger>,
     callbacks: BatchCallbacks,
     modifier: Modifier = Modifier,
+    roles: List<com.omniflow.core.domain.model.AccountRole> = emptyList(),
 ) {
     BackHandler(enabled = selection.isActive) { selection.clear() }
     val dismiss = { selection.dialog = null }
@@ -172,6 +173,7 @@ internal fun BatchActionBar(
             title = "批量修改账户",
             selectedAccountId = null,
             accounts = accounts,
+            roles = roles,
             onSelectAccount = { callbacks.changeAccount(selection.takeSelected(), it.id) },
             onDismiss = dismiss,
         )

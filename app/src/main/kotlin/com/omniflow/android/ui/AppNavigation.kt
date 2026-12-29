@@ -49,12 +49,18 @@ sealed interface OmniRoute : NavKey {
         val endExclusive: Instant,
         val ledgerId: String?,
         val type: TransactionType?,
+        val primaryCategoryName: String? = null,
+        val secondaryCategoryName: String? = null,
+        val directPrimaryOnly: Boolean = false,
     ) : OmniRoute {
         constructor(query: TransactionDetailQuery) : this(
             query.date.startInclusive,
             query.date.endExclusive,
             (query.scope as? LedgerScope.Single)?.ledgerId,
             query.type,
+            query.primaryCategoryName,
+            query.secondaryCategoryName,
+            query.directPrimaryOnly,
         )
 
         val query: TransactionDetailQuery
@@ -62,6 +68,9 @@ sealed interface OmniRoute : NavKey {
                 scope = ledgerId?.let(LedgerScope::Single) ?: LedgerScope.All,
                 date = DateRange(startInclusive, endExclusive),
                 type = type,
+                primaryCategoryName = primaryCategoryName,
+                secondaryCategoryName = secondaryCategoryName,
+                directPrimaryOnly = directPrimaryOnly,
             )
     }
 

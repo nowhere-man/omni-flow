@@ -19,6 +19,10 @@ internal class AiSettingsViewModel(application: Application) : AndroidViewModel(
         settings = value
     }
 
+    fun reload() {
+        settings = credentials.load()
+    }
+
     fun setEnabled(enabled: Boolean) = update(settings.copy(enabled = enabled))
 
     fun select(id: String) = update(settings.copy(activeProviderId = id))

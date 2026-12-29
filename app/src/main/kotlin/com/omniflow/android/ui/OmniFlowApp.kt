@@ -360,6 +360,7 @@ fun OmniFlowApp(
                     state = homeState,
                     selectionState = homeSelection,
                     accounts = moreState.accounts,
+                    accountRoles = moreState.accountRoles,
                     onPreviousMonth = viewModel::previousMonth,
                     onNextMonth = viewModel::nextMonth,
                     onLedgerSelected = viewModel::selectLedger,
@@ -390,7 +391,6 @@ fun OmniFlowApp(
                     onCustomRangeSelected = analyticsViewModel::setCustomRange,
                     onCategoryShareTypeChange = analyticsViewModel::setCategoryShareType,
                     onRankingTypeChange = analyticsViewModel::setRankingType,
-                    onCategoryClick = { navigationState.navigate(OmniRoute.CategoryDetail(it)) },
                     onTransactionClick = { id -> navigationState.navigate(OmniRoute.TransactionDetail(id)) },
                     onSummaryClick = openRangeDetail,
                     onViewStatementTable = analyticsViewModel::loadStatementTable,
@@ -505,11 +505,15 @@ fun OmniFlowApp(
                     val detail by remember(viewModel, key) {
                         viewModel.sharedApp.home.observeTransactionDetails(key.query)
                     }.collectAsStateWithLifecycle(initialValue = null)
+                    val categoryPrefix = key.primaryCategoryName?.let { primary ->
+                        key.secondaryCategoryName?.let { "$primary - $it" } ?: primary
+                    }
                     DateDetailSheet(
                         state = detail?.getOrNull(),
                         isLoading = detail == null,
                         error = detail?.exceptionOrNull()?.message,
                         sheetHeight = detailSheetHeight,
+                        titlePrefix = categoryPrefix,
                         onDismiss = { navigationState.goBack() },
                         onEdit = { id ->
                             navigationState.goBack()
@@ -659,6 +663,7 @@ private fun HomeScreen(
     state: HomeUiState,
     selectionState: BatchSelectionState,
     accounts: List<Account>,
+    accountRoles: List<com.omniflow.core.domain.model.AccountRole>,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onLedgerSelected: (LedgerScope) -> Unit,
@@ -763,6 +768,7 @@ private fun HomeScreen(
             accounts = accounts,
             ledgers = state.ledgers,
             callbacks = batchCallbacks,
+            roles = accountRoles,
         )
     }
 }
@@ -774,14 +780,17 @@ private fun DateDetailSheet(
     isLoading: Boolean,
     error: String?,
     sheetHeight: Dp,
+    titlePrefix: String? = null,
     onDismiss: () -> Unit,
     onEdit: (String) -> Unit,
 ) {
     var displayMode by remember(state?.date?.startInclusive, state?.type) {
         mutableStateOf(TransactionDetailDisplayMode.CARD)
     }
+    val dateTitle = state?.date?.detailLabel() ?: "明细详情"
+    val sheetTitle = if (titlePrefix != null) "$titlePrefix · $dateTitle" else dateTitle
     OmniSheetScaffold(
-        title = state?.date?.detailLabel() ?: "明细详情",
+        title = sheetTitle,
         cancelText = "关闭",
         onDismiss = onDismiss,
         trailingAction = if (state != null) {

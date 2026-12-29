@@ -46,6 +46,7 @@ internal fun AiSettingsPage(
     modifier: Modifier = Modifier,
     viewModel: AiSettingsViewModel = viewModel(),
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.reload() }
     val settings = viewModel.settings
     var deleting by remember { mutableStateOf<AiProviderProfile?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }

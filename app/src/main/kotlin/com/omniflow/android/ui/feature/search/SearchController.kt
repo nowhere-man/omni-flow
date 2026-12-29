@@ -45,6 +45,10 @@ class SearchController(
         _searchUiState.value = _searchUiState.value.copy(accounts = accounts)
     }
 
+    fun onAccountRolesUpdated(roles: List<com.omniflow.core.domain.model.AccountRole>) {
+        _searchUiState.value = _searchUiState.value.copy(accountRoles = roles)
+    }
+
     fun setSearchKeyword(keyword: String) = updateDraft(_searchUiState.value.query.copy(keyword = keyword))
 
     fun setSearchScope(scope: LedgerScope) {
@@ -158,7 +162,19 @@ class SearchController(
         searchTagsJob = this.scope.launch {
             sharedApp.management.observeTags(ledgerId).collect { result ->
                 val tags = result.getOrDefault(emptyList()).distinctBy { it.name }
-                _searchUiState.value = _searchUiState.value.copy(tags = tags)
+                val allowedNames = tags.mapTo(mutableSetOf()) { it.name }
+                val currentQuery = _searchUiState.value.query
+                val prunedNames = currentQuery.tagNames.filterTo(mutableSetOf()) { it in allowedNames }
+                val prunedText = currentQuery.tagText.takeIf { it in allowedNames }.orEmpty()
+                val prunedQuery = if (prunedNames != currentQuery.tagNames || prunedText != currentQuery.tagText) {
+                    currentQuery.copy(
+                        tagNames = prunedNames,
+                        tagText = if (prunedNames.size == 1) prunedNames.first() else prunedText,
+                    )
+                } else {
+                    currentQuery
+                }
+                _searchUiState.value = _searchUiState.value.copy(tags = tags, query = prunedQuery)
             }
         }
     }

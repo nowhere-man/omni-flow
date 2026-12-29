@@ -23,6 +23,9 @@ data class TransactionDetailQuery(
     val scope: LedgerScope,
     val date: DateRange,
     val type: TransactionType? = null,
+    val primaryCategoryName: String? = null,
+    val secondaryCategoryName: String? = null,
+    val directPrimaryOnly: Boolean = false,
 )
 
 data class TransactionListItem(

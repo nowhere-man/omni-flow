@@ -115,6 +115,7 @@ class AnalyticsViewModel(
     }
 
     fun setRangeMode(mode: AnalyticsRangeMode) {
+        if (mode == _uiState.value.rangeMode) return
         val newRange = analyticsRange(mode, anchorDate, appPreferences.weekStartDay, appPreferences.monthStartDay)
         _uiState.value = _uiState.value.copy(rangeMode = mode, range = newRange)
         observeAnalytics()

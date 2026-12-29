@@ -100,7 +100,52 @@ class SqlDelightHomeFacadeTest {
         ).first().getOrThrow()
 
         assertEquals(Money(500), state.groups.single().expenseTotal)
-        assertEquals(setOf("expense-transaction", "income-transaction"), state.groups.single().items.map { it.id }.toSet())
+        assertEquals(
+            setOf("expense-transaction", "income-transaction", "excluded"),
+            state.groups.single().items.map { it.id }.toSet(),
+        )
+        assertEquals(1, state.calendar.size)
+    }
+
+    @Test
+    fun rangeDetailFiltersByCategoryPathAcrossLedgersAndDirectPrimary() = runBlocking {
+        val database = createJvmDatabase()
+        seed(database)
+        database.ledgerQueries.insertLedger("ledger-2", "账本二", null, 1, 1)
+        database.categoryQueries.insertCategory("expense-2", "ledger-2", null, "餐饮", "utensils", "EXPENSE", 1, 1)
+        database.categoryQueries.insertCategory("expense-sub", "ledger", "expense", "外卖", null, "EXPENSE", 2, 1)
+        database.transactionQueries.insertTransaction(
+            "tx-l2", "ledger-2", "account", "expense-2", 700, "EXPENSE", 1_500, null, 0, null, null, 1, 1,
+        )
+        database.transactionQueries.insertTransaction(
+            "tx-sub", "ledger", "account", "expense-sub", 400, "EXPENSE", 1_800, null, 0, null, null, 1, 1,
+        )
+        val range = DateRange(Instant.fromEpochMilliseconds(1_000), Instant.fromEpochMilliseconds(4_000))
+        val facade = SqlDelightHomeFacade(database)
+
+        val allFood = facade.observeTransactionDetails(
+            TransactionDetailQuery(LedgerScope.All, range, TransactionType.EXPENSE, primaryCategoryName = "餐饮"),
+        ).first().getOrThrow()
+        assertEquals(Money(1_600), allFood.summary.expenseTotal)
+        assertEquals(setOf("expense-transaction", "tx-l2", "tx-sub"), allFood.items.map { it.id }.toSet())
+
+        val directOnly = facade.observeTransactionDetails(
+            TransactionDetailQuery(
+                LedgerScope.All, range, TransactionType.EXPENSE,
+                primaryCategoryName = "餐饮", directPrimaryOnly = true,
+            ),
+        ).first().getOrThrow()
+        assertEquals(Money(1_200), directOnly.summary.expenseTotal)
+        assertEquals(setOf("expense-transaction", "tx-l2"), directOnly.items.map { it.id }.toSet())
+
+        val subOnly = facade.observeTransactionDetails(
+            TransactionDetailQuery(
+                LedgerScope.All, range, TransactionType.EXPENSE,
+                primaryCategoryName = "餐饮", secondaryCategoryName = "外卖",
+            ),
+        ).first().getOrThrow()
+        assertEquals(Money(400), subOnly.summary.expenseTotal)
+        assertEquals(listOf("tx-sub"), subOnly.items.map { it.id })
     }
 
     private fun seed(database: com.omniflow.core.db.OmniFlowDatabase) {

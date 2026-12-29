@@ -319,14 +319,17 @@ class SqlDelightAnalyticsFacade(
 
     private fun yearRange(year: Int) = DateRange.ofYear(year, AppTimeZone)
 
-    private fun previousRange(range: DateRange): DateRange {
+    internal fun previousRange(range: DateRange): DateRange {
         val startDate = range.startInclusive.toLocalDateTime(AppTimeZone).date
         val endDate = range.endExclusive.toLocalDateTime(AppTimeZone).date
         val isMidnightStart = startDate.atStartOfDayIn(AppTimeZone) == range.startInclusive
         val isMidnightEnd = endDate.atStartOfDayIn(AppTimeZone) == range.endExclusive
 
-        if (isMidnightStart && isMidnightEnd && startDate.dayOfMonth == 1 && endDate.dayOfMonth == 1) {
-            if (startDate.monthNumber == 1 && endDate.monthNumber == 1 && endDate.year == startDate.year + 1) {
+        if (isMidnightStart && isMidnightEnd) {
+            if (startDate.dayOfMonth == 1 && endDate.dayOfMonth == 1 &&
+                startDate.monthNumber == 1 && endDate.monthNumber == 1 &&
+                endDate.year == startDate.year + 1
+            ) {
                 return DateRange.ofYear(startDate.year - 1, AppTimeZone)
             }
             if (startDate.plus(1, DateTimeUnit.MONTH) == endDate) {

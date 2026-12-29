@@ -89,6 +89,27 @@ class SqlDelightBatchTransactionFacadeTest {
     }
 
     @Test
+    fun batchUpdateLedgerMatchesSecondaryCategoryByParentPath() = runBlocking {
+        val database = createJvmDatabase()
+        seed(database)
+        database.categoryQueries.insertCategory("l1-food-other", "ledger-1", "cat-expense-1", "其他", null, "EXPENSE", 10, 1)
+        database.categoryQueries.insertCategory("l1-traffic-other", "ledger-1", "cat-expense-2", "其他", null, "EXPENSE", 11, 1)
+        database.categoryQueries.insertCategory("l2-food", "ledger-2", null, "餐饮", "utensils", "EXPENSE", 1, 1)
+        database.categoryQueries.insertCategory("l2-food-other", "ledger-2", "l2-food", "其他", null, "EXPENSE", 2, 1)
+        database.categoryQueries.insertCategory("l2-traffic", "ledger-2", null, "交通", "car", "EXPENSE", 3, 1)
+        database.categoryQueries.insertCategory("l2-traffic-other", "ledger-2", "l2-traffic", "其他", null, "EXPENSE", 4, 1)
+
+        val repo = SqlDelightTransactionRepository(database)
+        val facade = SqlDelightBatchTransactionFacade(database)
+        repo.create(transaction("tx-traffic-other", TransactionType.EXPENSE, Money(100)).copy(categoryId = "l1-traffic-other"))
+
+        facade.updateLedger(listOf("tx-traffic-other"), "ledger-2").getOrThrow()
+        val moved = database.transactionQueries.activeTransaction("tx-traffic-other").executeAsOne()
+        assertEquals("ledger-2", moved.ledger_id)
+        assertEquals("l2-traffic-other", moved.category_id)
+    }
+
+    @Test
     fun mismatchedTypeSkippedInBatchCategoryReportingSkippedCount() = runBlocking {
         val database = createJvmDatabase()
         seed(database)

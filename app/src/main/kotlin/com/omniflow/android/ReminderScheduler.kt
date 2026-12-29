@@ -105,7 +105,7 @@ class ReminderScheduler(private val context: Context) {
     private fun pendingFlags() = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
     private companion object {
-        val CHINA_ZONE: ZoneId = ZoneId.systemDefault()
+        val CHINA_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
     }
 }
 

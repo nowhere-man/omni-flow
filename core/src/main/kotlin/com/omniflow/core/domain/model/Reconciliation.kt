@@ -46,6 +46,15 @@ data class ReconciliationEntry(
     val createdAt: Instant,
 ) {
     val netValue: Money get() = Money(deposit.minor + investment.minor - debt.minor)
+
+    fun restoredBalance(isInvestment: Boolean, hasCredit: Boolean): Money {
+        val positive = if (isInvestment) investment else deposit
+        return if (positive.minor == 0L && !hasCredit && debt.minor > 0L) {
+            Money(-debt.minor)
+        } else {
+            positive
+        }
+    }
 }
 
 data class AccountSnapshotItem(

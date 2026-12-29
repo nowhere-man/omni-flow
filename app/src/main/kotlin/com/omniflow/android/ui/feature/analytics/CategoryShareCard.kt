@@ -65,7 +65,7 @@ fun CategoryShareCard(
     selectedType: TransactionType,
     onTypeChange: (TransactionType) -> Unit,
     modifier: Modifier = Modifier,
-    onCategoryClick: ((String) -> Unit)? = null,
+    onCategoryClick: ((CategoryShareItem) -> Unit)? = null,
 ) {
     var includeSecondary by remember { mutableStateOf(false) }
     var selectedSliceId by remember(categoryBreakdowns, includeSecondary, selectedType) { mutableStateOf<String?>(null) }
@@ -166,7 +166,7 @@ fun CategoryShareCard(
                             .fillMaxWidth()
                             .clip(segmentedItemShape(index, displayRows.lastIndex))
                             .clickable {
-                                onCategoryClick?.invoke(item.categoryId)
+                                onCategoryClick?.invoke(item)
                             },
                         colors = ListItemDefaults.colors(
                             containerColor = if (isSelected) {

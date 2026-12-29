@@ -119,7 +119,12 @@ class LedgerViewModel(
                 val result = if (original == null) sharedApp.createLedger(ledger) else sharedApp.updateLedger(ledger)
                 if (result.isFailure && draft != null) covers.delete(key)
                 result.getOrThrow()
-            }.onFailure { err -> _listState.update { it.copy(error = err.message) } }
+            }.onFailure { err ->
+                _listState.update { it.copy(error = err.message) }
+                if (original != null && _detailState.value.ledger?.id == original.id) {
+                    _detailState.update { it.copy(error = err.message) }
+                }
+            }
         }
     }
 

@@ -285,7 +285,7 @@ private const val PrivacyPolicyText = """OmniFlow 隐私保护承诺：
 WebDAV 仅手动备份。备份文件已压缩，未加密，包含 AI 配置和 API Key。
 
 3. 第三方服务与 AI
-若您开启大模型智能分类功能，仅在您手动发起或授权时将必要的脱敏账单描述发送给您配置的服务提供方，API Key 在本地安全保存。"""
+若您开启大模型智能分类功能，仅在您手动发起账单导入或重新建议时，将账单商户名、备注、原始分类、金额及当前账本分类列表发送给您配置的服务提供方，API Key 保存在本地。"""
 
 private const val OpenSourceLicensesText = """OmniFlow 采用以下开源组件与技术构建：
 

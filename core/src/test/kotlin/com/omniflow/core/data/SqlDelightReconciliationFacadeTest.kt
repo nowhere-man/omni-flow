@@ -520,4 +520,25 @@ class SqlDelightReconciliationFacadeTest {
         assertEquals(Money(500000), entries[0].deposit)
         assertEquals(Money.Zero, entries[0].debt)
     }
+
+    @Test
+    fun restoredBalancePreservesNegativeNonCreditBalance() {
+        val entry = ReconciliationEntry(
+            id = "neg-1",
+            accountId = "acc-neg",
+            period = "2026-12",
+            date = Instant.fromEpochMilliseconds(1_000),
+            creditLimit = Money.Zero,
+            availableLimit = null,
+            debt = Money(5_000),
+            deposit = Money.Zero,
+            investment = Money.Zero,
+            profitLoss = Money.Zero,
+            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
+            createdAt = Instant.fromEpochMilliseconds(1_000),
+        )
+        assertEquals(Money(-5_000), entry.restoredBalance(isInvestment = false, hasCredit = false))
+        assertEquals(Money(-5_000), entry.restoredBalance(isInvestment = true, hasCredit = false))
+        assertEquals(Money.Zero, entry.restoredBalance(isInvestment = false, hasCredit = true))
+    }
 }

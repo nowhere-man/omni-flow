@@ -393,6 +393,18 @@ class SqlDelightSearchAnalyticsTest {
         assertEquals(0.0, item.shareRatio)
     }
 
+    @Test
+    fun previousRangeHandlesCustomBillingMonthWithoutDayDrift() {
+        val facade = SqlDelightAnalyticsFacade(createJvmDatabase())
+        val marchBilling = DateRange.ofBillingMonth(LocalDate(2026, 3, 20), 15)
+        val expectedPrev = DateRange.ofBillingMonth(LocalDate(2026, 2, 20), 15)
+        assertEquals(expectedPrev, facade.previousRange(marchBilling))
+
+        val febBilling = DateRange.ofBillingMonth(LocalDate(2026, 2, 20), 15)
+        val expectedJan = DateRange.ofBillingMonth(LocalDate(2026, 1, 20), 15)
+        assertEquals(expectedJan, facade.previousRange(febBilling))
+    }
+
     private fun insert(
         database: com.omniflow.core.db.OmniFlowDatabase,
         id: String,

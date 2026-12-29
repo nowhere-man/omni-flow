@@ -71,18 +71,16 @@ fun TransactionEditorContent(
     val selectedSecondary = selectedCategory?.takeIf { it.parentId != null }
     var noteFocused by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
     ) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // 账本、收支和属性各占一个触控行。空间不足时只滚动上方选项。
-            val gridHeight = (maxHeight - 48.dp * 3 - 8.dp * 3).coerceAtLeast(96.dp)
+        val compactHeight = maxHeight < 520.dp
+        val topContent: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { topMod, availableHeight ->
+            val gridHeight = if (compactHeight) 144.dp else (availableHeight - 48.dp * 3 - 8.dp * 3).coerceAtLeast(96.dp)
             Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
+                modifier = topMod.padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -139,44 +137,66 @@ fun TransactionEditorContent(
                 )
             }
         }
-        TransactionEntryPanel(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            state = state,
-            primary = selectedPrimary,
-            selectedSecondary = selectedSecondary,
-            secondaryCategories = secondaryCategories,
-            onSecondary = onCategory,
-            onCreateSecondary = onCreateSecondary,
-            onNote = onNote,
-            onDate = onDate,
-            onNoteFocusChanged = { noteFocused = it },
-        )
 
-        AnimatedContent(targetState = noteFocused, label = "editorInput") { typing ->
-            if (typing) {
-                Button(
-                    onClick = onDone,
-                    enabled = !state.isSaving,
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp),
-                ) { Text("完成") }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 1.dp,
-                ) {
-                    EditorKeypad(
-                        isSaving = state.isSaving,
-                        expression = state.amountInput.any { it in "+-*/" },
-                        onKey = onAmountKey,
-                        onSaveAgain = onSaveAgain,
-                        onDone = onDone,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
+        val bottomContent: @Composable () -> Unit = {
+            TransactionEntryPanel(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                state = state,
+                primary = selectedPrimary,
+                selectedSecondary = selectedSecondary,
+                secondaryCategories = secondaryCategories,
+                onSecondary = onCategory,
+                onCreateSecondary = onCreateSecondary,
+                onNote = onNote,
+                onDate = onDate,
+                onNoteFocusChanged = { noteFocused = it },
+            )
+
+            AnimatedContent(targetState = noteFocused, label = "editorInput") { typing ->
+                if (typing) {
+                    Button(
+                        onClick = onDone,
+                        enabled = !state.isSaving && !state.isLoading,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) { Text("完成") }
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 1.dp,
+                    ) {
+                        EditorKeypad(
+                            isSaving = state.isSaving || state.isLoading,
+                            expression = state.amountInput.any { it in "+-*/" },
+                            onKey = onAmountKey,
+                            onSaveAgain = onSaveAgain,
+                            onDone = onDone,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
+                    }
                 }
+            }
+        }
+
+        val outerHeight = maxHeight
+        if (compactHeight) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                topContent(Modifier.fillMaxWidth(), outerHeight)
+                bottomContent()
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    topContent(Modifier.verticalScroll(rememberScrollState()), maxHeight)
+                }
+                bottomContent()
             }
         }
     }

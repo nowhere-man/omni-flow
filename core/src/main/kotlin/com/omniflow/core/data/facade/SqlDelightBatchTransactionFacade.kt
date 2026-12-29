@@ -81,17 +81,38 @@ class SqlDelightBatchTransactionFacade(
             require(database.ledgerQueries.activeLedgerId(targetLedgerId).executeAsOneOrNull() != null) { "目标账本不存在" }
             val moved = rows.filter { it.ledger_id != targetLedgerId }
             val targets = database.categoryQueries.activeCategoriesForLedger(targetLedgerId).executeAsList()
-            val byName = targets.distinctBy { it.type to it.name }.associate { (it.type to it.name) to it.id }
+            val targetById = targets.associateBy { it.id }
+            val primaryByKey = targets.filter { it.parent_id == null }
+                .distinctBy { it.type to it.name }
+                .associate { (it.type to it.name) to it.id }
+            val secondaryByPath = targets.mapNotNull { target ->
+                val parent = target.parent_id?.let(targetById::get) ?: return@mapNotNull null
+                Triple(target.type, parent.name, target.name) to target.id
+            }.toMap()
             val fallback = targets.filter { it.parent_id == null }.distinctBy { it.type }
                 .associateTo(mutableMapOf()) { it.type to it.id }
-            val sources = moved.mapTo(mutableSetOf()) { it.category_id }.chunked(SQL_BATCH_SIZE)
-                .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }.associateBy { it.id }
+            val sourceIds = moved.mapTo(mutableSetOf()) { it.category_id }
+            val sources = sourceIds.chunked(SQL_BATCH_SIZE)
+                .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }
+                .associateByTo(mutableMapOf()) { it.id }
+            val missingParents = sources.values.mapNotNull { it.parent_id }.filterNot { it in sources }.distinct()
+            missingParents.chunked(SQL_BATCH_SIZE)
+                .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }
+                .forEach { sources[it.id] = it }
             moved.groupBy { it.category_id }.forEach { (sourceId, group) ->
                 val source = sources.getValue(sourceId)
-                val targetId = byName[source.type to source.name] ?: fallback.getOrPut(source.type) {
+                val parent = source.parent_id?.let(sources::get)
+                val targetId = if (parent != null) {
+                    secondaryByPath[Triple(source.type, parent.name, source.name)]
+                        ?: primaryByKey[source.type to parent.name]
+                } else {
+                    primaryByKey[source.type to source.name]
+                } ?: fallback.getOrPut(source.type) {
                     ids.next().also { id ->
+                        val fallbackName = parent?.name ?: source.name
+                        val fallbackIcon = parent?.icon_key ?: source.icon_key ?: "tag"
                         database.categoryQueries.insertCategory(
-                            id, targetLedgerId, null, source.name, source.icon_key ?: "tag", source.type, timestamp, timestamp,
+                            id, targetLedgerId, null, fallbackName, fallbackIcon, source.type, timestamp, timestamp,
                         )
                     }
                 }

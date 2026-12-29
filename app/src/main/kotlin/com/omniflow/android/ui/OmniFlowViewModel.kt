@@ -113,6 +113,7 @@ data class TransactionEditorUiState(
     val amountInput: String = "",
     val note: String = "",
     val isExcluded: Boolean = false,
+    val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
     val completed: Boolean = false,
@@ -241,6 +242,7 @@ class OmniFlowViewModel(
         viewModelScope.launch {
             sharedApp.management.observeAccountRoles().collect { result ->
                 val roles = result.getOrDefault(emptyList())
+                searchController.onAccountRolesUpdated(roles)
                 _transactionUiState.value = _transactionUiState.value.copy(accountRoles = roles)
                 _moreUiState.value = _moreUiState.value.copy(accountRoles = roles)
             }
@@ -424,12 +426,18 @@ class OmniFlowViewModel(
         _transactionRecordDetailUiState.value = TransactionRecordDetailUiState()
     }
 
+    private fun refreshSearchIfActive() {
+        val search = searchController.searchUiState.value
+        if (search.result != null || search.isLoading) searchController.runSearch()
+    }
+
     fun deleteTransactionRecordDetail(onDeleted: () -> Unit = {}) {
         val transaction = _transactionRecordDetailUiState.value.transaction ?: return
         _transactionRecordDetailUiState.value = _transactionRecordDetailUiState.value.copy(isDeleting = true, error = null)
         viewModelScope.launch {
             withContext(Dispatchers.IO) { sharedApp.deleteTransaction(transaction.id) }.onSuccess {
                 dismissTransactionRecordDetail()
+                refreshSearchIfActive()
                 onDeleted()
             }.onFailure { error ->
                 _transactionRecordDetailUiState.value = _transactionRecordDetailUiState.value.copy(
@@ -441,8 +449,10 @@ class OmniFlowViewModel(
     }
 
     fun startNewTransaction(date: LocalDate? = null, ledgerId: String? = null) {
+        editTransactionJob?.cancel()
         editingTransaction = null
-        val accounts = _transactionUiState.value.accounts
+        val current = _transactionUiState.value
+        val accounts = current.accounts
         val selectedLedger = ledgerId ?: defaultLedgerId
         val now = Clock.System.now().toLocalDateTime(AppTimeZone)
         val defaultAccount = preferences.defaultAccountId
@@ -450,8 +460,9 @@ class OmniFlowViewModel(
             ?: accounts.firstOrNull { it.type == AccountType.CASH }?.id
             ?: accounts.firstOrNull()?.id
         _transactionUiState.value = TransactionEditorUiState(
-            ledgers = _transactionUiState.value.ledgers,
+            ledgers = current.ledgers,
             accounts = accounts,
+            accountRoles = current.accountRoles,
             ledgerId = selectedLedger,
             accountId = defaultAccount,
             occurredAt = LocalDateTime(
@@ -465,17 +476,32 @@ class OmniFlowViewModel(
 
     fun editTransaction(transactionId: String) {
         editTransactionJob?.cancel()
+        editingTransaction = null
+        val current = _transactionUiState.value
+        _transactionUiState.value = TransactionEditorUiState(
+            editingId = transactionId,
+            ledgers = current.ledgers,
+            accounts = current.accounts,
+            accountRoles = current.accountRoles,
+            isLoading = true,
+        )
         editTransactionJob = viewModelScope.launch {
             withContext(Dispatchers.IO) { sharedApp.getTransaction(transactionId) }.onSuccess { transaction ->
+                val latest = _transactionUiState.value
                 if (transaction == null) {
-                    _transactionUiState.value = _transactionUiState.value.copy(error = "交易不存在或已删除")
+                    _transactionUiState.value = latest.copy(
+                        editingId = null,
+                        isLoading = false,
+                        error = "交易不存在或已删除",
+                    )
                     return@onSuccess
                 }
                 editingTransaction = transaction
                 _transactionUiState.value = TransactionEditorUiState(
                     editingId = transaction.id,
-                    ledgers = _transactionUiState.value.ledgers,
-                    accounts = _transactionUiState.value.accounts,
+                    ledgers = latest.ledgers,
+                    accounts = latest.accounts,
+                    accountRoles = latest.accountRoles,
                     ledgerId = transaction.ledgerId,
                     accountId = transaction.accountId,
                     categoryId = transaction.categoryId,
@@ -485,10 +511,15 @@ class OmniFlowViewModel(
                     amountInput = transaction.amount.toInputString(),
                     note = transaction.note.orEmpty(),
                     isExcluded = transaction.isExcluded,
+                    isLoading = false,
                 )
                 observeEditorLedger(transaction.ledgerId)
             }.onFailure { error ->
-                _transactionUiState.value = _transactionUiState.value.copy(error = error.message)
+                _transactionUiState.value = _transactionUiState.value.copy(
+                    editingId = null,
+                    isLoading = false,
+                    error = error.message,
+                )
             }
         }
     }
@@ -577,7 +608,7 @@ class OmniFlowViewModel(
     }
     fun saveTransaction(saveAgain: Boolean) {
         val state = _transactionUiState.value
-        if (state.isSaving) return
+        if (state.isSaving || state.isLoading) return
         val evalResult = sharedApp.evaluateAmount(state.amountInput)
         val amount = evalResult.getOrNull()
         if (amount == null) {
@@ -620,6 +651,7 @@ class OmniFlowViewModel(
                 }
             }
             result.onSuccess {
+                refreshSearchIfActive()
                 val latest = _transactionUiState.value
                 if (saveAgain) {
                     editingTransaction = null

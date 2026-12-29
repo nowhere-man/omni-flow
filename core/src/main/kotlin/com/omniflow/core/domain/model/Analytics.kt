@@ -66,6 +66,9 @@ data class CategoryShareItem(
     val iconKey: String?,
     val amount: Money,
     val shareRatio: Double = 0.0,
+    val primaryCategoryName: String = categoryName,
+    val secondaryCategoryName: String? = null,
+    val directPrimaryOnly: Boolean = false,
 )
 
 data class CategoryBreakdownItem(
@@ -86,15 +89,30 @@ fun List<CategoryBreakdownItem>.categoryShares(includeSecondary: Boolean): List<
         val direct = primary.amount.minor - children.sumOf { it.amount.minor }
         buildList {
             if (direct > 0) {
-                add(CategoryShareItem(primary.primaryCategoryId, primary.primaryCategoryName,
-                    primary.iconKey, Money(direct), direct.toDouble() / total))
+                add(
+                    CategoryShareItem(
+                        categoryId = primary.primaryCategoryId,
+                        categoryName = primary.primaryCategoryName,
+                        iconKey = primary.iconKey,
+                        amount = Money(direct),
+                        shareRatio = direct.toDouble() / total,
+                        primaryCategoryName = primary.primaryCategoryName,
+                        secondaryCategoryName = null,
+                        directPrimaryOnly = includeSecondary,
+                    ),
+                )
             }
             children.forEach { child ->
-                add(child.copy(
-                    categoryName = "${primary.primaryCategoryName} - ${child.categoryName}",
-                    iconKey = child.iconKey ?: primary.iconKey,
-                    shareRatio = child.amount.minor.toDouble() / total,
-                ))
+                add(
+                    child.copy(
+                        categoryName = "${primary.primaryCategoryName} - ${child.categoryName}",
+                        iconKey = child.iconKey ?: primary.iconKey,
+                        shareRatio = child.amount.minor.toDouble() / total,
+                        primaryCategoryName = primary.primaryCategoryName,
+                        secondaryCategoryName = child.categoryName,
+                        directPrimaryOnly = false,
+                    ),
+                )
             }
         }
     }.sortedByDescending { it.amount }
