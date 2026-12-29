@@ -40,6 +40,13 @@ data class Account(
     val includeInTotalAssets: Boolean,
     val sortOrder: Int = 0,
 ) {
+    companion object {
+        fun creditDebtOrNull(limit: Money?, available: Money?): Money? {
+            if (limit == null || limit <= Money.Zero || available == null || available > limit) return null
+            return (limit - available).takeIf { it >= Money.Zero }
+        }
+    }
+
     /** 仅银行账户支持可选开启信用卡授信额度。 */
     val hasCredit: Boolean
         get() = type == AccountType.BANK && creditLimit.minor > 0L

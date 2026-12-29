@@ -71,7 +71,7 @@ internal fun BudgetPage(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            LedgerPickerBar(state.ledgers, state.selectedLedgerId) {
+            LedgerScopePill(state.ledgers, state.selectedLedgerId) {
                 viewModel.selectMoreLedger(it)
             }
 

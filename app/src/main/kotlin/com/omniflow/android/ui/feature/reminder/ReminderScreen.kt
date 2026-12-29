@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reminder
 
+import androidx.compose.foundation.layout.heightIn
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import android.Manifest
 import android.content.pm.PackageManager
@@ -53,7 +54,6 @@ import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Reminder
-import com.omniflow.core.domain.model.ReminderScheduleKind
 import kotlinx.datetime.Clock
 import kotlinx.datetime.toLocalDateTime
 
@@ -201,12 +201,9 @@ internal fun ReminderScreen(
                     item(key = "active_timeline_list") {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             activeReminders.forEachIndexed { index, reminder ->
-                                val day = reminder.schedule.dayOfMonth ?: 1
-                                val isOverdue = reminder.schedule.kind == ReminderScheduleKind.FIXED_REPAYMENT_DAY && day < today.dayOfMonth
 
                                 TimelineReminderItem(
                                     reminder = reminder,
-                                    isOverdue = isOverdue,
                                     isFirst = index == 0,
                                     isLast = index == activeReminders.lastIndex,
                                     onClick = { editing = reminder },
@@ -235,12 +232,13 @@ internal fun ReminderScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { pausedExpanded = !pausedExpanded }
+                                    .heightIn(min = 48.dp)
                                     .padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "已停用提醒",
+                                    text = "已停用提醒 (${pausedReminders.size})",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -256,7 +254,6 @@ internal fun ReminderScreen(
                                     pausedReminders.forEachIndexed { index, reminder ->
                                         TimelineReminderItem(
                                             reminder = reminder,
-                                            isOverdue = false,
                                             isFirst = index == 0,
                                             isLast = index == pausedReminders.lastIndex,
                                             isMuted = true,

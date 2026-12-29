@@ -6,6 +6,16 @@ import kotlin.test.assertTrue
 
 class AccountAggregatesTest {
 
+    @Test
+    fun creditDebtRequiresValidLimits() {
+        val limit = Money(500)
+        assertEquals(null, Account.creditDebtOrNull(limit, Money(501)))
+        assertEquals(null, Account.creditDebtOrNull(limit, null))
+        assertEquals(null, Account.creditDebtOrNull(Money.Zero, Money.Zero))
+        assertEquals(Money.Zero, Account.creditDebtOrNull(limit, limit))
+        assertEquals(Money(300), Account.creditDebtOrNull(limit, Money(200)))
+    }
+
     private fun createTestAccount(
         id: String,
         name: String,

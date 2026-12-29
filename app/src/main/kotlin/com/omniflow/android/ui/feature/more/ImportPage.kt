@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import android.provider.OpenableColumns
 import android.net.Uri
@@ -26,14 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.ImportPreviewSection
-import com.omniflow.android.ui.LedgerPickerBar
+import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.PendingImportFile
@@ -77,6 +73,7 @@ import kotlinx.coroutines.withContext
  * 全面开放 core 已实现的全部解析器（支付平台 / 银行 PDF & Excel），
  * 并支持 OpenMultipleDocuments 多文件批量队列导入。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ImportPage(
     state: MoreUiState,
@@ -169,7 +166,7 @@ fun ImportPage(
                         onClick = { selectionMode = false },
                         shape = OmniShapeTokens.button,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp),
+                        modifier = Modifier.height(48.dp),
                     ) {
                         Text("完成", style = MaterialTheme.typography.labelLarge)
                     }
@@ -214,63 +211,29 @@ fun ImportPage(
                                 }
                             }
                         }
-                        DropdownMenu(
-                            expanded = showPreviewMenu,
-                            onDismissRequest = { showPreviewMenu = false },
-                            shape = OmniShapeTokens.medium,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("重新 AI 分类") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                enabled = !state.isImporting && !state.isResuggestingAi,
-                                onClick = {
-                                    showPreviewMenu = false
-                                    viewModel.resuggestImport()
-                                },
-                            )
-                            if (state.importBatchTotal > 1) {
-                                DropdownMenuItem(
-                                    text = { Text("跳过当前文件") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.SkipNext,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    enabled = !state.isImporting && !state.isResuggestingAi,
-                                    onClick = {
-                                        showPreviewMenu = false
-                                        viewModel.skipCurrentQueuedImport()
-                                    },
-                                )
+                        if (showPreviewMenu) {
+                            OmniSheetScaffold(
+                                title = "更多操作",
+                                onDismiss = { showPreviewMenu = false },
+                            ) {
+                                val enabled = !state.isImporting && !state.isResuggestingAi
+                                FilledTonalButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = enabled,
+                                    onClick = { showPreviewMenu = false; viewModel.resuggestImport() },
+                                ) { Text("重新 AI 分类") }
+                                if (state.importBatchTotal > 1) {
+                                    FilledTonalButton(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = enabled,
+                                        onClick = { showPreviewMenu = false; viewModel.skipCurrentQueuedImport() },
+                                    ) { Text("跳过当前文件") }
+                                }
+                                TextButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { showPreviewMenu = false; showAbandonDialog = true },
+                                ) { Text("放弃本次导入", color = MaterialTheme.colorScheme.error) }
                             }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "放弃本次导入",
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showPreviewMenu = false
-                                    showAbandonDialog = true
-                                },
-                            )
                         }
                     }
                 }
@@ -358,7 +321,7 @@ fun ImportPage(
                                     verticalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
                                     item {
-                                        LedgerPickerBar(
+                                        LedgerScopePill(
                                             ledgers = state.ledgers,
                                             selectedId = ledgerId,
                                             contentPadding = PaddingValues(0.dp),

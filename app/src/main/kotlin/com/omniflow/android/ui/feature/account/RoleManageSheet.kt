@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
+import androidx.compose.foundation.layout.heightIn
 import com.omniflow.android.ui.OmniTextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.FlowRow
@@ -126,7 +128,7 @@ internal fun RoleFilterRow(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -164,7 +166,7 @@ private fun RolePill(
         },
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -227,36 +229,34 @@ internal fun RoleManageSheet(
                 )
             }
 
-            roles.forEach { role ->
-                Surface(
-                    shape = OmniShapeTokens.mediumSmall,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RoleBadge(roleId = role.id, roleName = role.name)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = { renamingRole = role }) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "重命名",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (roles.size > 1) {
-                            IconButton(onClick = { deletingRole = role }) {
+            OmniSettingsGroup {
+                roles.forEach { role ->
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RoleBadge(roleId = role.id, roleName = role.name)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { renamingRole = role }) {
                                 Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = "删除",
-                                    tint = MaterialTheme.colorScheme.error,
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "重命名",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
+                            }
+                            if (roles.size > 1) {
+                                IconButton(onClick = { deletingRole = role }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = "删除",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -271,6 +271,7 @@ internal fun RoleManageSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
+                    shape = OmniShapeTokens.textField,
                     value = newRoleName,
                     onValueChange = { newRoleName = it },
                     label = { Text("新增角色名称") },

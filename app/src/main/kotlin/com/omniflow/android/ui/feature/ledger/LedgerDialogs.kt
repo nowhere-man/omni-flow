@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.ledger
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +69,7 @@ internal fun LedgerSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.width(110.dp)) {
+            Box(modifier = Modifier.width(110.dp).clip(OmniShapeTokens.medium).clickable { showCoverStudio = true }) {
                 LedgerCoverPreview(
                     name = name.ifBlank { "新账本" },
                     coverKey = coverKey,

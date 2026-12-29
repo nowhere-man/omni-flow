@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
@@ -58,6 +59,23 @@ import com.omniflow.core.parser.ImportFormat
  * 账本选择药丸。首页、统计、记账页都是「账本单独占一行」，
  * 三个页面共用同一个控件，样式和点击区域才不会各写一套。
  */
+@Composable
+internal fun LedgerScopePill(
+    ledgers: List<Ledger>,
+    selectedId: String?,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+    onSelected: (String) -> Unit,
+) {
+    LedgerScopePill(
+        label = ledgers.find { it.id == selectedId }?.name ?: "选择账本",
+        ledgers = ledgers,
+        onAll = null,
+        onSelected = { onSelected(it.id) },
+        modifier = Modifier.padding(contentPadding),
+        selectedLedgerId = selectedId,
+    )
+}
+
 @Composable
 internal fun LedgerScopePill(
     label: String,

@@ -51,7 +51,8 @@ internal fun <T> ReorderableColumn(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val hapticEnabled = LocalOmniHapticEnabled.current
-    val slotHeight = rowHeight + spacing
+    val itemHeight = rowHeight * density.fontScale.coerceAtLeast(1f)
+    val slotHeight = itemHeight + spacing
     val slotHeightPx = with(density) { slotHeight.toPx() }
     var ordered by remember { mutableStateOf(items) }
     val currentItems by rememberUpdatedState(items)
@@ -76,7 +77,7 @@ internal fun <T> ReorderableColumn(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(rowHeight)
+                        .height(itemHeight)
                         .offset { if (dragging) IntOffset(0, target.y + dragOffset.roundToInt()) else animatedTarget }
                         .zIndex(if (dragging) 2f else 0f)
                         .graphicsLayer {

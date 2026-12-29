@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.ledger
 
+import androidx.compose.material3.TextButton
+import com.omniflow.android.ui.IconPickerGrid
+import com.omniflow.android.ui.designsystem.tokens.CategoryIconOptions
 import androidx.compose.foundation.layout.FlowRow
 import android.graphics.Bitmap
 import android.net.Uri
@@ -12,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,7 +31,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.ledgerCoverGradient
 import com.omniflow.core.domain.model.LedgerCoverSpec
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +144,12 @@ fun LedgerCoverStudioSheet(
                 Spacer(Modifier.width(6.dp))
                 Text("从相册选取")
             }
+            if (draft != null || parsed !is LedgerCoverSpec.Preset) {
+                TextButton(onClick = {
+                    draft = null
+                    currentKey = LedgerCoverSpec.fallback(ledgerId).encode()
+                }) { Text("移除照片") }
+            }
 
             Spacer(Modifier.height(OmniSpacingTokens.medium))
 
@@ -234,47 +240,13 @@ fun LedgerCoverStudioSheet(
             )
             Spacer(Modifier.height(OmniSpacingTokens.small))
 
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LedgerCoverSpec.PresetIcons.chunked(5).forEach { rowIcons ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowIcons.forEach { iKey ->
-                            val isSelected = parsed is LedgerCoverSpec.Preset && selectedIcon == iKey
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier.size(48.dp),
-                                    onClick = {
-                                            selectedIcon = iKey
-                                            draft = null
-                                            currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()
-                                        },
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = getCategoryIcon(iKey),
-                                            contentDescription = null,
-                                            tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        repeat(5 - rowIcons.size) {
-                            Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
+            IconPickerGrid(
+                options = CategoryIconOptions.filter { it.key in LedgerCoverSpec.PresetIcons },
+                selectedKey = selectedIcon,
+            ) { key ->
+                selectedIcon = key
+                draft = null
+                currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, key).encode()
             }
         }
     }

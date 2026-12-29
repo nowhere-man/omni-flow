@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.LedgerPickerBar
+import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -78,7 +78,7 @@ internal fun TagScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            LedgerPickerBar(state.ledgers, state.selectedLedgerId) {
+            LedgerScopePill(state.ledgers, state.selectedLedgerId) {
                 viewModel.selectMoreLedger(it)
             }
 
@@ -142,15 +142,13 @@ internal fun TagScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            activeTags.forEachIndexed { index, tag ->
-                                val colorKey = pastelKeys[index % pastelKeys.size]
+                            activeTags.forEach { tag ->
+                                val colorKey = pastelKeys[tag.id.hashCode().mod(pastelKeys.size)]
                                 val badgeColors = categoryBadgeColors(colorKey)
-                                val isProminent = (index % 3 == 0)
 
                                 TagCapsuleChip(
                                     tag = tag,
                                     badgeColors = badgeColors,
-                                    isProminent = isProminent,
                                     onClick = { editing = tag },
                                 )
                             }
@@ -189,7 +187,6 @@ internal fun TagScreen(
 private fun TagCapsuleChip(
     tag: Tag,
     badgeColors: com.omniflow.android.ui.designsystem.tokens.CategoryBadgeColors,
-    isProminent: Boolean,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -197,34 +194,34 @@ private fun TagCapsuleChip(
         shape = CircleShape,
         color = badgeColors.container,
         border = BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.16f)),
-        modifier = Modifier.height(if (isProminent) 38.dp else 32.dp),
+        modifier = Modifier.height(48.dp),
     ) {
         Row(
             modifier = Modifier.padding(
-                start = if (isProminent) 8.dp else 6.dp,
-                end = if (isProminent) 14.dp else 11.dp,
+                start = 6.dp,
+                end = 11.dp,
             ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (isProminent) 22.dp else 18.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
                     .background(badgeColors.content.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "#",
-                    style = if (isProminent) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = badgeColors.content,
                 )
             }
             Text(
                 text = tag.name,
-                style = if (isProminent) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isProminent) FontWeight.SemiBold else FontWeight.Medium,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = badgeColors.content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -241,7 +238,7 @@ private fun DashedNewTagChip(
     val strokeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
     Box(
         modifier = modifier
-            .height(38.dp)
+            .height(48.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f))
             .clickable(onClick = onClick)
@@ -308,7 +305,7 @@ private fun TagEditSheet(
                 label = { Text("标签名称") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = OmniShapeTokens.mediumSmall,
+                shape = OmniShapeTokens.textField,
             )
 
             if (tag != null) {

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.rule
 
+import androidx.compose.material3.Text
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.LedgerPickerBar
+import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.ReorderableColumn
@@ -64,7 +65,7 @@ fun RuleScreen(
                     },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -84,7 +85,7 @@ fun RuleScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            LedgerPickerBar(
+            LedgerScopePill(
                 ledgers = state.ledgers,
                 selectedId = ledgerId,
                 contentPadding = PaddingValues(0.dp),
@@ -92,6 +93,7 @@ fun RuleScreen(
                 viewModel.selectMoreLedger(it)
             }
 
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (orderedRules.isEmpty()) {
                 OmniEmptyState(
                     status = "暂无自动规则",
@@ -118,6 +120,7 @@ fun RuleScreen(
                     ) { rule, dragging ->
                         RuleSentenceCard(
                             rule = rule,
+                            rank = orderedRules.indexOf(rule) + 1,
                             categories = state.categories,
                             dragging = dragging,
                             onEdit = {

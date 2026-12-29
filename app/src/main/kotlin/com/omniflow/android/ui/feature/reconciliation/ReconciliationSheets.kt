@@ -1,7 +1,8 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.OmniTextField
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,16 +22,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,7 +86,6 @@ internal fun AccountAuditSheet(
     val existing = existingItemsByAccountId[account.id]
     val hasCredit = account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
-    val isBank = account.type == AccountType.BANK
 
     // Pre-fill from existing snapshot entry if present, otherwise from live account
     val initialAvail = existing?.entry?.availableLimit ?: account.availableLimit ?: account.creditLimit
@@ -105,10 +101,28 @@ internal fun AccountAuditSheet(
     var plText by remember(account.id, currentIndex) { mutableStateOf(initialPl.toDecimal()) }
 
     val isLast = currentIndex >= accounts.lastIndex
+    val balance = if (balanceText.isBlank() && hasCredit) Money.Zero else balanceText.toMoneyOrNull()
+    val available = if (hasCredit) availText.toMoneyOrNull() else null
+    val profit = if (isInvest && plText.isNotBlank()) plText.toMoneyOrNull() else Money.Zero
+    val debt = if (hasCredit) Account.creditDebtOrNull(account.creditLimit, available) else Money.Zero
+    val invalidLimit = debt == null
+
 
     OmniSheetScaffold(
         title = if (isBatchMode) "逐项核对 ($period)" else "核对账户 ($period)",
         onDismiss = onDismiss,
+        saveEnabled = balance != null && profit != null && !invalidLimit,
+        saveText = when {
+            !isBatchMode -> "确认保存"
+            isLast -> "保存并完成"
+            else -> "保存并下一项"
+        },
+        onSave = {
+            if (balance != null && profit != null && !invalidLimit) {
+                onSaveAccount(account.id, balance, available, profit)
+                if (isLast) onDismiss() else currentIndex++
+            }
+        },
         trailingAction = {
             if (isBatchMode) {
                 Surface(
@@ -127,6 +141,10 @@ internal fun AccountAuditSheet(
         },
     ) {
         if (isBatchMode) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { currentIndex-- }, enabled = currentIndex > 0) { Text("上一项") }
+                if (!isLast) TextButton(onClick = { currentIndex++ }) { Text("跳过") }
+            }
             LinearProgressIndicator(
                 progress = { (currentIndex + 1).toFloat() / accounts.size.toFloat() },
                 modifier = Modifier
@@ -182,81 +200,65 @@ internal fun AccountAuditSheet(
         }
 
         if (isInvest) {
-            OutlinedTextField(
+            OmniTextField(
                 value = balanceText,
+                isError = balance == null,
                 onValueChange = { balanceText = it },
-                label = { Text("当前持仓总市值（元）") },
-                placeholder = { Text("0.00") },
-                singleLine = true,
+                label = "当前持仓总市值（元）",
+                placeholder = "0.00",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            OmniTextField(
                 value = plText,
+                isError = profit == null,
                 onValueChange = { plText = it },
-                label = { Text("累计盈亏（元，可选）") },
-                placeholder = { Text("0.00") },
-                singleLine = true,
+                label = "累计盈亏（元，可选）",
+                placeholder = "0.00",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            OutlinedTextField(
+            OmniTextField(
                 value = balanceText,
+                isError = balance == null,
                 onValueChange = { balanceText = it },
-                label = { Text(if (hasCredit) "储蓄期末余额（元，无储蓄留空）" else "期末余额（元）") },
-                placeholder = { Text("0.00") },
-                singleLine = true,
+                label = if (hasCredit) "储蓄期末余额（元，无储蓄留空）" else "期末余额（元）",
+                placeholder = "0.00",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        if (isBank && hasCredit) {
+        if (hasCredit) {
             Text(
                 text = "信用卡授信总额度：${account.creditLimit.asRmb()}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            OutlinedTextField(
+            OmniTextField(
                 value = availText,
+                isError = invalidLimit,
+                supportingText = if (invalidLimit && available != null) "可用额度不能超过总额度" else null,
                 onValueChange = { availText = it },
-                label = { Text("信用卡当前可用额度（元）") },
-                placeholder = { Text("如 10000.00") },
-                singleLine = true,
+                label = "信用卡当前可用额度（元）",
+                placeholder = "如 10000.00",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
                 modifier = Modifier.fillMaxWidth(),
             )
-            val avail = availText.toMoneyOrNull()
-            if (avail != null) {
-                val debtMinor = (account.creditLimit.minor - avail.minor).coerceAtLeast(0L)
+            if (debt != null) {
                 Text(
-                    text = "自动计算本期欠款：${Money(debtMinor).asRmb()}",
+                    text = "自动计算本期欠款：${debt.asRmb()}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (debtMinor > 0) expenseColor() else incomeColor(),
+                    color = if (debt > Money.Zero) expenseColor() else incomeColor(),
                 )
             }
         }
 
         // Real-time delta preview against previous period
-        val previewDeposit = if (balanceText.trim().isEmpty()) Money.Zero else balanceText.toMoneyOrNull()
-        val previewDebtMinor = if (isBank && hasCredit) {
-            val a = availText.toMoneyOrNull()
-            if (a != null) (account.creditLimit.minor - a.minor).coerceAtLeast(0L) else null
-        } else {
-            0L
-        }
-        val previewNet: Money? = if (previewDeposit != null && previewDebtMinor != null) {
-            Money(previewDeposit.minor - previewDebtMinor)
-        } else {
-            null
-        }
+        val previewNet = if (balance != null && debt != null) balance - debt else null
         val prevNet = existing?.previousNetValue
         if (previewNet != null && prevNet != null) {
             val delta = previewNet - prevNet
@@ -269,59 +271,7 @@ internal fun AccountAuditSheet(
             )
         }
 
-        // Custom footer action bar supporting sequential "保存并下一项"
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isBatchMode && !isLast) {
-                TextButton(
-                    onClick = { currentIndex++ },
-                    shape = OmniShapeTokens.button,
-                ) {
-                    Text("跳过")
-                }
-                Spacer(Modifier.width(8.dp))
-            } else {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = OmniShapeTokens.button,
-                ) {
-                    Text("取消")
-                }
-                Spacer(Modifier.width(8.dp))
-            }
 
-            Button(
-                onClick = {
-                    val bal = balanceText.toMoneyOrNull() ?: Money.Zero
-                    val avail = if (isBank && hasCredit) {
-                        availText.toMoneyOrNull() ?: account.creditLimit
-                    } else {
-                        null
-                    }
-                    val pl = if (isInvest) plText.toMoneyOrNull() ?: Money.Zero else Money.Zero
-                    onSaveAccount(account.id, bal, avail, pl)
-                    if (isBatchMode && !isLast) {
-                        currentIndex++
-                    } else {
-                        onDismiss()
-                    }
-                },
-                shape = OmniShapeTokens.button,
-            ) {
-                Text(
-                    when {
-                        isBatchMode && !isLast -> "保存并下一项"
-                        isBatchMode -> "保存并完成"
-                        else -> "确认保存"
-                    },
-                )
-            }
-        }
     }
 }
 
@@ -351,6 +301,7 @@ internal fun MonthlyIncomeSheet(
 
     OmniSheetScaffold(
         title = "$period 收入",
+        saveEnabled = incomeInputs.values.all { it.isBlank() || it.toMoneyOrNull() != null },
         onDismiss = onDismiss,
         onSave = {
             val result = buildMap {
@@ -368,7 +319,7 @@ internal fun MonthlyIncomeSheet(
         if (roles.isNotEmpty()) {
             Surface(
                 shape = OmniShapeTokens.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -407,7 +358,7 @@ internal fun MonthlyIncomeSheet(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp),
                                     )
                                 }
                             }
@@ -418,13 +369,12 @@ internal fun MonthlyIncomeSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
+                        OmniTextField(
                             value = quickAddText,
                             onValueChange = { quickAddText = it },
-                            placeholder = { Text("输入单笔金额，可多次累加") },
-                            singleLine = true,
+                            label = "输入单笔金额，可多次累加",
+                            isError = quickAddText.isNotBlank() && quickAddText.toMoneyOrNull() == null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            shape = OmniShapeTokens.textField,
                             modifier = Modifier.weight(1f),
                         )
                         val delta = quickAddText.toMoneyOrNull()
@@ -436,7 +386,7 @@ internal fun MonthlyIncomeSheet(
                                     quickAddText = ""
                                 }
                             },
-                            enabled = delta != null && delta.minor > 0L,
+                            enabled = delta != null && delta.minor > 0L && incomeInputs[quickRoleId]?.let { it.isBlank() || it.toMoneyOrNull() != null } == true,
                             shape = OmniShapeTokens.button,
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -507,17 +457,14 @@ internal fun MonthlyIncomeSheet(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
         roles.forEach { role ->
-            OutlinedTextField(
+            OmniTextField(
                 value = incomeInputs[role.id].orEmpty(),
+                isError = incomeInputs[role.id]?.let { it.isNotBlank() && it.toMoneyOrNull() == null } == true,
                 onValueChange = { incomeInputs[role.id] = it },
-                label = { Text("${role.name} 本月总收入（元）") },
-                placeholder = { Text("0.00") },
-                singleLine = true,
+                label = "${role.name} 本月总收入（元）",
+                placeholder = "0.00",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -541,6 +488,9 @@ internal fun PeriodPickerSheet(
 
     OmniSheetScaffold(
         title = "选择对账月份",
+        trailingAction = {
+            TextButton(onClick = { onSelectPeriod(currentPeriod); onDismiss() }) { Text("本月") }
+        },
         onDismiss = onDismiss,
     ) {
         Row(
@@ -590,8 +540,8 @@ internal fun PeriodPickerSheet(
                             color = bgColor,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
-                                .clickable {
+                                .height(48.dp),
+                            onClick = {
                                     onSelectPeriod(period)
                                     onDismiss()
                                 },

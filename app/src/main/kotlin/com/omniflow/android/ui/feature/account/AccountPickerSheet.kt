@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.account
 
+import androidx.compose.foundation.layout.heightIn
+import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +58,10 @@ fun AccountPickerSheet(
         cancelText = "取消",
         onCancel = onDismiss,
     ) {
+        if (accounts.isEmpty() && onSelectAll == null) {
+            OmniEmptyState(message = "暂无账户")
+            return@OmniSheetScaffold
+        }
         val effectiveRoles = AccountAggregator.resolveEffectiveRoles(
             roles = roles.ifEmpty { AccountRole.DefaultRoles },
             referencedRoleIds = accounts.mapTo(mutableSetOf()) { it.ownerRole },
@@ -195,7 +200,7 @@ private fun SelectableAccountCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp)
+            .heightIn(min = 68.dp)
             .clip(shape)
             .background(gradient)
             .border(
@@ -207,7 +212,7 @@ private fun SelectableAccountCard(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart),
+            modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(end = if (selected) 18.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -251,7 +256,7 @@ private fun AllAccountsPickerCard(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(68.dp),
+            .heightIn(min = 68.dp),
         shape = shape,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
         border = if (selected) {
@@ -266,7 +271,7 @@ private fun AllAccountsPickerCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart),
+                modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart).padding(end = if (selected) 18.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

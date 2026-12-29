@@ -1,5 +1,10 @@
 package com.omniflow.android.ui.feature.reminder
 
+import com.omniflow.android.ui.OmniTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
@@ -11,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
@@ -23,9 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.ValueMenu
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.label
 import com.omniflow.android.ui.toDecimal
 import com.omniflow.android.ui.toMoneyOrNull
@@ -67,35 +69,41 @@ internal fun ReminderEditSheet(
         )
     }
 
+    val amount = amountText.toMoneyOrNull()
+    val invalidAmount = amountText.isNotBlank() && (amount == null || amount < Money.Zero)
+    val needsDay = kind != ReminderScheduleKind.DAILY && kind != ReminderScheduleKind.WEEKLY
+    val invalidDay = needsDay && day.toIntOrNull() !in 1..31
+    val invalidOffset = kind == ReminderScheduleKind.DAYS_AFTER_STATEMENT && (daysAfter.toIntOrNull() ?: -1) < 0
+
     OmniSheetScaffold(
         title = if (reminder == null) "新建提醒" else "编辑提醒",
         onDismiss = onDismiss,
         saveText = "保存",
-        saveEnabled = name.isNotBlank(),
+        saveEnabled = name.isNotBlank() && !invalidAmount && !invalidDay && !invalidOffset,
         onSave = {
             val schedule = when (kind) {
                 ReminderScheduleKind.FIXED_REPAYMENT_DAY,
                 ReminderScheduleKind.MONTHLY -> ReminderSchedule(
                     kind = kind,
-                    dayOfMonth = day.toIntOrNull()?.coerceIn(1, 31) ?: 1,
+                    dayOfMonth = day.toInt(),
                 )
                 ReminderScheduleKind.DAYS_AFTER_STATEMENT -> ReminderSchedule(
                     kind = kind,
-                    dayOfMonth = day.toIntOrNull()?.coerceIn(1, 31) ?: 1,
-                    daysAfter = daysAfter.toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                    dayOfMonth = day.toInt(),
+                    daysAfter = daysAfter.toInt(),
                 )
                 ReminderScheduleKind.WEEKLY -> ReminderSchedule(
                     kind = kind,
-                    dayOfWeek = weekday.toIntOrNull()?.coerceIn(1, 7) ?: 1,
+                    dayOfWeek = weekday.toInt(),
                 )
                 ReminderScheduleKind.YEARLY -> ReminderSchedule(
                     kind = kind,
-                    month = month.toIntOrNull()?.coerceIn(1, 12) ?: 1,
-                    dayOfMonth = day.toIntOrNull()?.coerceIn(1, 31) ?: 1,
+                    month = month.toInt(),
+                    dayOfMonth = day.toInt(),
                 )
                 ReminderScheduleKind.DAILY -> ReminderSchedule(kind = kind)
             }
-            onSave(type, name.trim(), amountText.toMoneyOrNull(), schedule, paused)
+            onSave(type, name.trim(), amount, schedule, paused)
         },
     ) {
         Column(
@@ -126,90 +134,54 @@ internal fun ReminderEditSheet(
                 )
             }
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("提醒名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = OmniShapeTokens.mediumSmall,
+            OmniTextField(name, { name = it }, "提醒名称")
+            OmniTextField(
+                amountText, { amountText = it }, "预估金额（可选）",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                isError = invalidAmount,
             )
-
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it },
-                label = { Text("预估金额（可选）") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = OmniShapeTokens.mediumSmall,
-            )
-
-            ValueMenu(
-                label = "频率：${kind.label}",
-                values = kinds,
-                valueLabel = ReminderScheduleKind::label,
-                onSelected = { kind = it },
-            )
-
-            when (kind) {
-                ReminderScheduleKind.FIXED_REPAYMENT_DAY,
-                ReminderScheduleKind.MONTHLY -> {
-                    OutlinedTextField(
-                        value = day,
-                        onValueChange = { day = it },
-                        label = { Text("每月几号（1-31）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                kinds.forEach { option ->
+                    FilterChip(
+                        selected = kind == option,
+                        onClick = { kind = option },
+                        label = { Text(option.label) },
                     )
                 }
-                ReminderScheduleKind.DAYS_AFTER_STATEMENT -> {
-                    OutlinedTextField(
-                        value = day,
-                        onValueChange = { day = it },
-                        label = { Text("账单日（1-31）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
-                    OutlinedTextField(
-                        value = daysAfter,
-                        onValueChange = { daysAfter = it },
-                        label = { Text("账单日后几天") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
+            }
+            if (kind == ReminderScheduleKind.WEEKLY || kind == ReminderScheduleKind.YEARLY) {
+                val weekly = kind == ReminderScheduleKind.WEEKLY
+                val options = if (weekly) listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+                    else (1..12).map { "${it}月" }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    options.forEachIndexed { index, label ->
+                        val value = (index + 1).toString()
+                        FilterChip(
+                            selected = value == if (weekly) weekday else month,
+                            onClick = { if (weekly) weekday = value else month = value },
+                            label = { Text(label) },
+                        )
+                    }
                 }
-                ReminderScheduleKind.WEEKLY -> {
-                    OutlinedTextField(
-                        value = weekday,
-                        onValueChange = { weekday = it },
-                        label = { Text("周几（1=周一 … 7=周日）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
-                }
-                ReminderScheduleKind.YEARLY -> {
-                    OutlinedTextField(
-                        value = month,
-                        onValueChange = { month = it },
-                        label = { Text("几月（1-12）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
-                    OutlinedTextField(
-                        value = day,
-                        onValueChange = { day = it },
-                        label = { Text("几号（1-31）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
-                }
-                ReminderScheduleKind.DAILY -> Unit
+            }
+            if (needsDay) {
+                OmniTextField(
+                    day, { day = it },
+                    when (kind) {
+                        ReminderScheduleKind.YEARLY -> "几号（1-31）"
+                        ReminderScheduleKind.DAYS_AFTER_STATEMENT -> "账单日（1-31）"
+                        else -> "每月几号（1-31）"
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = invalidDay,
+                )
+            }
+            if (kind == ReminderScheduleKind.DAYS_AFTER_STATEMENT) {
+                OmniTextField(
+                    daysAfter, { daysAfter = it }, "账单日后几天",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = invalidOffset,
+                )
             }
 
             Row(

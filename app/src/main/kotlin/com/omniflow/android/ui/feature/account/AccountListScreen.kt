@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -139,17 +140,6 @@ internal fun AccountListScreen(
                     )
                 }
             } else {
-                if (includedAccounts.size > 1) {
-                    item(key = "drag_hint") {
-                        Text(
-                            text = "长按账户卡片可拖动调整排序",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            modifier = Modifier.padding(start = 4.dp),
-                        )
-                    }
-                }
-
                 roleSections.forEachIndexed { sectionIndex, section ->
                     val isCollapsed = isAllRolesView && section.role.id in collapsedRoles
                     item(key = "role_section_${section.role.id}") {
@@ -259,7 +249,7 @@ internal fun AccountListScreen(
                 }
 
                 item(key = "dashed_add") {
-                    DashedNewAccountCard(onClick = { showNewAccountSheet = true })
+                    OmniDashedAddCard(label = "新建账户", onClick = { showNewAccountSheet = true })
                 }
             }
         }

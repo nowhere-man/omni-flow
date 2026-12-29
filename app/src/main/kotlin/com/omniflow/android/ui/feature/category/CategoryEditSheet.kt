@@ -1,13 +1,11 @@
 package com.omniflow.android.ui.feature.category
 
+import com.omniflow.android.ui.IconPickerGrid
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.foundation.layout.width
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -146,7 +141,7 @@ internal fun CategoryEditSheet(
                 label = { Text(if (isPrimary) "分类名称" else "二级分类名称") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = OmniShapeTokens.mediumSmall,
+                shape = OmniShapeTokens.textField,
             )
 
             if (isPrimary) {
@@ -155,39 +150,7 @@ internal fun CategoryEditSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(5),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(CategoryIconOptions) { option ->
-                        val isSelected = icon == option.key
-                        val optionColors = categoryBadgeColors(option.key)
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(OmniShapeTokens.medium)
-                                .background(if (isSelected) optionColors.container else MaterialTheme.colorScheme.surfaceContainerLow)
-                                .border(
-                                    width = if (isSelected) 2.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                    shape = OmniShapeTokens.medium,
-                                )
-                                .clickable { icon = option.key },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = getCategoryIcon(option.key),
-                                contentDescription = option.label,
-                                tint = if (isSelected) optionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                    }
-                }
+                IconPickerGrid(CategoryIconOptions, icon) { icon = it }
             }
 
             if (category != null) {

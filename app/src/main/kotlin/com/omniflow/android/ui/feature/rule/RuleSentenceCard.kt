@@ -50,6 +50,7 @@ import com.omniflow.core.domain.model.TransactionType
 @Composable
 internal fun RuleSentenceCard(
     rule: Rule,
+    rank: Int,
     categories: List<Category>,
     dragging: Boolean,
     onEdit: () -> Unit,
@@ -111,7 +112,7 @@ internal fun RuleSentenceCard(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
-                    text = rule.name,
+                    text = "#$rank  ${rule.name}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -152,7 +153,7 @@ internal fun RuleSentenceCard(
             Icon(
                 Icons.Default.DragHandle,
                 contentDescription = "拖拽排序",
-                tint = MaterialTheme.colorScheme.outlineVariant,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }

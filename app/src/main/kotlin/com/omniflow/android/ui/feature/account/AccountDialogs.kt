@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.account
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -85,6 +86,7 @@ internal fun AccountSheet(
                 ?: AccountRole.DEFAULT_HUSBAND_ID,
         )
     }
+    var iconChosen by remember(account) { mutableStateOf(account != null) }
     var icon by remember(account) {
         val matchedBrand = account?.let { BrandIcons.findBrandOption(it.iconKey, it.name)?.key }
         mutableStateOf(matchedBrand ?: "brand_wallet")
@@ -145,7 +147,10 @@ internal fun AccountSheet(
             } else {
                 creditLimitError = null
             }
-            if (useCredit && trimmedAvail.isNotEmpty() && parsedAvail == null) {
+            if (useCredit && parsedAvail != null && parsedLimit != null && parsedLimit > Money.Zero && Account.creditDebtOrNull(parsedLimit, parsedAvail) == null) {
+                availableLimitError = "可用额度不能超过总额度"
+                hasError = true
+            } else if (useCredit && trimmedAvail.isNotEmpty() && parsedAvail == null) {
                 availableLimitError = "请输入有效可用额度，最多两位小数"
                 hasError = true
             } else {
@@ -168,7 +173,10 @@ internal fun AccountSheet(
         },
         saveEnabled = name.isNotBlank(),
     ) {
-        OmniTextField(name, { name = it }, label = "账户名称", placeholder = "如 招商银行、支付宝")
+        OmniTextField(name, {
+            name = it
+            if (!iconChosen) icon = BrandIcons.findBrandOption(null, it)?.key ?: "brand_wallet"
+        }, label = "账户名称", placeholder = "如 招商银行、支付宝")
 
         Text("所属角色", style = MaterialTheme.typography.labelLarge)
         Row(
@@ -207,6 +215,7 @@ internal fun AccountSheet(
 
         OmniTextField(
             value = balance,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             onValueChange = { balance = it; balanceError = null },
             label = when (type) {
                 AccountType.BANK -> "储蓄余额（选填）"
@@ -264,6 +273,7 @@ internal fun AccountSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OmniTextField(
                         value = creditLimitStr,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         onValueChange = { creditLimitStr = it; creditLimitError = null },
                         label = "信用卡总授信额度",
                         placeholder = "如 100000.00",
@@ -272,6 +282,7 @@ internal fun AccountSheet(
                     )
                     OmniTextField(
                         value = availableLimitStr,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         onValueChange = { availableLimitStr = it; availableLimitError = null },
                         label = "当前可用额度（选填）",
                         placeholder = "留空默认满额可用（0 欠款）",
@@ -280,8 +291,7 @@ internal fun AccountSheet(
                     )
                     val lim = creditLimitStr.trim().toMoneyOrNull()
                     val avail = availableLimitStr.trim().toMoneyOrNull()
-                    if (lim != null && lim.minor > 0L && avail != null) {
-                        val computedDebt = Money((lim.minor - avail.minor).coerceAtLeast(0L))
+                    Account.creditDebtOrNull(lim, avail)?.let { computedDebt ->
                         Text(
                             text = "当前待还 = 总额度 - 可用额度：${computedDebt.asRmb()}",
                             style = MaterialTheme.typography.bodySmall,
@@ -294,7 +304,7 @@ internal fun AccountSheet(
         }
 
         Text("图标", style = MaterialTheme.typography.labelLarge)
-        BrandIconPickerGrid(selectedKey = icon, onSelect = { icon = it })
+        BrandIconPickerGrid(selectedKey = icon, onSelect = { icon = it; iconChosen = true })
 
         OmniTextField(note, { note = it }, label = "备注（可选）")
 
@@ -351,7 +361,7 @@ private fun BrandIconPickerGrid(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        BrandIcons.AccountBrandOptions.chunked(5).forEach { rowBrands ->
+        BrandIcons.AccountBrandOptions.chunked(4).forEach { rowBrands ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -397,7 +407,7 @@ private fun BrandIconPickerGrid(
                         }
                     }
                 }
-                repeat(5 - rowBrands.size) {
+                repeat(4 - rowBrands.size) {
                     Spacer(Modifier.weight(1f))
                 }
             }
@@ -423,86 +433,77 @@ internal fun CalibrateBalanceDialog(
     var balanceError by remember { mutableStateOf<String?>(null) }
     var availError by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = OmniShapeTokens.dialog,
-        title = {
+    OmniSheetScaffold(
+        title = when {
+            account.isCreditOnly -> "调整「${account.name}」可用额度"
+            hasCredit -> "调整「${account.name}」余额与额度"
+            else -> "调整「${account.name}」余额"
+        },
+        onDismiss = onDismiss,
+        saveText = "确认",
+        onSave = {
+            val parsedBal = if (showBalanceField) {
+                val t = balanceText.trim()
+                if (t.isEmpty()) Money.Zero else t.toMoneyOrNull()
+            } else {
+                Money.Zero
+            }
+            val parsedAvail = if (hasCredit) {
+                val t = availableText.trim()
+                if (t.isEmpty()) account.creditLimit else t.toMoneyOrNull()
+            } else {
+                null
+            }
+            if (showBalanceField && parsedBal == null) {
+                balanceError = "请输入有效余额"
+            } else if (hasCredit && parsedAvail == null) {
+                availError = "请输入有效可用额度"
+            } else if (parsedAvail != null && Account.creditDebtOrNull(account.creditLimit, parsedAvail) == null) {
+                availError = "可用额度不能超过总额度"
+            } else if (parsedBal != null) {
+                onConfirm(parsedBal, parsedAvail)
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                when {
-                    account.isCreditOnly -> "调整「${account.name}」可用额度"
-                    hasCredit -> "调整「${account.name}」余额与额度"
-                    else -> "调整「${account.name}」余额"
+                text = when {
+                    hasCredit -> "直接输入最新的实际金额，系统将同步更新账户余额与信用卡待还。"
+                    else -> "输入当前实际余额，系统将直接同步账户余额。"
                 },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = when {
-                        hasCredit -> "直接输入最新的实际金额，系统将同步更新账户余额与信用卡待还。"
-                        else -> "输入当前实际余额，系统将直接同步账户余额。"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (showBalanceField) {
+                OmniTextField(
+                    value = balanceText,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    onValueChange = { balanceText = it; balanceError = null },
+                    label = if (hasCredit) "当前储蓄余额" else "实际余额",
+                    placeholder = "0.00",
+                    supportingText = balanceError,
+                    isError = balanceError != null,
                 )
-                if (showBalanceField) {
-                    OmniTextField(
-                        value = balanceText,
-                        onValueChange = { balanceText = it; balanceError = null },
-                        label = if (hasCredit) "当前储蓄余额" else "实际余额",
-                        placeholder = "0.00",
-                        supportingText = balanceError,
-                        isError = balanceError != null,
+            }
+            if (hasCredit) {
+                OmniTextField(
+                    value = availableText,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    onValueChange = { availableText = it; availError = null },
+                    label = "信用卡当前可用额度",
+                    placeholder = account.creditLimit.toDecimal(),
+                    supportingText = availError,
+                    isError = availError != null,
+                )
+                val parsedAvail = availableText.trim().toMoneyOrNull()
+                Account.creditDebtOrNull(account.creditLimit, parsedAvail)?.let { debt ->
+                    Text(
+                        text = "授信总额 ${account.creditLimit.asRmb()} · 当前待还 ${debt.asRmb()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (debt.minor > 0L) expenseColor() else incomeColor(),
                     )
                 }
-                if (hasCredit) {
-                    OmniTextField(
-                        value = availableText,
-                        onValueChange = { availableText = it; availError = null },
-                        label = "信用卡当前可用额度",
-                        placeholder = account.creditLimit.toDecimal(),
-                        supportingText = availError,
-                        isError = availError != null,
-                    )
-                    val parsedAvail = availableText.trim().toMoneyOrNull()
-                    if (parsedAvail != null) {
-                        val debt = Money((account.creditLimit.minor - parsedAvail.minor).coerceAtLeast(0L))
-                        Text(
-                            text = "授信总额 ${account.creditLimit.asRmb()} · 当前待还 ${debt.asRmb()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (debt.minor > 0L) expenseColor() else incomeColor(),
-                        )
-                    }
-                }
             }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val parsedBal = if (showBalanceField) {
-                        val t = balanceText.trim()
-                        if (t.isEmpty()) Money.Zero else t.toMoneyOrNull()
-                    } else {
-                        Money.Zero
-                    }
-                    val parsedAvail = if (hasCredit) {
-                        val t = availableText.trim()
-                        if (t.isEmpty()) account.creditLimit else t.toMoneyOrNull()
-                    } else {
-                        null
-                    }
-                    if (showBalanceField && parsedBal == null) {
-                        balanceError = "请输入有效余额"
-                    } else if (hasCredit && parsedAvail == null) {
-                        availError = "请输入有效可用额度"
-                    } else if (parsedBal != null) {
-                        onConfirm(parsedBal, parsedAvail)
-                    }
-                },
-            ) {
-                Text("确认")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
+        }
+    }
 }

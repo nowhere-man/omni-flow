@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import androidx.compose.ui.platform.LocalConfiguration
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -57,7 +58,7 @@ fun LedgerCoverPickerSheet(
             if (onSelectAll != null) add(null)
             addAll(ledgers)
         }
-        val columns = 3
+        val columns = if (LocalConfiguration.current.screenWidthDp < 420) 2 else 3
         val rows = entries.chunked(columns)
 
         Column(

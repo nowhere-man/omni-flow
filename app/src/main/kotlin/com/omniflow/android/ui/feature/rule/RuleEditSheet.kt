@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.rule
 
+import androidx.compose.material3.FilterChip
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
@@ -25,10 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -123,7 +121,6 @@ internal fun RuleEditSheet(
     }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    var showSourceMenu by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
     fun commitKeywordInput() {
@@ -193,7 +190,7 @@ internal fun RuleEditSheet(
             )
             Surface(
                 shape = OmniShapeTokens.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -219,10 +216,6 @@ internal fun RuleEditSheet(
                         modifier = Modifier.padding(12.dp),
                     )
 
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
 
                     when (condition) {
                         RuleConditionType.COUNTERPARTY_CONTAINS,
@@ -274,28 +267,18 @@ internal fun RuleEditSheet(
                         }
 
                         RuleConditionType.TRANSACTION_SOURCE -> {
-                            RuleSelectorRow(
-                                label = "来源平台",
-                                value = ruleSourceLabel(conditionValue),
-                                onClick = { showSourceMenu = true },
-                                menu = {
-                                    DropdownMenu(
-                                        expanded = showSourceMenu,
-                                        onDismissRequest = { showSourceMenu = false },
-                                    ) {
-                                        RuleSourceOptions.forEach { (value, label) ->
-                                            DropdownMenuItem(
-                                                text = { Text(label) },
-                                                onClick = {
-                                                    conditionValue = value
-                                                    errorMessage = null
-                                                    showSourceMenu = false
-                                                },
-                                            )
-                                        }
-                                    }
-                                },
-                            )
+                            FlowRow(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                RuleSourceOptions.forEach { (value, label) ->
+                                    FilterChip(
+                                        selected = conditionValue == value,
+                                        onClick = { conditionValue = value; errorMessage = null },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -310,7 +293,7 @@ internal fun RuleEditSheet(
             )
             Surface(
                 shape = OmniShapeTokens.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -342,10 +325,6 @@ internal fun RuleEditSheet(
                     }
 
                     if (action == RuleActionType.SET_CATEGORY) {
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(horizontal = 14.dp),
-                        )
                         RuleCategorySelectorRow(
                             category = selectedCategory,
                             onClick = { showCategoryPicker = true },
@@ -567,51 +546,6 @@ private fun KeywordChipInputSection(
             style = OmniTypographyTokens.caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun RuleSelectorRow(
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-    menu: @Composable () -> Unit = {},
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Box {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Icon(
-                    imageVector = Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            menu()
-        }
     }
 }
 

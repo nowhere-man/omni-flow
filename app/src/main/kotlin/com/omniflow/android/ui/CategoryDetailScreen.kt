@@ -185,7 +185,7 @@ private fun CategoryDetailHeader(category: Category?, subcategories: List<Catego
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(category?.iconKey, size = 56)
+            CategoryIcon(category?.iconKey, size = 56)
             Spacer(Modifier.size(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(

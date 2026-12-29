@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.reminder
 
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CreditCard
+import com.omniflow.core.domain.model.ReminderType
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -154,7 +156,6 @@ internal fun ReminderCountdownHero(
 @Composable
 internal fun TimelineReminderItem(
     reminder: Reminder,
-    isOverdue: Boolean,
     isFirst: Boolean = true,
     isLast: Boolean = true,
     isMuted: Boolean = false,
@@ -163,7 +164,6 @@ internal fun TimelineReminderItem(
 ) {
     val nodeColor = when {
         isMuted -> MaterialTheme.colorScheme.outlineVariant
-        isOverdue -> expenseColor()
         else -> MaterialTheme.colorScheme.primary
     }
     val lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
@@ -239,7 +239,7 @@ internal fun TimelineReminderItem(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Default.NotificationsActive,
+                        imageVector = if (reminder.type == ReminderType.REPAYMENT) Icons.Default.CreditCard else Icons.Default.Autorenew,
                         contentDescription = null,
                         tint = if (isMuted) MaterialTheme.colorScheme.onSurfaceVariant else badgeColors.content,
                         modifier = Modifier.size(18.dp),

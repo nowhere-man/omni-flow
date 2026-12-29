@@ -19,14 +19,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -87,7 +85,7 @@ internal fun PrimaryCategoryTreeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .clickable(onClick = onOpen)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -168,7 +166,7 @@ internal fun PrimaryCategoryTreeCard(
                             shape = CircleShape,
                             color = badgeColors.container.copy(alpha = 0.72f),
                             border = BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.16f)),
-                            modifier = Modifier.height(34.dp),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 14.dp),
@@ -203,7 +201,7 @@ internal fun DashedNewChildChip(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 104.dp)
-            .height(34.dp)
+            .height(48.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f))
             .clickable(onClick = onClick)
@@ -226,51 +224,5 @@ internal fun DashedNewChildChip(
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary,
         )
-    }
-}
-
-@Composable
-internal fun DashedNewCategoryCard(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val strokeColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(60.dp)
-            .clip(OmniShapeTokens.medium)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRoundRect(
-                color = strokeColor,
-                style = Stroke(
-                    width = 1.5.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f),
-                ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
     }
 }

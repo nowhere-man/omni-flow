@@ -1,10 +1,11 @@
 package com.omniflow.android.ui.feature.account
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,15 +15,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -34,8 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -244,7 +240,8 @@ internal fun OmniBankCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(ACCOUNT_CARD_HEIGHT)
+            .heightIn(min = ACCOUNT_CARD_HEIGHT)
+            .alpha(alpha)
             .clip(OmniShapeTokens.medium)
             .background(cardGradient)
             .border(
@@ -252,7 +249,7 @@ internal fun OmniBankCard(
                 color = if (dragging) {
                     MaterialTheme.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f * alpha)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
                 },
                 shape = OmniShapeTokens.medium,
             )
@@ -338,50 +335,6 @@ internal fun OmniBankCard(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun DashedNewAccountCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val strokeColor = MaterialTheme.colorScheme.outlineVariant
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .clip(OmniShapeTokens.medium)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRoundRect(
-                color = strokeColor,
-                style = Stroke(
-                    width = 1.8.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f),
-                ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = "新建账户",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }

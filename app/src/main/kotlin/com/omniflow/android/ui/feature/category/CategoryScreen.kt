@@ -1,5 +1,10 @@
 package com.omniflow.android.ui.feature.category
 
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.Icons
+import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.LedgerPickerBar
+import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -52,18 +57,24 @@ internal fun CategoryScreen(
 
     OmniSubPageScaffold(
         title = "分类管理",
+        actions = {
+            IconButton(
+                onClick = { newParentId = null; showNew = true },
+                enabled = state.selectedLedgerId != null,
+            ) { Icon(Icons.Default.Add, "新建分类") }
+        },
         onBack = onBack,
         modifier = modifier,
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            LedgerPickerBar(state.ledgers, state.selectedLedgerId) {
+            LedgerScopePill(state.ledgers, state.selectedLedgerId) {
                 viewModel.selectMoreLedger(it)
             }
 
             // Segmented switch for Expense / Income with semantic tint
-            OmniChoiceRow(Modifier.fillMaxWidth()) {
+            OmniChoiceRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 OmniChoice(
                     selected = type == TransactionType.EXPENSE,
                     onClick = { type = TransactionType.EXPENSE },
@@ -135,7 +146,7 @@ internal fun CategoryScreen(
                     }
 
                     item(key = "dashed_add_primary") {
-                        DashedNewCategoryCard(
+                        OmniDashedAddCard(
                             label = "新建${type.label}分类",
                             onClick = {
                                 newParentId = null
