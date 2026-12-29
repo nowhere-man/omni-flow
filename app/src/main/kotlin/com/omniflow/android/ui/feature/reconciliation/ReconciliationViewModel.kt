@@ -35,9 +35,9 @@ enum class ReconciliationViewMode(val label: String) {
 }
 
 data class ReconciliationUiState(
-    val currentPeriod: String = "",
-    val selectedYear: Int = 2026,
-    val selectedPeriod: String = "2026-12",
+    val currentPeriod: String,
+    val selectedYear: Int,
+    val selectedPeriod: String = currentPeriod,
     val roles: List<AccountRole> = AccountRole.DefaultRoles,
     val selectedRoleId: RoleId? = null,
     val viewMode: ReconciliationViewMode = ReconciliationViewMode.MONTHLY,
@@ -194,6 +194,8 @@ class ReconciliationViewModel(
         val state = _state.value
         return sharedApp.reconciliation.recordAccountUpdate(
             accountId, state.selectedPeriod, balance, availableLimit, profitLoss, state.isCurrentPeriod,
+            snapshotPeriod = state.periodSnapshot?.accountItems?.firstOrNull { it.accountId == accountId }
+                ?.entry?.period ?: state.selectedPeriod,
         )
     }
 

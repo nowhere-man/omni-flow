@@ -543,6 +543,9 @@ class SqlDelightReconciliationFacadeTest {
             assertEquals(entry.availableLimit, saved.availableLimit)
             assertEquals(entry.netValue, saved.netValue)
             assertEquals(live.balance, accounts.account(live.id)!!.balance)
+            facade.recordAccountUpdate(original.id, "2025-12", form, entry.availableLimit, Money.Zero,
+                syncToLiveAccount = false, snapshotPeriod = period).getOrThrow()
+            assertEquals(entry.netValue, repo.entriesForPeriod("2025-12").single().netValue)
         }
     }
 

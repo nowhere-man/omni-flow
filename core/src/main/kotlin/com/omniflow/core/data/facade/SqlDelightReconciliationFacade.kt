@@ -67,12 +67,13 @@ class SqlDelightReconciliationFacade(
         availableLimit: Money?,
         profitLoss: Money,
         syncToLiveAccount: Boolean,
+        snapshotPeriod: String,
     ): Result<Unit> = databaseResult {
         database.transaction {
             val account = accountRepository.account(accountId) ?: error("账户不存在")
             val current = period == now().toLocalDateTime(AppTimeZone).date.toString().take(7)
             val basis = if (current) account else {
-                reconciliationRepository.latestAccountEntry(accountId, period)?.restoreAccount(account) ?: account
+                reconciliationRepository.accountEntry(accountId, snapshotPeriod)?.restoreAccount(account) ?: account
             }
             require(!basis.hasCredit || Account.creditDebtOrNull(basis.creditLimit, availableLimit) != null) { "可用额度无效" }
             val updated = basis.copy(balance = balance, availableLimit = availableLimit.takeIf { basis.hasCredit }, profitLoss = profitLoss)

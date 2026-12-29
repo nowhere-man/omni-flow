@@ -19,6 +19,7 @@ interface ReconciliationFacade {
         availableLimit: Money?,
         profitLoss: Money,
         syncToLiveAccount: Boolean = true,
+        snapshotPeriod: String = period,
     ): Result<Unit>
 
     suspend fun getLedgerIncomeReference(period: String): Result<MonthlyLedgerIncomeReference>

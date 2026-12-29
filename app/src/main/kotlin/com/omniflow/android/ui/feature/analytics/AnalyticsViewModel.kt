@@ -224,7 +224,7 @@ class AnalyticsViewModel(
             ).collect { result ->
                 ensureActive()
                 _uiState.value = _uiState.value.copy(
-                    dashboard = result.getOrNull() ?: current.currentDashboard,
+                    dashboard = result.getOrNull() ?: _uiState.value.currentDashboard,
                     isLoading = false,
                     error = result.exceptionOrNull()?.message,
                 )

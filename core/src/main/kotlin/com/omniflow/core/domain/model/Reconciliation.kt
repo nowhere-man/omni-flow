@@ -52,7 +52,7 @@ data class ReconciliationEntry(
     fun restoreAccount(account: Account): Account = account.copy(
         type = when {
             investment > Money.Zero -> AccountType.INVESTMENT
-            creditLimit > Money.Zero || deposit > Money.Zero -> AccountType.BANK
+            creditLimit > Money.Zero || (deposit > Money.Zero && account.type == AccountType.INVESTMENT) -> AccountType.BANK
             else -> account.type
         },
         balance = restoredBalance,

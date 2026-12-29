@@ -86,14 +86,13 @@ internal fun AccountAuditSheet(
     val live = accounts[currentIndex]
     val existing = existingItemsByAccountId[live.id]
     val entry = existing?.entry
-    val account = if (!isCurrentPeriod && entry != null) entry.restoreAccount(live) else live
+    val account = entry?.takeIf { !isCurrentPeriod || it.creditLimit == live.creditLimit }
+        ?.restoreAccount(live) ?: live
     val hasCredit = account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
     val initialAvail = account.availableLimit ?: account.creditLimit
-    val initialBal = if (isCurrentPeriod && entry != null && entry.creditLimit == live.creditLimit) {
-        entry.restoredBalance
-    } else account.balance
-    val initialPl = entry?.profitLoss ?: account.profitLoss
+    val initialBal = account.balance
+    val initialPl = account.profitLoss
 
     var availText by remember(account.id, currentIndex) { mutableStateOf(initialAvail.toDecimal()) }
     var balanceText by remember(account.id, currentIndex) { mutableStateOf(initialBal.toDecimal()) }

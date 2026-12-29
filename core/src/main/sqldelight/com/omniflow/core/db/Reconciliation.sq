@@ -33,9 +33,9 @@ INSERT OR REPLACE INTO reconciliation_entry(
     :debt_minor, :deposit_minor, :investment_minor, :profit_loss_minor, :owner_role, :created_at
 );
 
-latestAccountEntry:
+accountEntry:
 SELECT * FROM reconciliation_entry
-WHERE account_id = :account_id AND period <= :period ORDER BY period DESC LIMIT 1;
+WHERE account_id = :account_id AND period = :period;
 
 entriesForPeriod:
 SELECT * FROM reconciliation_entry WHERE period = :period ORDER BY date DESC;
