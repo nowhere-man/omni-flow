@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.batch
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -28,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryPickerSheet
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.Category
@@ -60,7 +58,7 @@ internal fun BatchActionBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(OmniRadius.medium),
+        shape = OmniShapeTokens.medium,
         shadowElevation = 8.dp,
         tonalElevation = 3.dp,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -77,7 +75,7 @@ internal fun BatchActionBar(
             ) {
                 Text(
                     text = "已选 $selectedCount 笔",
-                    style = OmniText.bodyRow,
+                    style = OmniTypographyTokens.bodyRow,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -110,7 +108,7 @@ internal fun BatchActionBar(
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
                 ) {
-                    Text("改分类", style = OmniText.caption)
+                    Text("改分类", style = OmniTypographyTokens.caption)
                 }
 
                 OutlinedButton(
@@ -119,7 +117,7 @@ internal fun BatchActionBar(
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
                 ) {
-                    Text("改账户", style = OmniText.caption)
+                    Text("改账户", style = OmniTypographyTokens.caption)
                 }
 
                 OutlinedButton(
@@ -128,7 +126,7 @@ internal fun BatchActionBar(
                     modifier = Modifier.height(36.dp),
                     shape = OmniShapeTokens.outlinedButton,
                 ) {
-                    Text("改账本", style = OmniText.caption)
+                    Text("改账本", style = OmniTypographyTokens.caption)
                 }
 
                 Button(
@@ -138,7 +136,7 @@ internal fun BatchActionBar(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     shape = OmniShapeTokens.filledButton,
                 ) {
-                    Text("批量删除", style = OmniText.caption)
+                    Text("批量删除", style = OmniTypographyTokens.caption)
                 }
             }
         }

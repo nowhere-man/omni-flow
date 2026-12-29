@@ -36,7 +36,6 @@ import com.omniflow.android.ui.feature.rule.RuleEditSheet
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.ImportCategoryOrigin
-import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportItemBucket
 import com.omniflow.core.domain.model.ImportItemGroup
@@ -604,11 +603,6 @@ internal fun ImportPreviewSection(
             initialType = target.type,
             expenseLabel = target.expenseItemIds?.let { "支出 (${it.size}笔)" } ?: "支出",
             incomeLabel = target.incomeItemIds?.let { "收入 (${it.size}笔)" } ?: "收入",
-            helperNote = if (target.isMixedDirection) {
-                "本组同时包含支出与收入，当前仅归类所选收支方向的明细，不会改写另一方向"
-            } else {
-                null
-            },
             onDismiss = { picker = null },
             onSelected = { categoryId, type ->
                 val targetIds = if (target.isMixedDirection) {

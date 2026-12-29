@@ -1,6 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
-import android.content.Context
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,14 +34,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.MorePage
 import com.omniflow.android.ui.MoreUiState
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.SyncPhase
@@ -348,13 +342,13 @@ private fun MoreOptionItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 page.badge(state, versionName)?.let { badgeText ->
                     Surface(
-                        shape = RoundedCornerShape(OmniRadius.small),
+                        shape = OmniShapeTokens.small,
                         color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
                             text = badgeText,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = OmniText.caption,
+                            style = OmniTypographyTokens.caption,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -364,7 +358,7 @@ private fun MoreOptionItem(
                     Icons.Default.ChevronRight,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                    tint = mutedContent(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },

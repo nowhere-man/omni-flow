@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -15,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -110,14 +111,14 @@ internal fun SearchScreen(
                 ) {
                     Text(
                         if (filtersExpanded) "收起筛选" else "展开筛选",
-                        style = OmniText.caption,
-                        color = mutedContent(),
+                        style = OmniTypographyTokens.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Icon(
                         if (filtersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = mutedContent(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (filtersExpanded) {
@@ -155,7 +156,7 @@ internal fun SearchScreen(
             ) {
                 item { Spacer(Modifier.height(2.dp)) }
                 state.error?.let { error ->
-                    item { Text(error, color = MaterialTheme.colorScheme.error, style = OmniText.caption) }
+                    item { Text(error, color = MaterialTheme.colorScheme.error, style = OmniTypographyTokens.caption) }
                 }
                 if (state.isLoading) {
                     item {
@@ -165,7 +166,7 @@ internal fun SearchScreen(
                                 .padding(vertical = 48.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator()
+                            LoadingIndicator()
                         }
                     }
                 }
@@ -202,7 +203,7 @@ internal fun SearchScreen(
                                         selectionState.startSelection(item.transaction.id)
                                     },
                                 ),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = OmniShapeTokens.medium,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             Row(
@@ -255,21 +256,21 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
     Surface(
         modifier = Modifier.fillMaxWidth().height(48.dp),
         shape = OmniShapeTokens.searchBar,
-        color = surfaceInset(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = mutedContent())
+            Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(10.dp))
             Box(Modifier.weight(1f)) {
                 if (value.isEmpty()) {
-                    Text("关键词、分类、账户或标签", style = OmniText.bodyRow, color = mutedContent(), maxLines = 1)
+                    Text("关键词、分类、账户或标签", style = OmniTypographyTokens.bodyRow, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValue,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    textStyle = OmniText.bodyRow.copy(color = MaterialTheme.colorScheme.onSurface),
+                    textStyle = OmniTypographyTokens.bodyRow.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
@@ -284,7 +285,7 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
                         Icons.Default.Close,
                         contentDescription = "清除关键词",
                         modifier = Modifier.size(18.dp),
-                        tint = mutedContent(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -296,17 +297,17 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
 private fun SearchSummary(count: Int, income: Money, expense: Money) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(OmniRadius.medium),
-        color = surfaceCard(),
+        shape = OmniShapeTokens.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("${count.grouped()} 笔", Modifier.weight(1f), style = OmniText.caption, color = mutedContent())
-            Text("收 ${income.asPlainAmount()}", style = OmniText.caption, color = incomeColor())
+            Text("${count.grouped()} 笔", Modifier.weight(1f), style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("收 ${income.asPlainAmount()}", style = OmniTypographyTokens.caption, color = incomeColor())
             Spacer(Modifier.size(12.dp))
-            Text("支 ${expense.asPlainAmount()}", style = OmniText.caption, color = MaterialTheme.colorScheme.onSurface)
+            Text("支 ${expense.asPlainAmount()}", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }

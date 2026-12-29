@@ -159,6 +159,7 @@ internal fun ConfirmDeleteLedgerDialog(
         onDismiss = onDismiss,
         onSave = onConfirm,
         saveText = "确认删除",
+        saveIsDestructive = true,
         cancelText = "取消",
         onCancel = onDismiss,
     ) {

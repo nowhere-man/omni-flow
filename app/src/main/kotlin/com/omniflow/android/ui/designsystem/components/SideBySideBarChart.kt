@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.designsystem.components
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -78,7 +79,7 @@ fun SideBySideBarChart(
         ) {
             if (selectedPoint != null) {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = OmniShapeTokens.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 1.dp,

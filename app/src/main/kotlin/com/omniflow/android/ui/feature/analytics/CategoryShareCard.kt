@@ -1,17 +1,15 @@
 package com.omniflow.android.ui.feature.analytics
 
-import androidx.compose.animation.AnimatedVisibility
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -31,7 +29,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryIcon
 import com.omniflow.android.ui.asRmb
@@ -214,7 +211,7 @@ fun CategoryShareCard(
                     ListItem(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(OmniShapeTokens.small)
                             .clickable {
                                 onCategoryClick?.invoke(item.categoryId)
                             },

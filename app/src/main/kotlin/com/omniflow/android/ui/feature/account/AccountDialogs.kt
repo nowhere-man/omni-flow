@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -365,7 +364,7 @@ private fun BrandIconPickerGrid(
                 rowBrands.forEach { brand ->
                     val isSelected = selectedKey == brand.key
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = OmniShapeTokens.mediumSmall,
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                         } else {
@@ -378,7 +377,7 @@ private fun BrandIconPickerGrid(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(OmniShapeTokens.mediumSmall)
                             .clickable { onSelect(brand.key) },
                     ) {
                         Column(
@@ -391,7 +390,7 @@ private fun BrandIconPickerGrid(
                                 contentDescription = brand.label,
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
+                                    .clip(OmniShapeTokens.small),
                             )
                             Text(
                                 text = brand.label,

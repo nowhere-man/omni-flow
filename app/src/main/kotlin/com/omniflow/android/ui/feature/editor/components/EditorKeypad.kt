@@ -1,12 +1,12 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,11 +55,13 @@ fun EditorKeypad(
                     val isSecondaryAction = key == "保存再记" || key == "+" || key == "-" || key == "退格"
                     val containerColor = when {
                         isDone -> MaterialTheme.colorScheme.primary
-                        isSecondaryAction -> MaterialTheme.colorScheme.surfaceContainerHigh
-                        else -> MaterialTheme.colorScheme.surface
+                        key == "保存再记" -> MaterialTheme.colorScheme.secondaryContainer
+                        isSecondaryAction -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                     val contentColor = when {
                         isDone -> MaterialTheme.colorScheme.onPrimary
+                        key == "保存再记" -> MaterialTheme.colorScheme.onSecondaryContainer
                         else -> MaterialTheme.colorScheme.onSurface
                     }
 
@@ -87,7 +89,7 @@ fun EditorKeypad(
                             .weight(1f)
                             .height(50.dp)
                             .semantics { contentDescription = keyDescription },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = OmniShapeTokens.mediumSmall,
                         color = containerColor,
                         contentColor = contentColor,
                     ) {

@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.analytics
 
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -97,14 +96,10 @@ fun StatementTableSheet(
 
             item {
                 val filters = StatementFilter.entries
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp),
-                ) {
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
                     filters.forEachIndexed { index, item ->
-                        SegmentedButton(
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = filters.size),
+                        OmniChoice(
+                            index = index, count = filters.size,
                             onClick = { filter = item },
                             selected = filter == item,
                             label = {

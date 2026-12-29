@@ -1,6 +1,9 @@
 package com.omniflow.android.ui.feature.search
 
-import androidx.compose.foundation.clickable
+import com.omniflow.android.ui.CategoryIcon
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -26,9 +28,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,24 +43,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryPickerSheet
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
-import com.omniflow.android.ui.mutedContent
-import com.omniflow.android.ui.surfaceCard
-import com.omniflow.android.ui.surfaceInset
-import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
-import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Tag
 import com.omniflow.core.domain.model.TransactionType
@@ -69,7 +59,7 @@ import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
 
-private val FieldHeight = 44.dp
+private val FieldHeight = 48.dp
 private val SearchTypeOptions = listOf(null, TransactionType.EXPENSE, TransactionType.INCOME)
 
 @Composable
@@ -85,25 +75,31 @@ fun SearchFilterPanel(
     onDateRange: (DateRange?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selectedCategory = remember(state.categories, state.query) {
+        state.categories.findSelection(
+            state.query.type, state.query.primaryCategoryText, state.query.secondaryCategoryText,
+            state.query.primaryCategoryId, state.query.secondaryCategoryId,
+        )
+    }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showTagPicker by remember { mutableStateOf(false) }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = OmniShapeTokens.card,
-        color = surfaceCard(),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 类型选择：M3 SingleChoiceSegmentedButtonRow
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            OmniChoiceRow(Modifier.fillMaxWidth()) {
                 SearchTypeOptions.forEachIndexed { index, opt ->
-                    SegmentedButton(
+                    OmniChoice(
                         selected = state.query.type == opt,
                         onClick = { onType(opt) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = SearchTypeOptions.size),
+                        index = index, count = SearchTypeOptions.size,
                         label = {
                             Text(
                                 when (opt) {
@@ -130,8 +126,8 @@ fun SearchFilterPanel(
                 Surface(
                     onClick = { showLedgerPicker = true },
                     modifier = Modifier.weight(1f).height(FieldHeight),
-                    shape = OmniShapeTokens.mediumSmall,
-                    color = surfaceInset(),
+                    shape = OmniShapeTokens.textField,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp),
@@ -144,14 +140,14 @@ fun SearchFilterPanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
+                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Surface(
                     onClick = { showAccountPicker = true },
                     modifier = Modifier.weight(1f).height(FieldHeight),
-                    shape = OmniShapeTokens.mediumSmall,
-                    color = surfaceInset(),
+                    shape = OmniShapeTokens.textField,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp),
@@ -168,7 +164,7 @@ fun SearchFilterPanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = mutedContent())
+                        Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -200,55 +196,48 @@ fun SearchFilterPanel(
                 else -> "${state.query.primaryCategoryText} - ${state.query.secondaryCategoryText}"
             }
             val hasSelectedCategory = state.query.primaryCategoryText.isNotBlank()
-            val categoryIconKey = state.categories.firstOrNull {
-                it.parentId == null && it.name == state.query.primaryCategoryText
-            }?.iconKey
+            val categoryIconKey = selectedCategory?.iconKey
 
             Surface(
                 onClick = { showCategoryPicker = true },
                 modifier = Modifier.fillMaxWidth().height(FieldHeight),
-                shape = OmniShapeTokens.mediumSmall,
-                color = surfaceInset(),
+                shape = OmniShapeTokens.textField,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Row(
                     modifier = Modifier.padding(start = 12.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (categoryIconKey != null) {
-                        Icon(
-                            imageVector = getCategoryIcon(categoryIconKey),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = categoryBadgeColors(categoryIconKey).content,
-                        )
+                        CategoryIcon(categoryIconKey, size = 32)
                         Spacer(Modifier.width(8.dp))
                     } else {
                         Icon(
                             imageVector = Icons.Default.Category,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = mutedContent(),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
                         text = categoryLabel,
                         modifier = Modifier.weight(1f),
-                        style = OmniText.bodyRow,
-                        color = if (hasSelectedCategory) MaterialTheme.colorScheme.onSurface else mutedContent(),
+                        style = OmniTypographyTokens.bodyRow,
+                        color = if (hasSelectedCategory) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (hasSelectedCategory) {
                         IconButton(
                             onClick = { onCategorySelected(null, null) },
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Clear,
                                 contentDescription = "清除分类",
                                 modifier = Modifier.size(18.dp),
-                                tint = mutedContent(),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -256,7 +245,7 @@ fun SearchFilterPanel(
                         imageVector = Icons.Default.ExpandMore,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
-                        tint = mutedContent(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -279,8 +268,8 @@ fun SearchFilterPanel(
                 Surface(
                     onClick = { showTagPicker = true },
                     modifier = Modifier.fillMaxWidth().height(FieldHeight),
-                    shape = OmniShapeTokens.mediumSmall,
-                    color = surfaceInset(),
+                    shape = OmniShapeTokens.textField,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         modifier = Modifier.padding(start = 12.dp, end = 8.dp),
@@ -290,27 +279,27 @@ fun SearchFilterPanel(
                             imageVector = Icons.AutoMirrored.Filled.Label,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = if (hasSelectedTags) MaterialTheme.colorScheme.primary else mutedContent(),
+                            tint = if (hasSelectedTags) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = tagLabel,
                             modifier = Modifier.weight(1f),
-                            style = OmniText.bodyRow,
-                            color = if (hasSelectedTags) MaterialTheme.colorScheme.onSurface else mutedContent(),
+                            style = OmniTypographyTokens.bodyRow,
+                            color = if (hasSelectedTags) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (hasSelectedTags) {
                             IconButton(
                                 onClick = { selectedTags.forEach(onTagToggle) },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "清除标签",
                                     modifier = Modifier.size(18.dp),
-                                    tint = mutedContent(),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -318,7 +307,7 @@ fun SearchFilterPanel(
                             imageVector = Icons.Default.ExpandMore,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
-                            tint = mutedContent(),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -340,13 +329,16 @@ fun SearchFilterPanel(
 
     if (showCategoryPicker) {
         CategoryPickerSheet(
+            title = "选择分类",
             categories = state.categories,
-            initialType = state.query.type,
-            selectedPrimaryName = state.query.primaryCategoryText,
-            selectedSecondaryName = state.query.secondaryCategoryText,
+            initialType = state.query.type ?: selectedCategory?.type ?: TransactionType.EXPENSE,
+            selectedCategoryId = selectedCategory?.id,
             onDismiss = { showCategoryPicker = false },
-            onSelected = { primary, secondary ->
-                onCategorySelected(primary, secondary)
+            onClear = { onCategorySelected(null, null) },
+            onSelected = { id, _ ->
+                val category = state.categories.first { it.id == id }
+                val parent = state.categories.find { it.id == category.parentId }
+                onCategorySelected(parent ?: category, category.takeIf { parent != null })
             },
         )
     }
@@ -404,19 +396,19 @@ fun FilterField(
     Surface(
         modifier = modifier.height(FieldHeight),
         shape = OmniShapeTokens.textField,
-        color = surfaceInset(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 if (value.isEmpty()) {
-                    Text(label, style = OmniText.bodyRow, color = mutedContent(), maxLines = 1)
+                    Text(label, style = OmniTypographyTokens.bodyRow, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValue,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    textStyle = OmniText.bodyRow.copy(color = MaterialTheme.colorScheme.onSurface),
+                    textStyle = OmniTypographyTokens.bodyRow.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                 )
@@ -442,7 +434,7 @@ private fun DateFilterRow(range: DateRange?, onRange: (DateRange?) -> Unit) {
                 onClick = { start = null; end = null; onRange(null) },
                 shape = OmniShapeTokens.textButton,
             ) {
-                Text("清除", style = OmniText.caption)
+                Text("清除", style = OmniTypographyTokens.caption)
             }
         }
     }
@@ -476,10 +468,10 @@ private fun DateFilterButton(label: String, modifier: Modifier, onClick: () -> U
         onClick = onClick,
         modifier = modifier.height(FieldHeight),
         shape = OmniShapeTokens.button,
-        color = surfaceInset(),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-            Text(label, style = OmniText.bodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = OmniTypographyTokens.bodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -487,4 +479,20 @@ private fun DateFilterButton(label: String, modifier: Modifier, onClick: () -> U
 private fun dateRangeOrNull(first: LocalDate?, second: LocalDate?): DateRange? {
     if (first == null || second == null) return null
     return DateRange.ofClosedDates(first, second, AppTimeZone)
+}
+
+internal fun List<Category>.findSelection(
+    type: TransactionType?,
+    primary: String,
+    secondary: String,
+    primaryId: String?,
+    secondaryId: String?,
+): Category? {
+    val parents = filter { it.parentId == null && (type == null || it.type == type) &&
+        if (primaryId != null) it.id == primaryId else it.name == primary }
+    if (secondary.isBlank() && secondaryId == null) return parents.firstOrNull()
+    return firstOrNull { child ->
+        parents.any { it.id == child.parentId } &&
+            if (secondaryId != null) child.id == secondaryId else child.name == secondary
+    } ?: parents.firstOrNull()
 }

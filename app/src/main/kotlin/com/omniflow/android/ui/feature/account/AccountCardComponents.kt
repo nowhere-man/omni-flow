@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DragIndicator
@@ -72,7 +72,7 @@ internal fun AccountIconBadge(
         contentDescription = account.name,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp)),
+            .clip(OmniShapeTokens.mediumSmall),
     )
 }
 
@@ -245,7 +245,7 @@ internal fun OmniBankCard(
         modifier = modifier
             .fillMaxWidth()
             .height(ACCOUNT_CARD_HEIGHT)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(OmniShapeTokens.medium)
             .background(cardGradient)
             .border(
                 width = if (dragging) 1.5.dp else 1.dp,
@@ -254,7 +254,7 @@ internal fun OmniBankCard(
                 } else {
                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f * alpha)
                 },
-                shape = RoundedCornerShape(18.dp),
+                shape = OmniShapeTokens.medium,
             )
             .clickable(onClick = onClick)
             .padding(
@@ -352,7 +352,7 @@ internal fun DashedNewAccountCard(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(OmniShapeTokens.medium)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

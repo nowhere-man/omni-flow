@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,7 +37,6 @@ import com.omniflow.android.WebDavCredentials
 import com.omniflow.android.WebDavSyncAdapter
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.core.domain.model.DEFAULT_BACKUP_RETENTION
@@ -180,7 +180,7 @@ fun DataManagementPage(
                     Text(
                         it,
                         color = MaterialTheme.colorScheme.error,
-                        style = OmniText.caption,
+                        style = OmniTypographyTokens.caption,
                         modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }

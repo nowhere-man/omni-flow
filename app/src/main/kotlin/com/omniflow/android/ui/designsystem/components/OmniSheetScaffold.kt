@@ -1,5 +1,10 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,7 +32,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 
@@ -48,6 +52,7 @@ fun OmniSheetScaffold(
     modifier: Modifier = Modifier,
     onSave: (() -> Unit)? = null,
     saveText: String = "保存",
+    saveIsDestructive: Boolean = false,
     saveEnabled: Boolean = true,
     cancelText: String = "取消",
     onCancel: () -> Unit = onDismiss,
@@ -81,6 +86,9 @@ fun OmniSheetScaffold(
             ) {
                 Text(
                     text = title,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -89,13 +97,12 @@ fun OmniSheetScaffold(
 
             Spacer(Modifier.height(OmniSpacingTokens.mediumSmall))
 
-            val contentModifier = if (scrollable) {
-                Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
+            val scroll = rememberScrollState()
+            val contentModifier = Modifier.weight(1f, fill = false).then(if (scrollable) {
+                Modifier.verticalScroll(scroll)
             } else {
                 Modifier
-            }
+            })
 
             Column(
                 modifier = contentModifier.fillMaxWidth(),
@@ -103,33 +110,42 @@ fun OmniSheetScaffold(
                 content = content,
             )
 
-            Spacer(Modifier.height(OmniSpacingTokens.medium))
+            Spacer(
+                Modifier.fillMaxWidth().height(OmniSpacingTokens.medium).background(
+                    Brush.verticalGradient(listOf(
+                        if (scroll.canScrollForward) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f) else Color.Transparent,
+                        Color.Transparent,
+                    )),
+                ),
+            )
 
-            if (onSave != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = OmniSpacingTokens.pageVertical),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = OmniSpacingTokens.pageVertical),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = onCancel,
+                    shape = OmniShapeTokens.button,
                 ) {
-                    OutlinedButton(
-                        onClick = onCancel,
-                        shape = OmniShapeTokens.button,
-                    ) {
-                        Text(cancelText)
-                    }
+                    Text(cancelText)
+                }
+                if (onSave != null) {
                     Spacer(Modifier.width(OmniSpacingTokens.small))
                     Button(
                         onClick = onSave,
                         enabled = saveEnabled,
+                        colors = if (saveIsDestructive) ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ) else ButtonDefaults.buttonColors(),
                         shape = OmniShapeTokens.button,
                     ) {
                         Text(saveText)
                     }
                 }
-            } else {
-                Spacer(Modifier.height(OmniSpacingTokens.pageVertical))
             }
         }
     }

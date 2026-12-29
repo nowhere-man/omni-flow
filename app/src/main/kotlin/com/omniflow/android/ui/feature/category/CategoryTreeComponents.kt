@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.category
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
@@ -79,7 +79,7 @@ internal fun PrimaryCategoryTreeCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = OmniShapeTokens.medium,
         color = containerColor,
         border = if (expanded) BorderStroke(1.dp, badgeColors.content.copy(alpha = 0.22f)) else null,
     ) {
@@ -240,7 +240,7 @@ internal fun DashedNewCategoryCard(
         modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(OmniShapeTokens.medium)
             .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.14f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

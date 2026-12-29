@@ -1,5 +1,9 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.LocalSnackbar
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,9 +29,6 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.ExportDateButton
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSettingsControlRow
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
@@ -54,8 +54,6 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.exportRange
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
-import com.omniflow.android.ui.mutedContent
-import com.omniflow.android.ui.surfaceInset
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
@@ -111,6 +109,7 @@ fun ExportPage(
     BackHandler(enabled = preview != null, onBack = handleBack)
 
     val coroutineScope = rememberCoroutineScope()
+    val snackbar = LocalSnackbar.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val export = preview ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
@@ -125,7 +124,7 @@ fun ExportPage(
                     onSuccess = { "导出成功" },
                     onFailure = { "导出失败：${it.message ?: "写入出错"}" },
                 )
-                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                snackbar.showSnackbar(msg)
             }
         }
     }
@@ -157,16 +156,12 @@ fun ExportPage(
                                 ) {
                                     Column {
                                         val spans = ExportTimeSpan.entries
-                                        SingleChoiceSegmentedButtonRow(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(40.dp),
-                                        ) {
+                                        OmniChoiceRow(Modifier.fillMaxWidth()) {
                                             spans.forEachIndexed { index, span ->
-                                                SegmentedButton(
+                                                OmniChoice(
                                                     selected = timeSpan == span,
                                                     onClick = { timeSpan = span },
-                                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = spans.size),
+                                                    index = index, count = spans.size,
                                                     label = {
                                                         Text(
                                                             text = span.label,
@@ -203,16 +198,12 @@ fun ExportPage(
                                         val ledgerOptions: List<Pair<LedgerScope, String>> =
                                             listOf(LedgerScope.All to "全部") +
                                                 state.ledgers.map { LedgerScope.Single(it.id) to it.name }
-                                        SingleChoiceSegmentedButtonRow(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(40.dp),
-                                        ) {
+                                        OmniChoiceRow(Modifier.fillMaxWidth()) {
                                             ledgerOptions.forEachIndexed { index, (scope, label) ->
-                                                SegmentedButton(
+                                                OmniChoice(
                                                     selected = ledgerScope == scope,
                                                     onClick = { ledgerScope = scope },
-                                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = ledgerOptions.size),
+                                                    index = index, count = ledgerOptions.size,
                                                     label = {
                                                         Text(
                                                             text = label,
@@ -236,7 +227,7 @@ fun ExportPage(
                                                 .fillMaxWidth()
                                                 .height(42.dp),
                                             shape = OmniShapeTokens.mediumSmall,
-                                            color = surfaceInset(),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -252,7 +243,7 @@ fun ExportPage(
                                                 Icon(
                                                     imageVector = Icons.Default.ExpandMore,
                                                     contentDescription = null,
-                                                    tint = mutedContent(),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -281,16 +272,12 @@ fun ExportPage(
                                         TransactionType.EXPENSE to "支出",
                                         TransactionType.INCOME to "收入",
                                     )
-                                    SingleChoiceSegmentedButtonRow(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(40.dp),
-                                    ) {
+                                    OmniChoiceRow(Modifier.fillMaxWidth()) {
                                         typeOptions.forEachIndexed { index, (type, label) ->
-                                            SegmentedButton(
+                                            OmniChoice(
                                                 selected = exportType == type,
                                                 onClick = { exportType = type },
-                                                shape = SegmentedButtonDefaults.itemShape(index = index, count = typeOptions.size),
+                                                index = index, count = typeOptions.size,
                                                 label = {
                                                     Text(
                                                         text = label,
@@ -308,7 +295,7 @@ fun ExportPage(
 
                     state.error?.let {
                         item {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = OmniText.caption)
+                            Text(it, color = MaterialTheme.colorScheme.error, style = OmniTypographyTokens.caption)
                         }
                     }
 

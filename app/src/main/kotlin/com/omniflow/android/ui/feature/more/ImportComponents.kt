@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.omniflow.android.ui.feature.more
 
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -29,7 +32,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,20 +50,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.ImportSourceIcon
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniBadgeIcon
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.ImportPreviewPhase
 import com.omniflow.core.parser.ImportFormat
 import kotlinx.coroutines.delay
@@ -81,7 +80,7 @@ internal fun ImportStepperHeader(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -130,7 +129,7 @@ internal fun ImportStepperHeader(
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                         ),
-                        color = if (isActive) MaterialTheme.colorScheme.onSurface else mutedContent(),
+                        color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
 
@@ -160,7 +159,7 @@ internal fun ImportBatchCard(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
         modifier = modifier
             .fillMaxWidth()
@@ -211,7 +210,7 @@ internal fun ImportSourceCard(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
             .fillMaxWidth()
@@ -326,8 +325,8 @@ internal fun RecentImportReceiptCard(
 
             Text(
                 message,
-                style = OmniText.caption,
-                color = mutedContent(),
+                style = OmniTypographyTokens.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Surface(
@@ -435,12 +434,9 @@ internal fun ImportProcessingStage(
                         .clip(CircleShape)
                         .background(badgeColors.container.copy(alpha = haloAlpha)),
                 )
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier.size(72.dp),
                     color = ringColor,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeWidth = 4.dp,
-                    strokeCap = StrokeCap.Round,
                 )
                 Box(
                     modifier = Modifier
@@ -486,7 +482,7 @@ internal fun ImportProcessingStage(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
                     ),
-                    color = mutedContent(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -560,11 +556,9 @@ internal fun ImportProcessingStage(
                                     }
 
                                     isCurrent -> {
-                                        CircularProgressIndicator(
+                                        LoadingIndicator(
                                             modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.2.dp,
                                             color = if (stageAi) badgeColors.content else MaterialTheme.colorScheme.primary,
-                                            strokeCap = StrokeCap.Round,
                                         )
                                     }
 
@@ -586,7 +580,7 @@ internal fun ImportProcessingStage(
                                 color = when {
                                     isCurrent -> MaterialTheme.colorScheme.onSurface
                                     isDone -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                                    else -> mutedContent().copy(alpha = 0.65f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                 },
                                 modifier = Modifier.weight(1f),
                             )

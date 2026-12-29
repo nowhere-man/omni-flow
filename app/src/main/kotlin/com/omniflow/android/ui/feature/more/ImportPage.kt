@@ -1,8 +1,13 @@
 package com.omniflow.android.ui.feature.more
 
-import android.content.Context
-import android.net.Uri
 import android.provider.OpenableColumns
+import android.net.Uri
+import android.content.Context
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,16 +35,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,14 +60,12 @@ import com.omniflow.android.ui.ImportPreviewSection
 import com.omniflow.android.ui.LedgerPickerBar
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.PendingImportFile
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.feature.account.RoleFilterRow
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.ImportPreviewPhase
@@ -433,8 +432,8 @@ fun ImportPage(
                                                 ) {
                                                     Text(
                                                         text = "账单归属角色",
-                                                        style = OmniText.caption,
-                                                        color = mutedContent(),
+                                                        style = OmniTypographyTokens.caption,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                     Text(
                                                         text = if (selectedRoleName != null) {
@@ -442,8 +441,8 @@ fun ImportPage(
                                                         } else {
                                                             "不限角色 · 共 ${state.accounts.size} 个账户"
                                                         },
-                                                        style = OmniText.caption,
-                                                        color = mutedContent(),
+                                                        style = OmniTypographyTokens.caption,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
                                                 RoleFilterRow(
@@ -482,8 +481,8 @@ fun ImportPage(
                                     item {
                                         Text(
                                             "批量导入",
-                                            style = OmniText.caption,
-                                            color = mutedContent(),
+                                            style = OmniTypographyTokens.caption,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(start = 4.dp),
                                         )
                                     }
@@ -502,8 +501,8 @@ fun ImportPage(
                                     item {
                                         Text(
                                             "支付与电商平台",
-                                            style = OmniText.caption,
-                                            color = mutedContent(),
+                                            style = OmniTypographyTokens.caption,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(start = 4.dp),
                                         )
                                     }
@@ -522,8 +521,8 @@ fun ImportPage(
                                     item {
                                         Text(
                                             "银行账单",
-                                            style = OmniText.caption,
-                                            color = mutedContent(),
+                                            style = OmniTypographyTokens.caption,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(start = 4.dp),
                                         )
                                     }

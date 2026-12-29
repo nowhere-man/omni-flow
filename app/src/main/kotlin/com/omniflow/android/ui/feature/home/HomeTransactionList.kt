@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.home
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -19,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.TransactionRow
 import com.omniflow.android.ui.TransactionTile
 import com.omniflow.android.ui.asCompactRmb
@@ -28,8 +27,6 @@ import com.omniflow.android.ui.displayName
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.android.ui.incomeColor
-import com.omniflow.android.ui.mutedContent
-import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.DayTransactionGroup
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
@@ -46,14 +43,14 @@ fun TransactionDayGroupItem(
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(group.date.displayName(), style = OmniText.caption, color = mutedContent())
+            Text(group.date.displayName(), style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (group.incomeTotal != Money.Zero) {
-                    Text("收 ${group.incomeTotal.asCompactRmb()}", color = incomeColor(), style = OmniText.caption)
+                    Text("收 ${group.incomeTotal.asCompactRmb()}", color = incomeColor(), style = OmniTypographyTokens.caption)
                 }
                 if (group.expenseTotal != Money.Zero) {
-                    Text("支 ${group.expenseTotal.asCompactRmb()}", color = expenseColor(), style = OmniText.caption)
+                    Text("支 ${group.expenseTotal.asCompactRmb()}", color = expenseColor(), style = OmniTypographyTokens.caption)
                 }
             }
         }
@@ -72,7 +69,7 @@ fun TransactionItems(
     when (displayMode) {
         TransactionDetailDisplayMode.LIST -> Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = OmniShapeTokens.card,
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(Modifier.padding(horizontal = 12.dp)) {

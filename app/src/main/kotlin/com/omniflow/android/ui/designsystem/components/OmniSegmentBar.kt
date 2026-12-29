@@ -1,5 +1,9 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +48,8 @@ fun OmniSegmentBar(
     height: Dp = 14.dp,
     gap: Dp = 2.dp,
 ) {
+    val feedback = LocalHapticFeedback.current
+    val haptic = LocalOmniHapticEnabled.current
     val validSegments = segments.filter { it.weight > 0f }
     val totalWeight = validSegments.sumOf { it.weight.toDouble() }.toFloat()
 
@@ -73,12 +79,16 @@ fun OmniSegmentBar(
 
                     Box(
                         modifier = Modifier
-                            .weight(segment.weight.coerceAtLeast(0.01f))
+                            .weight(segment.weight)
                             .fillMaxHeight()
+                            .clip(RoundedCornerShape(2.dp))
                             .background(segment.color.copy(alpha = alpha))
                             .then(
                                 if (onSegmentClick != null) {
-                                    Modifier.clickable { onSegmentClick(segment) }
+                                    Modifier.clickable {
+                                        if (haptic) feedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        onSegmentClick(segment)
+                                    }
                                 } else Modifier,
                             ),
                     )

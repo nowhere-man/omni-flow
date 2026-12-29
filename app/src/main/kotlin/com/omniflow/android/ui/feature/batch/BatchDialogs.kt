@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.batch
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,11 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
-import com.omniflow.android.ui.surfaceInset
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.Ledger
 
@@ -88,7 +87,7 @@ fun BatchAccountPickerDialog(
                         .fillMaxWidth()
                         .height(48.dp),
                     shape = OmniShapeTokens.small,
-                    color = surfaceInset(),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp),
@@ -96,7 +95,7 @@ fun BatchAccountPickerDialog(
                     ) {
                         Text(
                             text = account.name,
-                            style = OmniText.bodyRow,
+                            style = OmniTypographyTokens.bodyRow,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )

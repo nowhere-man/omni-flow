@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,11 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.CsvExportPreviewRow
 import com.omniflow.core.domain.model.CsvExportResult
 import com.omniflow.core.domain.model.Money
@@ -81,7 +81,7 @@ private fun SummaryMetricColumn(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(label, style = OmniText.caption, color = mutedContent())
+        Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             text = value,
             style = MaterialTheme.typography.titleMedium,
@@ -106,7 +106,7 @@ internal fun ExportPreviewRowItem(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -131,7 +131,7 @@ internal fun ExportPreviewRowItem(
                 if (row.note.isNotBlank()) {
                     Text(
                         text = row.note,
-                        style = OmniText.caption,
+                        style = OmniTypographyTokens.caption,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -139,8 +139,8 @@ internal fun ExportPreviewRowItem(
                 }
                 Text(
                     text = metaText,
-                    style = OmniText.caption,
-                    color = mutedContent(),
+                    style = OmniTypographyTokens.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,9 +23,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,7 +50,6 @@ import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountSnapshotItem
-import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,12 +97,12 @@ internal fun ReconciliationScreen(
         ) {
             item(key = "view_mode_tabs") {
                 val modes = ReconciliationViewMode.entries
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
                     modes.forEachIndexed { index, mode ->
-                        SegmentedButton(
+                        OmniChoice(
                             selected = state.viewMode == mode,
                             onClick = { viewModel.setViewMode(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
+                            index = index, count = modes.size,
                         ) {
                             Text(
                                 text = mode.label,

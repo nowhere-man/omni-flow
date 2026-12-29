@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
@@ -52,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
-import com.omniflow.android.ui.surfaceInset
 import com.omniflow.core.domain.model.Category
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -238,7 +238,7 @@ fun CategoryTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        shape = OmniShapeTokens.medium,
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
         tonalElevation = if (dragging) 8.dp else 0.dp,

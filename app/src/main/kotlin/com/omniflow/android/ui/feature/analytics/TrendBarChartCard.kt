@@ -41,7 +41,7 @@ fun TrendBarChartCard(
     onViewStatementTable: (() -> Unit)? = null,
     onPointClick: ((ChartPoint) -> Unit)? = null,
 ) {
-    var selectedPointId by remember { mutableStateOf<String?>(null) }
+    var selectedPointId by remember(trendData, rangeMode) { mutableStateOf<String?>(null) }
 
     val barPoints = remember(trendData.points) {
         trendData.points.mapIndexed { index, point ->

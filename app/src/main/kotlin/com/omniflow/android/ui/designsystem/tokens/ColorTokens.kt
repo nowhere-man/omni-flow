@@ -232,3 +232,27 @@ fun listItemContainerColor(): Color =
     } else {
         OmniColorTokens.ListItemContainerLight
     }
+
+/**
+ * 柔和琥珀警告色对（用于「待分类」「缺账户」「疑似重复」），与「总支出」的珊瑚红彻底区隔。
+ */
+internal data class WarningSurfaceColors(
+    val container: Color,
+    val content: Color,
+)
+
+@Composable
+internal fun warningSurfaceColors(): WarningSurfaceColors {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (isDark) {
+        WarningSurfaceColors(
+            container = Color(0xFF423214),
+            content = OmniColorTokens.WarningDark,
+        )
+    } else {
+        WarningSurfaceColors(
+            container = Color(0xFFFEF3D6),
+            content = OmniColorTokens.WarningLight,
+        )
+    }
+}

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
@@ -41,14 +41,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.AiCategoryAdapter
 import com.omniflow.android.AiProviderProfile
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
-import com.omniflow.android.ui.mutedContent
 import kotlinx.coroutines.launch
 
 @Composable
@@ -65,7 +62,7 @@ internal fun AiProviderCard(
     Surface(
         onClick = onSelect,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = if (selected) aiColors.container.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
         border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
     ) {
@@ -79,7 +76,7 @@ internal fun AiProviderCard(
             Icon(
                 imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = if (selected) "当前使用" else "选择",
-                tint = if (selected) MaterialTheme.colorScheme.primary else mutedContent(),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
             Text(
@@ -95,7 +92,7 @@ internal fun AiProviderCard(
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "编辑",
-                    tint = mutedContent(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -186,13 +183,13 @@ internal fun AiProviderEditSheet(
             testMessage?.let { msg ->
                 val isError = msg.contains("失败")
                 Surface(
-                    shape = RoundedCornerShape(OmniRadius.small),
+                    shape = OmniShapeTokens.small,
                     color = if (isError) MaterialTheme.colorScheme.errorContainer else aiColors.container,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
                         text = msg,
-                        style = OmniText.caption,
+                        style = OmniTypographyTokens.caption,
                         color = if (isError) MaterialTheme.colorScheme.onErrorContainer else aiColors.content,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )

@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -33,9 +35,6 @@ import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +61,6 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AppearanceMode
 import com.omniflow.core.domain.model.LedgerScope
@@ -111,12 +109,12 @@ fun SettingsPage(
                             icon = Icons.Default.DarkMode,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            OmniChoiceRow(Modifier.fillMaxWidth()) {
                                 AppearanceMode.entries.forEachIndexed { index, mode ->
-                                    SegmentedButton(
+                                    OmniChoice(
                                         selected = state.preferences.appearanceMode == mode,
                                         onClick = { viewModel.setAppearanceMode(mode) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = AppearanceMode.entries.size),
+                                        index = index, count = AppearanceMode.entries.size,
                                         label = {
                                             Text(
                                                 when (mode) {
@@ -163,14 +161,15 @@ fun SettingsPage(
                                                     width = if (selected) 2.5.dp else 0.dp,
                                                     color = MaterialTheme.colorScheme.primary,
                                                     shape = CircleShape,
-                                                ),
+                                                )
+                                                .padding(5.dp),
                                             shape = CircleShape,
                                             color = themePrimaryColor(color, isPreviewDark),
                                         ) {}
                                         Text(
                                             themeColorLabel(color),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else mutedContent(),
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                         )
                                     }
@@ -190,19 +189,19 @@ fun SettingsPage(
                             icon = Icons.Default.Receipt,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            OmniChoiceRow(Modifier.fillMaxWidth()) {
                                 listOf(
                                     TransactionDetailDisplayMode.CARD to "卡片视图",
                                     TransactionDetailDisplayMode.LIST to "紧凑列表",
                                 ).forEachIndexed { index, (mode, label) ->
-                                    SegmentedButton(
+                                    OmniChoice(
                                         selected = state.preferences.transactionDetailDisplayMode == mode,
                                         onClick = {
                                             if (state.preferences.transactionDetailDisplayMode != mode) {
                                                 viewModel.toggleDisplayMode()
                                             }
                                         },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                                        index = index, count = 2,
                                         label = { Text(label) },
                                     )
                                 }
@@ -215,11 +214,11 @@ fun SettingsPage(
                             icon = Icons.AutoMirrored.Filled.MenuBook,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            OmniChoiceRow(Modifier.fillMaxWidth()) {
                                 listOf("全部账本", "当前账本").forEachIndexed { index, label ->
                                     val isAll = state.preferences.homeLedgerScope is LedgerScope.All
                                     val isSelected = if (index == 0) isAll else !isAll
-                                    SegmentedButton(
+                                    OmniChoice(
                                         selected = isSelected,
                                         onClick = {
                                             val newScope = if (index == 0) {
@@ -229,7 +228,7 @@ fun SettingsPage(
                                             }
                                             viewModel.selectLedger(newScope)
                                         },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                                        index = index, count = 2,
                                         label = { Text(label) },
                                     )
                                 }
@@ -253,7 +252,7 @@ fun SettingsPage(
                                     Text(
                                         text = defaultAccount?.name ?: "自动选择",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = mutedContent(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             },
@@ -290,12 +289,12 @@ fun SettingsPage(
                                 AnalyticsDefaultRange.MONTH to "月",
                                 AnalyticsDefaultRange.YEAR to "年",
                             )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            OmniChoiceRow(Modifier.fillMaxWidth()) {
                                 options.forEachIndexed { index, (range, label) ->
-                                    SegmentedButton(
+                                    OmniChoice(
                                         selected = state.preferences.defaultAnalyticsRange == range,
                                         onClick = { viewModel.setDefaultAnalyticsRange(range) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                                        index = index, count = options.size,
                                         label = { Text(label) },
                                     )
                                 }
@@ -312,12 +311,12 @@ fun SettingsPage(
                                 WeekStartDay.MONDAY to "周一",
                                 WeekStartDay.SUNDAY to "周日",
                             )
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            OmniChoiceRow(Modifier.fillMaxWidth()) {
                                 options.forEachIndexed { index, (day, label) ->
-                                    SegmentedButton(
+                                    OmniChoice(
                                         selected = state.preferences.weekStartDay == day,
                                         onClick = { viewModel.setWeekStartDay(day) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                                        index = index, count = options.size,
                                         label = { Text(label) },
                                     )
                                 }
@@ -334,7 +333,7 @@ fun SettingsPage(
                                 Text(
                                     text = "每月 ${state.preferences.monthStartDay} 日",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = mutedContent(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
                         )
@@ -401,9 +400,9 @@ private fun MonthStartDayPickerSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(OmniShapeTokens.mediumSmall)
                                 .clickable { onSelectDay(day) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = OmniShapeTokens.mediumSmall,
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                             border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         ) {

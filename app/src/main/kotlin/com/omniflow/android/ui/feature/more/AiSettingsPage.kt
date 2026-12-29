@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,14 +35,12 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.OmniFlowApplication
 import com.omniflow.android.AiProviderProfile
 import com.omniflow.android.AiSettings
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
-import com.omniflow.android.ui.mutedContent
 
 /**
  * 智能分类设置：仅保留分类建议开关与多模型供应商配置（新增、切换、编辑、移除）。
@@ -103,8 +102,8 @@ fun AiSettingsPage(
                 ) {
                     Text(
                         text = "模型配置",
-                        style = OmniText.caption,
-                        color = mutedContent(),
+                        style = OmniTypographyTokens.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (settings.providers.isNotEmpty()) {
                         TextButton(
@@ -140,7 +139,7 @@ fun AiSettingsPage(
                             Text(
                                 text = "暂未配置模型",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = mutedContent(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Button(
                                 onClick = { showAddSheet = true },

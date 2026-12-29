@@ -1,5 +1,9 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,13 +50,10 @@ import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.label
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.android.ui.readableContentWidth
-import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
-import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.hourMinuteText
 
@@ -96,7 +95,7 @@ internal fun AccountDetailScreen(
         when {
             state.isLoading -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    LoadingIndicator()
                 }
             }
             account == null -> {
@@ -149,8 +148,8 @@ internal fun AccountDetailScreen(
                 val recent = state.transactions
                 item {
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = surfaceCard(),
+                        shape = OmniShapeTokens.card,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(horizontal = 12.dp)) {
@@ -251,12 +250,12 @@ private fun AccountOverviewCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(OmniShapeTokens.card)
             .background(cardGradient)
             .border(
                 1.dp,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                RoundedCornerShape(24.dp),
+                OmniShapeTokens.card,
             )
             .padding(20.dp),
     ) {
@@ -318,7 +317,7 @@ private fun AccountOverviewCard(
                 if (hasCredit) {
                     val availableMinor = (account.availableLimit?.minor ?: account.creditLimit.minor).coerceAtLeast(0L)
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = OmniShapeTokens.medium,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -425,9 +424,9 @@ private fun SummaryTile(
     hideAmount: Boolean,
     modifier: Modifier,
 ) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = surfaceCard()) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = mutedContent())
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 AccountAggregator.formatAmount(amount, hideAmount),
                 style = MaterialTheme.typography.titleMedium,

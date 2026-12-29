@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import com.omniflow.android.ui.LocalSnackbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
@@ -38,12 +38,12 @@ internal fun LedgerListScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val snackbar = LocalSnackbar.current
     val state by viewModel.listState.collectAsState()
 
     androidx.compose.runtime.LaunchedEffect(state.error) {
         state.error?.let {
-            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+            snackbar.showSnackbar(it)
             viewModel.clearError()
         }
     }

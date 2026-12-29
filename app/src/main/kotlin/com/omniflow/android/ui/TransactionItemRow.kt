@@ -1,5 +1,7 @@
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -21,7 +22,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,7 +68,7 @@ internal fun TransactionRow(
                 title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
+                style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.Medium),
                 color = if (titleMuted) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
@@ -78,8 +78,8 @@ internal fun TransactionRow(
             subtitle?.takeIf(String::isNotBlank)?.let {
                 Text(
                     it,
-                    color = mutedContent().copy(alpha = alpha),
-                    style = OmniText.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    style = OmniTypographyTokens.caption,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -90,8 +90,8 @@ internal fun TransactionRow(
             timeText?.let {
                 Text(
                     it,
-                    color = mutedContent().copy(alpha = alpha),
-                    style = OmniText.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    style = OmniTypographyTokens.caption,
                 )
             }
         }
@@ -119,8 +119,8 @@ internal fun TransactionTile(
     val alpha = if (dimmed) 0.45f else 1f
     Card(
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = RoundedCornerShape(OmniRadius.small),
-        colors = CardDefaults.cardColors(containerColor = surfaceCard()),
+        shape = OmniShapeTokens.small,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         // 高度靠内边距和行距压缩：10dp 内边距 + 6dp 行距，比原来矮 14dp
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -132,7 +132,7 @@ internal fun TransactionTile(
                     amount,
                     type,
                     dimmed = dimmed,
-                    style = OmniText.amountTile(amount.asPlainAmount().length + 1),
+                    style = OmniTypographyTokens.amountTile(amount.asPlainAmount().length + 1),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -140,8 +140,8 @@ internal fun TransactionTile(
                 title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = OmniText.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                color = if (titleMuted) mutedContent() else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                style = OmniTypographyTokens.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
+                color = if (titleMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val note = subtitle?.takeIf(String::isNotBlank)
@@ -151,14 +151,14 @@ internal fun TransactionTile(
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        color = mutedContent().copy(alpha = alpha),
-                        style = OmniText.caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                        style = OmniTypographyTokens.caption,
                     )
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
                 timeText?.let {
-                    Text(it, color = mutedContent().copy(alpha = alpha), style = OmniText.caption)
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), style = OmniTypographyTokens.caption)
                 }
             }
         }
@@ -187,7 +187,7 @@ internal fun AmountText(
         "$sign${amount.asPlainAmount()}",
         modifier = modifier,
         color = amountColor(type).copy(alpha = alpha),
-        style = style ?: OmniText.amountPrimary,
+        style = style ?: OmniTypographyTokens.amountPrimary,
         maxLines = 1,
         textAlign = TextAlign.End,
         overflow = TextOverflow.Ellipsis,

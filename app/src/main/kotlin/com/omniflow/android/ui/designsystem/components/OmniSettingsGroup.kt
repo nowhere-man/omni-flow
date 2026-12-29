@@ -69,7 +69,7 @@ fun OmniSettingsGroup(
     }
 }
 
-private fun segmentedItemShape(index: Int, lastIndex: Int): Shape {
+internal fun segmentedItemShape(index: Int, lastIndex: Int): Shape {
     val outer = OmniShapeTokens.listItemOuterRadius
     val inner = OmniShapeTokens.listItemInnerRadius
     val top = if (index == 0) outer else inner

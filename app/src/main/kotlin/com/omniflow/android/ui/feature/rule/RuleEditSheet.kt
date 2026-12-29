@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.rule
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,9 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,13 +53,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryPickerSheet
 import com.omniflow.android.ui.MoreUiState
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
@@ -190,12 +187,12 @@ internal fun RuleEditSheet(
             // 匹配条件
             Text(
                 text = "匹配条件",
-                style = OmniText.caption,
-                color = mutedContent(),
+                style = OmniTypographyTokens.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp),
             )
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = OmniShapeTokens.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -259,16 +256,16 @@ internal fun RuleEditSheet(
 
                         RuleConditionType.TRANSACTION_TYPE -> {
                             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                OmniChoiceRow(Modifier.fillMaxWidth()) {
                                     val options = listOf(
                                         TransactionType.EXPENSE.name to "支出",
                                         TransactionType.INCOME.name to "收入",
                                     )
                                     options.forEachIndexed { index, (value, label) ->
-                                        SegmentedButton(
+                                        OmniChoice(
                                             selected = conditionValue == value,
                                             onClick = { conditionValue = value },
-                                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                                            index = index, count = options.size,
                                             label = { Text(label) },
                                         )
                                     }
@@ -307,25 +304,21 @@ internal fun RuleEditSheet(
             // 执行动作
             Text(
                 text = "执行动作",
-                style = OmniText.caption,
-                color = mutedContent(),
+                style = OmniTypographyTokens.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 4.dp),
             )
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = OmniShapeTokens.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
                         val actTypes = RuleActionType.entries
-                        SingleChoiceSegmentedButtonRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                        ) {
+                        OmniChoiceRow(Modifier.fillMaxWidth()) {
                             actTypes.forEachIndexed { index, actType ->
-                                SegmentedButton(
+                                OmniChoice(
                                     selected = action == actType,
                                     onClick = {
                                         action = actType
@@ -334,7 +327,7 @@ internal fun RuleEditSheet(
                                         }
                                         errorMessage = null
                                     },
-                                    shape = SegmentedButtonDefaults.itemShape(index = index, count = actTypes.size),
+                                    index = index, count = actTypes.size,
                                     label = {
                                         Text(
                                             text = actionTypeLabel(actType),
@@ -364,8 +357,8 @@ internal fun RuleEditSheet(
                                 RuleActionType.SET_EXCLUDED -> "命中后仍会入账，但标记为「不计收支」，不计入收支统计"
                                 RuleActionType.SET_CATEGORY -> ""
                             },
-                            style = OmniText.caption,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                         )
                     }
@@ -373,14 +366,13 @@ internal fun RuleEditSheet(
             }
 
             errorMessage?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = OmniText.caption)
+                Text(it, color = MaterialTheme.colorScheme.error, style = OmniTypographyTokens.caption)
             }
 
             if (onDelete != null) {
                 OutlinedButton(
                     onClick = {
                         onDelete()
-                        onDismiss()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -572,8 +564,8 @@ private fun KeywordChipInputSection(
 
         Text(
             text = "多个关键词用逗号、顿号或回车分隔，命中任意一个即生效（忽略大小写；空格不拆分）",
-            style = OmniText.caption,
-            color = mutedContent(),
+            style = OmniTypographyTokens.caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -596,7 +588,7 @@ private fun RuleSelectorRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            color = mutedContent(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Box {
             Row(
@@ -614,7 +606,7 @@ private fun RuleSelectorRow(
                 Icon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = mutedContent(),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -639,7 +631,7 @@ private fun RuleCategorySelectorRow(
         Text(
             text = "目标分类",
             style = MaterialTheme.typography.bodyMedium,
-            color = mutedContent(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -673,13 +665,13 @@ private fun RuleCategorySelectorRow(
                 Text(
                     text = "请选择分类",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = mutedContent(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = Icons.Default.ExpandMore,
                 contentDescription = null,
-                tint = mutedContent(),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }

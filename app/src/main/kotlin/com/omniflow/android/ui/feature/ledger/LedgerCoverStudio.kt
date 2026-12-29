@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import androidx.compose.foundation.layout.FlowRow
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -165,7 +166,7 @@ fun LedgerCoverStudioSheet(
 
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(gradient.first)
                             .border(
@@ -198,7 +199,7 @@ fun LedgerCoverStudioSheet(
             )
             Spacer(Modifier.height(OmniSpacingTokens.small))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -251,9 +252,8 @@ fun LedgerCoverStudioSheet(
                                 Surface(
                                     shape = CircleShape,
                                     color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clickable {
+                                    modifier = Modifier.size(48.dp),
+                                    onClick = {
                                             selectedIcon = iKey
                                             draft = null
                                             currentKey = LedgerCoverSpec.Preset(selectedColor, selectedPattern, selectedIcon).encode()

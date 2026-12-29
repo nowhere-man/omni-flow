@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
@@ -45,7 +45,6 @@ import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountSnapshotItem
-import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ReconciliationAnnualReport
 import com.omniflow.core.domain.model.RoleId
@@ -140,7 +139,7 @@ internal fun MonthlyReconciliationCard(
                     }
                     Text(
                         text = netSavingsStr,
-                        style = OmniText.amountHero,
+                        style = OmniTypographyTokens.amountHero,
                         color = if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

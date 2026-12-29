@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.tokens.warningSurfaceColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -87,7 +88,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -103,7 +103,6 @@ import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniProgressRing
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
-import com.omniflow.android.ui.designsystem.tokens.OmniColorTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
@@ -125,30 +124,6 @@ import com.omniflow.core.domain.model.hourMinuteText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-
-/**
- * 柔和琥珀警告色对（用于「待分类」「缺账户」「疑似重复」），与「总支出」的珊瑚红彻底区隔。
- */
-internal data class WarningSurfaceColors(
-    val container: Color,
-    val content: Color,
-)
-
-@Composable
-internal fun warningSurfaceColors(): WarningSurfaceColors {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (isDark) {
-        WarningSurfaceColors(
-            container = Color(0xFF423214),
-            content = OmniColorTokens.WarningDark,
-        )
-    } else {
-        WarningSurfaceColors(
-            container = Color(0xFFFEF3D6),
-            content = OmniColorTokens.WarningLight,
-        )
-    }
-}
 
 /**
  * 预览页内重新运行 AI 分类时的置顶 M3 Expressive 实时进度条。
@@ -300,7 +275,7 @@ internal fun ImportSummaryCard(
                             text = "笔待入账",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
-                            color = mutedContent(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
@@ -466,8 +441,8 @@ internal fun ImportSummaryCard(
                             } else {
                                 "仅记录收支流水用于统计，不改动账户实时余额"
                             },
-                            style = OmniText.caption,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     OmniExpressiveSwitch(
@@ -549,8 +524,8 @@ private fun SummaryFlowStat(
     ) {
         Text(
             text = prefix,
-            style = OmniText.caption,
-            color = mutedContent(),
+            style = OmniTypographyTokens.caption,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = value,
@@ -829,7 +804,7 @@ internal fun ImportGroupToolbar(
             Text(
                 text = if (hasGroups) "按日期分组 · $groupCount 组" else "按日期分组",
                 style = MaterialTheme.typography.labelLarge,
-                color = mutedContent(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -1122,9 +1097,9 @@ internal fun ImportGroupHeader(
             ) {
                 Text(
                     text = assignmentText,
-                    style = OmniText.caption,
+                    style = OmniTypographyTokens.caption,
                     fontWeight = if (assignmentIsWarning) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (assignmentIsWarning) warningColor() else mutedContent(),
+                    color = if (assignmentIsWarning) warningColor() else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -1132,7 +1107,7 @@ internal fun ImportGroupHeader(
                 if (group.expenseTotal.minor != 0L) {
                     Text(
                         text = "支 ${group.expenseTotal.asCompactRmb()}",
-                        style = OmniText.caption.copy(
+                        style = OmniTypographyTokens.caption.copy(
                             fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
                         ),
                         color = expenseColor(),
@@ -1143,7 +1118,7 @@ internal fun ImportGroupHeader(
                 if (group.incomeTotal.minor != 0L) {
                     Text(
                         text = "收 ${group.incomeTotal.asCompactRmb()}",
-                        style = OmniText.caption.copy(
+                        style = OmniTypographyTokens.caption.copy(
                             fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
                         ),
                         color = incomeColor(),
@@ -1442,10 +1417,10 @@ internal fun ImportPreviewItemRow(
                         }
                         Text(
                             text = item.raw.occurredAt.hourMinuteText(),
-                            style = OmniText.caption.copy(
+                            style = OmniTypographyTokens.caption.copy(
                                 fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
                             ),
-                            color = mutedContent().copy(alpha = alpha),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
                         )
                     }
                 }

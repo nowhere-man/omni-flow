@@ -1,8 +1,10 @@
 package com.omniflow.android.ui.feature.editor
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -10,9 +12,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,13 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.TransactionEditorUiState
 import com.omniflow.android.ui.feature.editor.components.EditorAttributeRow
 import com.omniflow.android.ui.feature.editor.components.EditorKeypad
 import com.omniflow.android.ui.feature.editor.components.PagedCategoryGrid
 import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.datetime.Instant
@@ -83,13 +80,13 @@ fun TransactionEditorContent(
             )
 
             // M3 SingleChoiceSegmentedButtonRow：支出 / 收入
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            OmniChoiceRow(Modifier.fillMaxWidth()) {
                 val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
                 options.forEachIndexed { index, type ->
-                    SegmentedButton(
+                    OmniChoice(
                         selected = state.type == type,
                         onClick = { onType(type) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                        index = index, count = options.size,
                         label = {
                             Text(
                                 when (type) {
@@ -103,7 +100,7 @@ fun TransactionEditorContent(
             }
 
             if (primaryCategories.isEmpty()) {
-                Text("选择账本后加载分类", style = OmniText.caption, color = mutedContent())
+                Text("选择账本后加载分类", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
             } else {
                 PagedCategoryGrid(

@@ -1,8 +1,8 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -45,7 +45,7 @@ fun OmniProgressRing(
     LaunchedEffect(progress) {
         animatedProgress.animateTo(
             targetValue = progress.coerceIn(0f, 1f),
-            animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            animationSpec = spring(stiffness = Spring.StiffnessLow),
         )
     }
 

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -84,7 +85,7 @@ fun LedgerCoverPreview(
     val iconKey = effectivePreset?.iconKey ?: "books"
     val patternKey = effectivePreset?.patternKey ?: "clean"
 
-    val shape = RoundedCornerShape(16.dp)
+    val shape = OmniShapeTokens.medium
 
     ElevatedCard(
         shape = shape,

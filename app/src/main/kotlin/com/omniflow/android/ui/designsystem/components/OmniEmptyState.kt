@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +34,7 @@ fun OmniEmptyState(
     status: String,
     value: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
+    icon: ImageVector? = Icons.Outlined.Inbox,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
@@ -49,7 +51,7 @@ fun OmniEmptyState(
         if (icon != null) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(64.dp)
                     .background(primaryContainer, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -115,7 +117,7 @@ fun OmniEmptyState(
     message: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    icon: ImageVector? = null,
+    icon: ImageVector? = Icons.Outlined.Inbox,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) = OmniEmptyState(

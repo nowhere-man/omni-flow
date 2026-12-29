@@ -1,5 +1,9 @@
 package com.omniflow.android.ui.feature.category
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.foundation.layout.width
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +24,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -121,18 +122,18 @@ internal fun CategoryEditSheet(
                     }
                 }
 
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
+                    OmniChoice(
                         selected = type == TransactionType.EXPENSE,
                         onClick = { type = TransactionType.EXPENSE },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        index = 0, count = 2,
                     ) {
                         Text("支出")
                     }
-                    SegmentedButton(
+                    OmniChoice(
                         selected = type == TransactionType.INCOME,
                         onClick = { type = TransactionType.INCOME },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        index = 1, count = 2,
                     ) {
                         Text("收入")
                     }
@@ -145,7 +146,7 @@ internal fun CategoryEditSheet(
                 label = { Text(if (isPrimary) "分类名称" else "二级分类名称") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
+                shape = OmniShapeTokens.mediumSmall,
             )
 
             if (isPrimary) {
@@ -168,12 +169,12 @@ internal fun CategoryEditSheet(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(OmniShapeTokens.medium)
                                 .background(if (isSelected) optionColors.container else MaterialTheme.colorScheme.surfaceContainerLow)
                                 .border(
                                     width = if (isSelected) 2.dp else 1.dp,
                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = OmniShapeTokens.medium,
                                 )
                                 .clickable { icon = option.key },
                             contentAlignment = Alignment.Center,

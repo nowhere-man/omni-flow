@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,15 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniRadius
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.TransactionEditorUiState
 import com.omniflow.android.ui.amountColor
 import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
-import com.omniflow.android.ui.mutedContent
-import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
 import kotlinx.datetime.Clock
@@ -102,8 +99,8 @@ fun TransactionEntryPanel(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(OmniRadius.medium),
-        color = surfaceCard(),
+        shape = OmniShapeTokens.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -137,23 +134,23 @@ fun TransactionEntryPanel(
                     ) {
                         Text(
                             text = primary.name,
-                            style = OmniText.bodyRow.copy(fontWeight = FontWeight.SemiBold),
+                            style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = " - ",
-                            style = OmniText.bodyRow,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.bodyRow,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (creatingSecondary) {
                             Box(modifier = Modifier.weight(1f)) {
                                 if (newSecondaryName.isEmpty()) {
                                     Text(
                                         text = "输入二级分类",
-                                        style = OmniText.bodyRow,
-                                        color = mutedContent().copy(alpha = 0.6f),
+                                        style = OmniTypographyTokens.bodyRow,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                         maxLines = 1,
                                     )
                                 }
@@ -182,7 +179,7 @@ fun TransactionEntryPanel(
                                     ),
                                     textStyle = TextStyle(
                                         color = MaterialTheme.colorScheme.primary,
-                                        fontSize = OmniText.bodyRow.fontSize,
+                                        fontSize = OmniTypographyTokens.bodyRow.fontSize,
                                         fontWeight = FontWeight.Medium,
                                     ),
                                 )
@@ -190,7 +187,7 @@ fun TransactionEntryPanel(
                         } else if (selectedSecondary != null) {
                             Text(
                                 text = selectedSecondary.name,
-                                style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
+                                style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -199,8 +196,8 @@ fun TransactionEntryPanel(
                         } else {
                             Text(
                                 text = "新二级分类",
-                                style = OmniText.bodyRow,
-                                color = mutedContent().copy(alpha = 0.7f),
+                                style = OmniTypographyTokens.bodyRow,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.clickable {
@@ -214,8 +211,8 @@ fun TransactionEntryPanel(
                 } else {
                     Text(
                         text = "先选择分类",
-                        style = OmniText.bodyRow,
-                        color = mutedContent(),
+                        style = OmniTypographyTokens.bodyRow,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -223,7 +220,7 @@ fun TransactionEntryPanel(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "¥${state.amountInput.ifBlank { "0" }}",
-                    style = OmniText.amountHero,
+                    style = OmniTypographyTokens.amountHero,
                     color = amountColor,
                     maxLines = 1,
                 )
@@ -246,7 +243,7 @@ fun TransactionEntryPanel(
                         val isSelected = category.id == selectedSecondary?.id
                         Surface(
                             onClick = { onSecondary(if (isSelected) primary.id else category.id) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = OmniShapeTokens.small,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -295,7 +292,7 @@ fun TransactionEntryPanel(
                     if (state.note.isBlank()) {
                         Text(
                             text = "备注",
-                            color = mutedContent().copy(alpha = 0.65f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -322,7 +319,7 @@ fun TransactionEntryPanel(
                     onClick = { showDatePicker = true },
                     modifier = Modifier.height(28.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = OmniShapeTokens.small,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp),

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reminder
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Icon
@@ -60,7 +60,7 @@ internal fun ReminderCountdownHero(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = OmniShapeTokens.card,
         color = Color.Transparent,
         border = BorderStroke(1.dp, accent.copy(alpha = 0.22f)),
     ) {
@@ -74,7 +74,7 @@ internal fun ReminderCountdownHero(
         ) {
             // 左侧独立日历倒计时数字块
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = OmniShapeTokens.medium,
                 color = accent.copy(alpha = 0.16f),
                 modifier = Modifier.size(width = 74.dp, height = 78.dp),
             ) {
@@ -222,7 +222,7 @@ internal fun TimelineReminderItem(
             modifier = Modifier
                 .weight(1f)
                 .padding(vertical = 5.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = OmniShapeTokens.medium,
             color = if (isMuted) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Row(

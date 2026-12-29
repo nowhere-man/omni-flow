@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.rule
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Block
@@ -37,7 +37,6 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
-import com.omniflow.android.ui.mutedContent
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
@@ -78,7 +77,7 @@ internal fun RuleSentenceCard(
     ElevatedCard(
         onClick = onEdit,
         modifier = modifier.fillMaxSize(),
-        shape = RoundedCornerShape(18.dp),
+        shape = OmniShapeTokens.medium,
         colors = CardDefaults.elevatedCardColors(
             containerColor = if (dragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -136,7 +135,7 @@ internal fun RuleSentenceCard(
                         Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
                         modifier = Modifier.size(12.dp),
-                        tint = mutedContent(),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     RuleChip(
@@ -169,7 +168,7 @@ private fun RuleChip(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
+        shape = OmniShapeTokens.small,
         color = containerColor,
     ) {
         Text(

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
@@ -61,7 +61,7 @@ internal fun NewLedgerCard(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(3f / 4f),
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {

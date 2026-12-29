@@ -1,5 +1,7 @@
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -7,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,9 +25,6 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -138,7 +136,7 @@ internal fun ImportItemDetailSheet(
         ) {
             // 原始账单信息卡
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = OmniShapeTokens.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -172,14 +170,14 @@ internal fun ImportItemDetailSheet(
                     ) {
                         Text(
                             text = occurredText,
-                            style = OmniText.caption,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         item.raw.sourceCategory?.takeIf(String::isNotBlank)?.let { sourceCat ->
                             Text(
                                 text = "账单分类：$sourceCat",
-                                style = OmniText.caption,
-                                color = mutedContent(),
+                                style = OmniTypographyTokens.caption,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -188,20 +186,20 @@ internal fun ImportItemDetailSheet(
                     item.raw.tradeStatus?.takeIf(String::isNotBlank)?.let { tradeStatus ->
                         Text(
                             text = "交易状态：$tradeStatus",
-                            style = OmniText.caption,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (isConfirmedDuplicate) {
                         Text(
                             text = "该笔交易与账本中已有记录重复，默认跳过且不可入账。",
-                            style = OmniText.caption,
+                            style = OmniTypographyTokens.caption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     } else if (isZeroAmount) {
                         Text(
                             text = "金额为 0 的交易默认跳过且不可入账。",
-                            style = OmniText.caption,
+                            style = OmniTypographyTokens.caption,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -210,14 +208,10 @@ internal fun ImportItemDetailSheet(
 
             if (!isReadOnly) {
                 // 收支类型
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp),
-                ) {
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
                     val options = listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "收入")
                     options.forEachIndexed { index, (optionType, label) ->
-                        SegmentedButton(
+                        OmniChoice(
                             selected = type == optionType,
                             onClick = {
                                 if (type != optionType) {
@@ -227,7 +221,7 @@ internal fun ImportItemDetailSheet(
                                     }
                                 }
                             },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                            index = index, count = options.size,
                             label = { Text(label) },
                         )
                     }
@@ -235,7 +229,7 @@ internal fun ImportItemDetailSheet(
                 if (!isSkipped && type == null) {
                     Text(
                         text = "请先选择支出或收入方向",
-                        style = OmniText.caption,
+                        style = OmniTypographyTokens.caption,
                         color = warningColor(),
                     )
                 }
@@ -271,7 +265,7 @@ internal fun ImportItemDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("分类", style = MaterialTheme.typography.bodyMedium, color = mutedContent())
+                            Text("分类", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -311,7 +305,7 @@ internal fun ImportItemDetailSheet(
                                 Icon(
                                     imageVector = Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = mutedContent(),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -332,7 +326,7 @@ internal fun ImportItemDetailSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("账户", style = MaterialTheme.typography.bodyMedium, color = mutedContent())
+                            Text("账户", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -352,7 +346,7 @@ internal fun ImportItemDetailSheet(
                                 Icon(
                                     imageVector = Icons.Default.ExpandMore,
                                     contentDescription = null,
-                                    tint = mutedContent(),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -385,7 +379,7 @@ internal fun ImportItemDetailSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("跳过不导入", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("开启后本次入账会忽略这笔明细", style = OmniText.caption, color = mutedContent())
+                                Text("开启后本次入账会忽略这笔明细", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OmniExpressiveSwitch(
                                 checked = isSkipped,
@@ -412,7 +406,7 @@ internal fun ImportItemDetailSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("不计收支", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("入账但排除在首页与统计收支外", style = OmniText.caption, color = mutedContent())
+                                Text("入账但排除在首页与统计收支外", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OmniExpressiveSwitch(
                                 checked = isExcluded,
@@ -460,7 +454,7 @@ internal fun ImportItemDetailSheet(
                                 ),
                             )
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = OmniShapeTokens.medium,
                         color = ruleBadge.container.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -486,7 +480,7 @@ internal fun ImportItemDetailSheet(
                                 )
                                 Text(
                                     text = "按「$keywordSeed」下次导入自动应用，并立即生效到本次预览",
-                                    style = OmniText.caption,
+                                    style = OmniTypographyTokens.caption,
                                     color = ruleBadge.content.copy(alpha = 0.85f),
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -588,7 +582,7 @@ internal fun ImportDateFilterSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = OmniShapeTokens.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -606,8 +600,8 @@ internal fun ImportDateFilterSheet(
                         )
                         Text(
                             text = "仅预览并入账起止日期内的明细",
-                            style = OmniText.caption,
-                            color = mutedContent(),
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     OmniExpressiveSwitch(
@@ -670,7 +664,7 @@ private fun DateRangeFieldCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
+        shape = OmniShapeTokens.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
         modifier = modifier,
     ) {
@@ -686,7 +680,7 @@ private fun DateRangeFieldCard(
                 modifier = Modifier.size(18.dp),
             )
             Column {
-                Text(label, style = OmniText.caption, color = mutedContent())
+                Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     text = formatIsoDate(date),
                     style = MaterialTheme.typography.titleSmall,
@@ -798,7 +792,7 @@ internal fun ImportGroupActionSheet(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = null,
-                            tint = mutedContent(),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },
                 )
@@ -815,7 +809,7 @@ internal fun ImportGroupActionSheet(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = mutedContent(),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                     )
@@ -855,7 +849,7 @@ internal fun ImportGroupActionSheet(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = mutedContent(),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                     )

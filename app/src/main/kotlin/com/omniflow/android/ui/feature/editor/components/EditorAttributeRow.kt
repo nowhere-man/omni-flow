@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalOffer
@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.TransactionEditorUiState
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
-import com.omniflow.android.ui.surfaceCard
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.TransactionType
 
@@ -119,8 +118,8 @@ private fun EditorChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else surfaceCard(),
+        shape = OmniShapeTokens.mediumSmall,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.height(32.dp),
     ) {

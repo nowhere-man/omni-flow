@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.reminder
 
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,9 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
@@ -100,27 +99,27 @@ internal fun ReminderEditSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // Type switch
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
+            OmniChoiceRow(Modifier.fillMaxWidth()) {
+                OmniChoice(
                     selected = type == ReminderType.REPAYMENT,
                     onClick = {
                         type = ReminderType.REPAYMENT
                         kind = ReminderScheduleKind.FIXED_REPAYMENT_DAY
                     },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    index = 0, count = 2,
                     label = { Text("还款提醒") },
                 )
-                SegmentedButton(
+                OmniChoice(
                     selected = type == ReminderType.SUBSCRIPTION,
                     onClick = {
                         type = ReminderType.SUBSCRIPTION
                         kind = ReminderScheduleKind.MONTHLY
                     },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    index = 1, count = 2,
                     label = { Text("订阅提醒") },
                 )
             }
@@ -233,4 +232,3 @@ internal fun ReminderEditSheet(
         }
     }
 }
-

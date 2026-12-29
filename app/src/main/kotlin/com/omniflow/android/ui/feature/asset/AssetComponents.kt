@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.asset
 
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +34,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.OmniText
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
@@ -47,7 +47,6 @@ import com.omniflow.android.ui.formatPercent
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
-import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AssetBreakdownItem
 import com.omniflow.core.domain.model.AssetOverview
@@ -93,7 +92,7 @@ internal fun AssetHeroCard(
                     val badgeColor = if (isPositive) incomeColor() else expenseColor()
                     val sign = if (isPositive) "+" else ""
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = OmniShapeTokens.small,
                         color = badgeColor.copy(alpha = 0.14f),
                     ) {
                         Text(
@@ -109,7 +108,7 @@ internal fun AssetHeroCard(
 
             Text(
                 text = AccountAggregator.formatAmount(overview.summary.netAssets, hideAmount),
-                style = OmniText.amountHero,
+                style = OmniTypographyTokens.amountHero,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -198,7 +197,7 @@ internal fun AssetDistributionCard(
 
                 if (showMemberTab) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = OmniShapeTokens.mediumSmall,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Row(modifier = Modifier.padding(2.dp)) {
@@ -206,7 +205,7 @@ internal fun AssetDistributionCard(
                                 val selected = effectiveTab == tab
                                 Surface(
                                     onClick = { activeTab = tab },
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = OmniShapeTokens.small,
                                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                 ) {
                                     Text(
@@ -307,7 +306,7 @@ private fun TypeBreakdownContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(OmniShapeTokens.mediumSmall)
                     .background(rowBg)
                     .clickable { onSelectKey(item.key) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -366,7 +365,7 @@ private fun MemberBreakdownContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(OmniShapeTokens.mediumSmall)
                     .clickable { onSelectRole(member.roleId) }
                     .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
