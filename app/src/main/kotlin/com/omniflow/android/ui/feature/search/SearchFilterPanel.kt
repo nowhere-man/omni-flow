@@ -69,7 +69,7 @@ fun SearchFilterPanel(
 ) {
     val selectedCategory = remember(state.categories, state.query) {
         state.categories.findSelection(
-            state.query.type, state.query.primaryCategoryText, state.query.secondaryCategoryText,
+            state.query.categoryType ?: state.query.type, state.query.primaryCategoryText, state.query.secondaryCategoryText,
             state.query.primaryCategoryId, state.query.secondaryCategoryId,
         )
     }
@@ -322,7 +322,8 @@ fun SearchFilterPanel(
         CategoryPickerSheet(
             title = "选择分类",
             categories = state.categories,
-            initialType = state.query.type ?: selectedCategory?.type ?: TransactionType.EXPENSE,
+            initialType = state.query.type ?: state.query.categoryType ?: selectedCategory?.type ?: TransactionType.EXPENSE,
+            directions = state.query.type?.let { listOf(it) } ?: TransactionType.entries,
             selectedCategoryId = selectedCategory?.id,
             onDismiss = { showCategoryPicker = false },
             onClear = { onCategorySelected(null, null) },

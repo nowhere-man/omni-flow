@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -30,6 +32,7 @@ import androidx.compose.ui.unit.dp
  * - 顺畅弧度渲染 (StrokeCap.Round)
  * - 环心居中插槽 (内容由上层业务决定：剩余可用大字、日均胶囊等)
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun OmniProgressRing(
     progress: Float,
@@ -38,6 +41,7 @@ fun OmniProgressRing(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     strokeWidth: Dp = 14.dp,
     size: Dp = 180.dp,
+    wavy: Boolean = false,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val animatedProgress = remember { Animatable(0f) }
@@ -53,7 +57,17 @@ fun OmniProgressRing(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
+        if (wavy) {
+            val stroke = Stroke(width = with(LocalDensity.current) { strokeWidth.toPx() }, cap = StrokeCap.Round)
+            CircularWavyProgressIndicator(
+                progress = { animatedProgress.value.coerceIn(0f, 1f) },
+                modifier = Modifier.matchParentSize(),
+                color = color,
+                trackColor = trackColor,
+                stroke = stroke,
+                trackStroke = stroke,
+            )
+        } else Canvas(modifier = Modifier.matchParentSize()) {
             val strokePx = strokeWidth.toPx()
             val diameter = this.size.minDimension
             val arcSize = Size(diameter - strokePx, diameter - strokePx)
@@ -75,7 +89,7 @@ fun OmniProgressRing(
 
             // 进度轨 (柔光外晕 + 渐变弧)
             if (animatedProgress.value > 0f) {
-                val sweep = animatedProgress.value * 360f
+                val sweep = animatedProgress.value.coerceAtMost(1f) * 360f
                 drawArc(
                     color = color.copy(alpha = 0.16f),
                     startAngle = -90f,

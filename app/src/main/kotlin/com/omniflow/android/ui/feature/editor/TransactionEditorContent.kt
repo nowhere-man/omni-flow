@@ -2,11 +2,12 @@ package com.omniflow.android.ui.feature.editor
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -27,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.TransactionEditorUiState
@@ -40,6 +40,7 @@ import com.omniflow.android.ui.feature.editor.components.EditorKeypad
 import com.omniflow.android.ui.feature.editor.components.PagedCategoryGrid
 import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
 import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.datetime.Instant
 
@@ -53,14 +54,13 @@ fun TransactionEditorContent(
     onAccount: (Account) -> Unit,
     onCategory: (String?) -> Unit,
     onReorderPrimary: (List<String>) -> Unit,
-    onCreateSecondary: (String) -> Unit,
+    onCreateSecondary: suspend (Category, String) -> Result<Unit>,
     onTag: (String) -> Unit,
     onNote: (String) -> Unit,
     onDate: (Instant) -> Unit,
     onAmountKey: (String) -> Unit,
     onSaveAgain: () -> Unit,
     onDone: () -> Unit,
-    sheetHeight: Dp,
     modifier: Modifier = Modifier,
 ) {
     val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
@@ -70,88 +70,87 @@ fun TransactionEditorContent(
     val selectedPrimary = state.categories.firstOrNull { it.id == primaryId }
     val selectedSecondary = selectedCategory?.takeIf { it.parentId != null }
     var noteFocused by remember { mutableStateOf(false) }
-    val categoryRows = if (sheetHeight < 700.dp) 2 else 3
 
     Column(
         modifier = modifier
-            .fillMaxWidth()
-            .height(sheetHeight)
+            .fillMaxSize()
             .imePadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                LedgerScopePill(
-                    modifier = Modifier.weight(1f),
-                    label = state.ledgers.firstOrNull { it.id == state.ledgerId }?.name ?: "选择账本",
-                    ledgers = state.ledgers,
-                    onAll = null,
-                    onSelected = { onLedger(it.id) },
-                    selectedLedgerId = state.ledgerId,
-                )
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "关闭") }
-            }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // 账本、收支和属性各占一个触控行。空间不足时只滚动上方选项。
+            val gridHeight = (maxHeight - 48.dp * 3 - 8.dp * 3).coerceAtLeast(96.dp)
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    LedgerScopePill(
+                        modifier = Modifier.weight(1f),
+                        label = state.ledgers.firstOrNull { it.id == state.ledgerId }?.name ?: "选择账本",
+                        ledgers = state.ledgers,
+                        onAll = null,
+                        onSelected = { onLedger(it.id) },
+                        selectedLedgerId = state.ledgerId,
+                    )
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "关闭") }
+                }
 
-            OmniChoiceRow(Modifier.fillMaxWidth()) {
-                val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
-                options.forEachIndexed { index, type ->
-                    OmniChoice(
-                        accent = amountColor(type),
-                        selected = state.type == type,
-                        onClick = { onType(type) },
-                        index = index, count = options.size,
-                        label = {
-                            Text(
-                                when (type) {
-                                    TransactionType.EXPENSE -> "支出"
-                                    TransactionType.INCOME -> "收入"
-                                }
-                            )
-                        },
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
+                    val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
+                    options.forEachIndexed { index, type ->
+                        OmniChoice(
+                            accent = amountColor(type),
+                            selected = state.type == type,
+                            onClick = { onType(type) },
+                            index = index, count = options.size,
+                            label = {
+                                Text(
+                                    when (type) {
+                                        TransactionType.EXPENSE -> "支出"
+                                        TransactionType.INCOME -> "收入"
+                                    }
+                                )
+                            },
+                        )
+                    }
+                }
+
+                if (primaryCategories.isEmpty()) {
+                    Text("选择账本后加载分类", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    PagedCategoryGrid(
+                        categories = primaryCategories,
+                        selectedId = primaryId,
+                        onSelected = onCategory,
+                        onReordered = onReorderPrimary,
+                        resetSignal = state.error,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = gridHeight),
                     )
                 }
-            }
 
-            if (primaryCategories.isEmpty()) {
-                Text("选择账本后加载分类", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                PagedCategoryGrid(
-                    categories = primaryCategories,
-                    selectedId = primaryId,
-                    onSelected = onCategory,
-                    onReordered = onReorderPrimary,
-                    resetSignal = state.error,
-                    rowsPerPage = categoryRows,
-                    modifier = Modifier.fillMaxWidth(),
+                EditorAttributeRow(
+                    state = state,
+                    onAccount = onAccount,
+                    onTag = onTag,
+                    onDate = onDate,
+                    onExcluded = onExcluded,
                 )
             }
-
-            EditorAttributeRow(
-                state = state,
-                onAccount = onAccount,
-                onTag = onTag,
-                onDate = onDate,
-                onExcluded = onExcluded,
-            )
-
-            TransactionEntryPanel(
-                state = state,
-                primary = selectedPrimary,
-                selectedSecondary = selectedSecondary,
-                secondaryCategories = secondaryCategories,
-                onSecondary = onCategory,
-                onCreateSecondary = onCreateSecondary,
-                onNote = onNote,
-                onDate = onDate,
-                onNoteFocusChanged = { noteFocused = it },
-            )
-            Spacer(Modifier.height(4.dp))
         }
+        TransactionEntryPanel(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            state = state,
+            primary = selectedPrimary,
+            selectedSecondary = selectedSecondary,
+            secondaryCategories = secondaryCategories,
+            onSecondary = onCategory,
+            onCreateSecondary = onCreateSecondary,
+            onNote = onNote,
+            onDate = onDate,
+            onNoteFocusChanged = { noteFocused = it },
+        )
 
         AnimatedContent(targetState = noteFocused, label = "editorInput") { typing ->
             if (typing) {

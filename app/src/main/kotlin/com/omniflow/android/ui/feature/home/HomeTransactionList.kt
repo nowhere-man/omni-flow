@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +29,10 @@ import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.displayName
-import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.DayTransactionGroup
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
@@ -50,8 +51,10 @@ fun TransactionDayGroupItem(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(group.date.displayName(), style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(
+                Modifier.weight(1f).padding(start = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            ) {
                 if (group.incomeTotal != Money.Zero) {
                     Text("收 ${group.incomeTotal.asCompactRmb()}", color = incomeColor(), style = OmniTypographyTokens.caption)
                 }

@@ -102,8 +102,7 @@ internal fun TagScreen(
                 if (activeTags.isEmpty()) {
                     item {
                         OmniEmptyState(
-                            status = "暂无标签",
-                            value = "",
+                            message = "暂无标签",
                             actionLabel = "新建标签",
                             onAction = { showNew = true },
                             modifier = Modifier.padding(top = 40.dp),

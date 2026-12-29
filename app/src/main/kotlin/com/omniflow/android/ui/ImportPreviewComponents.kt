@@ -37,7 +37,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -63,6 +64,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
@@ -84,7 +86,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,20 +93,24 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniProgressRing
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.warningColor
@@ -375,7 +380,6 @@ internal fun ImportSummaryCard(
                     iconTint = if (accountMissing) warningColors.content else MaterialTheme.colorScheme.primary,
                     valueColor = if (accountMissing) warningColors.content else MaterialTheme.colorScheme.onSurface,
                     enabled = canPickAccount,
-                    showChevron = canPickAccount,
                     onClick = onPickAccount,
                     modifier = Modifier.weight(1f),
                 )
@@ -406,7 +410,6 @@ internal fun ImportSummaryCard(
                             MaterialTheme.colorScheme.onSurface
                         },
                         enabled = true,
-                        showChevron = true,
                         onClick = onOpenDateFilter,
                         modifier = Modifier.weight(1f),
                     )
@@ -551,7 +554,6 @@ private fun SummaryConfigTile(
     iconTint: Color,
     valueColor: Color,
     enabled: Boolean,
-    showChevron: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -562,46 +564,29 @@ private fun SummaryConfigTile(
         color = containerColor,
         modifier = modifier,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = caption,
-                tint = iconTint,
-                modifier = Modifier.size(18.dp),
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, null, tint = iconTint, modifier = Modifier.size(16.dp))
                 Text(
                     text = caption,
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelSmall,
-                    color = valueColor.copy(alpha = 0.72f),
-                    maxLines = 1,
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = valueColor,
+                    color = valueColor.copy(alpha = 0.8f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (enabled) Icon(Icons.Default.ExpandMore, null, tint = valueColor, modifier = Modifier.size(16.dp))
             }
-            if (showChevron) {
-                Icon(
-                    imageVector = Icons.Default.ExpandMore,
-                    contentDescription = null,
-                    tint = valueColor.copy(alpha = 0.65f),
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            BasicText(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(color = valueColor, fontWeight = FontWeight.SemiBold),
+                autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.labelLarge.fontSize),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -609,7 +594,7 @@ private fun SummaryConfigTile(
 /**
  * 吸顶控制区（stickyHeader）：
  * - 上行：M3 Expressive 全圆角胶囊筛选分桶（滚动列表时随时可切「待分类」「AI 建议」等）；
- * - 下行：M3E 连通式胶囊分组切换 + 独立 40dp 圆形展开/收起图标钮。
+ * - 下行：M3E 连通式胶囊分组切换 + 独立 48dp 圆形展开/收起图标钮。
  */
 @Composable
 internal fun ImportStickyControlBar(
@@ -770,34 +755,12 @@ internal fun ImportGroupToolbar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (sourceGroupingAvailable) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    GroupModePillOption(
-                        label = "按商户 / 分类",
-                        icon = Icons.Default.Storefront,
-                        selected = mode == ImportGroupMode.SOURCE,
-                        onClick = { onMode(ImportGroupMode.SOURCE) },
-                        modifier = Modifier.weight(1f),
-                    )
-                    GroupModePillOption(
-                        label = "按日期",
-                        icon = Icons.Default.CalendarToday,
-                        selected = mode == ImportGroupMode.DATE,
-                        onClick = { onMode(ImportGroupMode.DATE) },
-                        modifier = Modifier.weight(1f),
-                    )
+            OmniChoiceRow(Modifier.weight(1f)) {
+                OmniChoice(0, 2, mode == ImportGroupMode.SOURCE, onClick = { onMode(ImportGroupMode.SOURCE) }) {
+                    GroupModeLabel("按商户 / 分类", Icons.Default.Storefront)
+                }
+                OmniChoice(1, 2, mode == ImportGroupMode.DATE, onClick = { onMode(ImportGroupMode.DATE) }) {
+                    GroupModeLabel("按日期", Icons.Default.CalendarToday)
                 }
             }
         } else {
@@ -830,48 +793,15 @@ internal fun ImportGroupToolbar(
 }
 
 @Composable
-private fun GroupModePillOption(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) listItemContainerColor() else Color.Transparent,
-        label = "group-mode-bg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "group-mode-fg",
-    )
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = containerColor,
-        tonalElevation = if (selected) 1.dp else 0.dp,
-        modifier = modifier.fillMaxSize(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(15.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+private fun GroupModeLabel(label: String, icon: ImageVector) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, null, modifier = Modifier.size(16.dp))
+        BasicText(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(color = LocalContentColor.current),
+            autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.labelMedium.fontSize),
+            maxLines = 1,
+        )
     }
 }
 
@@ -925,16 +855,7 @@ internal fun ImportGroupHeader(
         label = "group-chevron-rotation",
     )
 
-    val shape: Shape = if (collapsed || group.items.isEmpty()) {
-        RoundedCornerShape(OmniShapeTokens.listItemOuterRadius)
-    } else {
-        RoundedCornerShape(
-            topStart = OmniShapeTokens.listItemOuterRadius,
-            topEnd = OmniShapeTokens.listItemOuterRadius,
-            bottomStart = OmniShapeTokens.listItemInnerRadius,
-            bottomEnd = OmniShapeTokens.listItemInnerRadius,
-        )
-    }
+    val shape = segmentedItemShape(0, if (collapsed || group.items.isEmpty()) 0 else 1)
 
     Surface(
         modifier = modifier
@@ -1038,12 +959,7 @@ internal fun ImportGroupHeader(
                     ) {
                         Surface(
                             onClick = onPickCategory,
-                            shape = RoundedCornerShape(
-                                topStart = 18.dp,
-                                bottomStart = 18.dp,
-                                topEnd = 4.dp,
-                                bottomEnd = 4.dp,
-                            ),
+                            shape = OmniShapeTokens.splitStart,
                             color = splitContainer,
                             modifier = Modifier.height(48.dp),
                         ) {
@@ -1062,12 +978,7 @@ internal fun ImportGroupHeader(
                         }
                         Surface(
                             onClick = onOpenGroupActions,
-                            shape = RoundedCornerShape(
-                                topStart = 4.dp,
-                                bottomStart = 4.dp,
-                                topEnd = 18.dp,
-                                bottomEnd = 18.dp,
-                            ),
+                            shape = OmniShapeTokens.splitEnd,
                             color = splitContainer,
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -1184,12 +1095,7 @@ internal fun ImportPreviewItemRow(
         else -> null
     }
 
-    val shape = RoundedCornerShape(
-        topStart = OmniShapeTokens.listItemInnerRadius,
-        topEnd = OmniShapeTokens.listItemInnerRadius,
-        bottomStart = if (isLastInGroup) OmniShapeTokens.listItemOuterRadius else OmniShapeTokens.listItemInnerRadius,
-        bottomEnd = if (isLastInGroup) OmniShapeTokens.listItemOuterRadius else OmniShapeTokens.listItemInnerRadius,
-    )
+    val shape = segmentedItemShape(1, if (isLastInGroup) 1 else 2)
 
     val rowContainerColor by animateColorAsState(
         targetValue = if (isSelected) {
@@ -1517,32 +1423,16 @@ private fun ImportRowAmountText(
     dimmed: Boolean,
     strikeThrough: Boolean,
 ) {
-    val alpha = if (dimmed) 0.48f else 1f
-    val sign = when (type) {
-        TransactionType.EXPENSE -> "-"
-        TransactionType.INCOME -> "+"
-        null -> ""
-    }
-    val text = "$sign${amount.asPlainAmount()}"
-    val fontSize = when {
-        text.length <= 8 -> 17.sp
-        text.length <= 10 -> 15.5.sp
-        text.length <= 12 -> 14.sp
-        else -> 13.sp
-    }
-    Text(
-        text = text,
-        color = amountColor(type).copy(alpha = alpha),
+    AmountText(
+        amount = amount,
+        type = type,
+        dimmed = dimmed,
         style = MaterialTheme.typography.titleMedium.copy(
-            fontSize = fontSize,
+            fontSize = 17.sp,
             lineHeight = 22.sp,
             fontWeight = FontWeight.SemiBold,
-            fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
             textDecoration = if (strikeThrough) TextDecoration.LineThrough else TextDecoration.None,
         ),
-        maxLines = 1,
-        softWrap = false,
-        textAlign = TextAlign.End,
     )
 }
 
@@ -1935,7 +1825,9 @@ internal fun List<Category>.displayInfo(categoryId: String?): CategoryDisplayInf
 }
 
 private fun formatCompactDateSpan(start: LocalDate, end: LocalDate): String =
-    if (start.year == end.year) {
+    if (start == end) {
+        "${start.monthNumber}/${start.dayOfMonth}"
+    } else if (start.year == end.year) {
         "${start.monthNumber}/${start.dayOfMonth} - ${end.monthNumber}/${end.dayOfMonth}"
     } else {
         "${start.year}/${start.monthNumber}/${start.dayOfMonth} - ${end.year}/${end.monthNumber}/${end.dayOfMonth}"

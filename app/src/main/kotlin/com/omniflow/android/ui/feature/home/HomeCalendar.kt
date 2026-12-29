@@ -2,8 +2,10 @@ package com.omniflow.android.ui.feature.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,9 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,14 +32,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.CalendarDaySummary
+import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.calendarAmountText
 import kotlinx.coroutines.delay
@@ -47,13 +50,22 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
-import java.time.LocalDate as JavaLocalDate
 
 private val CalendarCellHeight = 58.dp
+internal val CalendarMinWidth = 48.dp * 7
+
+internal fun DateRange.calendarCells(weekStartDay: WeekStartDay): List<LocalDate?> {
+    val start = startLocalDate()
+    val offset = when (weekStartDay) {
+        WeekStartDay.MONDAY -> start.dayOfWeek.ordinal
+        WeekStartDay.SUNDAY -> (start.dayOfWeek.ordinal + 1) % 7
+    }
+    return List(offset) { null } + List(daysCount()) { start.plus(it, DateTimeUnit.DAY) }
+}
 
 @Composable
 internal fun CalendarMonth(
-    month: LocalDate,
+    range: DateRange,
     summaries: List<CalendarDaySummary>,
     onDateSelected: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
@@ -67,36 +79,33 @@ internal fun CalendarMonth(
             delay((value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(AppTimeZone) - now).inWholeMilliseconds + 1)
         }
     }
-    val first = JavaLocalDate.of(month.year, month.monthNumber, 1)
-    val leading = when (weekStartDay) {
-        WeekStartDay.MONDAY -> first.dayOfWeek.value - 1
-        WeekStartDay.SUNDAY -> first.dayOfWeek.value % 7
-    }
     val weekdays = when (weekStartDay) {
         WeekStartDay.MONDAY -> listOf("一", "二", "三", "四", "五", "六", "日")
         WeekStartDay.SUNDAY -> listOf("日", "一", "二", "三", "四", "五", "六")
     }
-    val cells = List(leading) { null } + (1..first.lengthOfMonth()).map { day ->
-        LocalDate(month.year, month.monthNumber, day)
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            weekdays.forEach { weekday ->
-                Text(
-                    weekday,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-        }
-        cells.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                week.forEach { date ->
-                    CalendarCell(date, date == today, date?.let(totals::get), onDateSelected, Modifier.weight(1f))
+    val crossesMonth = range.startLocalDate().dayOfMonth != 1
+    val cells = remember(range, weekStartDay) { range.calendarCells(weekStartDay) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = maxOf(maxWidth, CalendarMinWidth)
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(width), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                weekdays.forEach { weekday ->
+                    Text(
+                        weekday,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
                 }
-                repeat(7 - week.size) { Spacer(Modifier.weight(1f).height(CalendarCellHeight)) }
+            }
+            cells.chunked(7).forEach { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    week.forEach { date ->
+                        CalendarCell(date, crossesMonth, date == today, date?.let(totals::get), onDateSelected, Modifier.weight(1f))
+                    }
+                    repeat(7 - week.size) { Spacer(Modifier.weight(1f).height(CalendarCellHeight)) }
+                }
             }
         }
     }
@@ -105,6 +114,7 @@ internal fun CalendarMonth(
 @Composable
 private fun CalendarCell(
     date: LocalDate?,
+    rangeCrossesMonth: Boolean,
     isToday: Boolean,
     summary: CalendarDaySummary?,
     onDateSelected: (LocalDate) -> Unit,
@@ -129,9 +139,10 @@ private fun CalendarCell(
     Column(
         modifier = modifier
             .heightIn(min = CalendarCellHeight)
+            .clickable(enabled = summary != null) { onDateSelected(date) }
+            .padding(horizontal = 1.dp)
             .clip(OmniShapeTokens.small)
             .background(if (summary != null) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
-            .clickable(enabled = summary != null) { onDateSelected(date) }
             .semantics { contentDescription = cellDescription }
             .padding(vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -146,7 +157,7 @@ private fun CalendarCell(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                date.dayOfMonth.toString(),
+                if (date.dayOfMonth == 1 && rangeCrossesMonth) "${date.monthNumber}/1" else date.dayOfMonth.toString(),
                 color = if (isToday) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp),
                 fontWeight = FontWeight.SemiBold,
@@ -164,12 +175,10 @@ private fun CalendarCell(
 
 @Composable
 private fun CalendarAmount(text: String, color: Color) {
-    BasicText(
-        text,
-        autoSize = TextAutoSize.StepBased(7.sp, 10.sp),
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.labelSmall.copy(color = color, fontSize = 10.sp, lineHeight = 12.sp),
+    AutoSizeNumber(
+        text = text,
+        color = color,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+        textAlign = TextAlign.Center,
     )
 }

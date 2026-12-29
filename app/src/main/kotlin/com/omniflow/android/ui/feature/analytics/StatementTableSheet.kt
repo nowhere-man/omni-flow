@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.asRmb
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
@@ -45,8 +45,11 @@ import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.StatementTable
+import com.omniflow.core.domain.model.TransactionType
 
-private enum class StatementFilter(val label: String) { ALL("全部"), INCOME("收入"), EXPENSE("支出") }
+private enum class StatementFilter(val label: String, val type: TransactionType?) {
+    ALL("全部", null), INCOME("收入", TransactionType.INCOME), EXPENSE("支出", TransactionType.EXPENSE)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,7 +58,7 @@ fun StatementTableSheet(
     loading: Boolean,
     error: String?,
     onYearChange: (Int) -> Unit,
-    onMonthClick: (Int) -> Unit,
+    onMonthClick: (Int, TransactionType?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var filter by remember { mutableStateOf(StatementFilter.ALL) }
@@ -104,7 +107,7 @@ fun StatementTableSheet(
                     secondaryColor = expenseColor(),
                     showIncome = filter != StatementFilter.EXPENSE,
                     showExpense = filter != StatementFilter.INCOME,
-                    onPointSelect = { point -> point?.let { onMonthClick(it.id.toInt()) } },
+                    onPointSelect = { point -> point?.let { onMonthClick(it.id.toInt(), filter.type) } },
                 )
             }
             stickyHeader("header") {
@@ -123,7 +126,7 @@ fun StatementTableSheet(
             }
             itemsIndexed(table.months, key = { _, month -> month.month }) { index, month ->
                 StatementRow("${month.month}月", month.income, month.expense, filter, index + 1, table.months.size) {
-                    onMonthClick(month.month)
+                    onMonthClick(month.month, filter.type)
                 }
             }
         }
@@ -156,14 +159,14 @@ private fun StatementRow(
     ) {
         Text(label, Modifier.width(46.dp), style = style)
         if (filter != StatementFilter.EXPENSE) {
-            AutoSizeAmount(income.asRmb(), Modifier.weight(1f), style, incomeColor(), TextAlign.End)
+            AutoSizeNumber(income.asRmb(), Modifier.weight(1f), style, incomeColor(), TextAlign.End)
         }
         if (filter != StatementFilter.INCOME) {
-            AutoSizeAmount(expense.asRmb(), Modifier.weight(1f), style, expenseColor(), TextAlign.End)
+            AutoSizeNumber(expense.asRmb(), Modifier.weight(1f), style, expenseColor(), TextAlign.End)
         }
         if (filter == StatementFilter.ALL) {
             val net = income - expense
-            AutoSizeAmount(net.asRmb(), Modifier.weight(1f), style, if (net >= Money.Zero) incomeColor() else expenseColor(), TextAlign.End)
+            AutoSizeNumber(net.asRmb(), Modifier.weight(1f), style, if (net >= Money.Zero) incomeColor() else expenseColor(), TextAlign.End)
         }
     }
 }

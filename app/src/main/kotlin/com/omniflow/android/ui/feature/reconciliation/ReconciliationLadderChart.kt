@@ -41,8 +41,8 @@ import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.chartColumnWidth
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import java.util.Locale

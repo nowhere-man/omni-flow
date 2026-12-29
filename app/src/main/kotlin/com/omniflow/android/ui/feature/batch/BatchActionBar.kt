@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +34,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -48,8 +57,11 @@ import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.categoryTargets
+import kotlinx.coroutines.flow.Flow
 
 internal class BatchCallbacks(
+    val categories: (String) -> Flow<Result<List<Category>>>,
     val delete: (List<String>) -> Unit,
     val changeCategory: (List<String>, String) -> Unit,
     val changeAccount: (List<String>, String) -> Unit,
@@ -61,7 +73,6 @@ internal fun BatchActionBar(
     selection: BatchSelectionState,
     transactions: () -> List<TransactionListItem>,
     accounts: List<Account>,
-    categories: List<Category>,
     ledgers: List<Ledger>,
     callbacks: BatchCallbacks,
     modifier: Modifier = Modifier,
@@ -171,21 +182,60 @@ internal fun BatchActionBar(
             onSelectLedger = { callbacks.changeLedger(selection.takeSelected(), it.id) },
             onDismiss = dismiss,
         )
-        BatchDialog.CATEGORY -> {
-            val selected = transactions().filter { selection.isSelected(it.id) }
-            val expenses = selected.count { it.type == TransactionType.EXPENSE }
-            val incomes = selected.size - expenses
-            CategoryPickerSheet(
-                title = "批量修改分类",
-                categories = categories,
-                selectedCategoryId = null,
-                initialType = if (expenses == 0) TransactionType.INCOME else TransactionType.EXPENSE,
-                expenseLabel = "支出 ($expenses)",
-                incomeLabel = "收入 ($incomes)",
-                onSelected = { id, _ -> callbacks.changeCategory(selection.takeSelected(), id) },
-                onDismiss = dismiss,
-            )
-        }
+        BatchDialog.CATEGORY -> BatchCategoryPicker(
+            transactions().filter { selection.isSelected(it.id) },
+            ledgers, callbacks, selection,
+        )
         null -> Unit
     }
+}
+
+@Composable
+private fun BatchCategoryPicker(
+    selected: List<TransactionListItem>,
+    ledgers: List<Ledger>,
+    callbacks: BatchCallbacks,
+    selection: BatchSelectionState,
+) {
+    val targets = remember(selected) { selected.categoryTargets() }
+    var ledgerId by remember(targets) { mutableStateOf(targets.keys.singleOrNull()) }
+    val groups = targets[ledgerId].orEmpty()
+    val directions = TransactionType.entries.filter { it in groups }
+    val result = ledgerId?.let { id ->
+        key(id) {
+            remember(id) { callbacks.categories(id) }.collectAsState(initial = null).value
+        }
+    }
+    CategoryPickerSheet(
+        title = "批量修改分类",
+        categories = result?.getOrNull(),
+        loadFailed = result?.isFailure == true,
+        selectedCategoryId = null,
+        initialType = directions.firstOrNull() ?: TransactionType.EXPENSE,
+        directions = directions,
+        expenseLabel = "支出 (${groups[TransactionType.EXPENSE].orEmpty().size})",
+        incomeLabel = "收入 (${groups[TransactionType.INCOME].orEmpty().size})",
+        onSelected = { id, type ->
+            selection.clear()
+            callbacks.changeCategory(groups.getValue(type), id)
+        },
+        onDismiss = { selection.dialog = null },
+        header = {
+            if (targets.size > 1) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ledgers.filter { it.id in targets }.forEach { ledger ->
+                        FilterChip(
+                            selected = ledger.id == ledgerId,
+                            onClick = { ledgerId = ledger.id },
+                            label = { Text(ledger.name) },
+                            shape = OmniShapeTokens.full,
+                        )
+                    }
+                }
+            }
+        },
+    )
 }

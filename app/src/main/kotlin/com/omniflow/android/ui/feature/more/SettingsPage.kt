@@ -2,22 +2,22 @@ package com.omniflow.android.ui.feature.more
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -102,9 +102,8 @@ fun SettingsPage(
                 .padding(horizontal = OmniSpacingTokens.pageHorizontal),
             verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.groupSpacing),
         ) {
-            // 分组 1：外观与个性化
             item {
-                OmniSettingsGroup {
+                OmniSettingsGroup(title = "外观与个性化") {
                     item {
                         OmniSettingsControlRow(
                             title = "主题",
@@ -137,17 +136,16 @@ fun SettingsPage(
                             icon = Icons.Default.Palette,
                             badgeType = SemanticBadgeType.SYSTEM,
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                            FlowRow(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 ThemeColor.entries.forEach { color ->
                                     val selected = state.preferences.themeColor == color
                                     Column(
                                         modifier = Modifier
                                             .width(52.dp)
+                                            .heightIn(min = 48.dp)
                                             .selectable(
                                                 selected = selected,
                                                 onClick = { viewModel.setThemeColor(color) },
@@ -182,9 +180,8 @@ fun SettingsPage(
                 }
             }
 
-            // 分组 2：记账习惯
             item {
-                OmniSettingsGroup {
+                OmniSettingsGroup(title = "记账习惯") {
                     item {
                         OmniSettingsControlRow(
                             title = "交易明细样式",
@@ -281,9 +278,8 @@ fun SettingsPage(
                 }
             }
 
-            // 分组 3：统计与周期
             item {
-                OmniSettingsGroup {
+                OmniSettingsGroup(title = "统计与周期") {
                     item {
                         OmniSettingsControlRow(
                             title = "统计默认周期",

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
@@ -20,15 +21,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 
 @Composable
-internal fun AutoSizeAmount(
+internal fun AutoSizeNumber(
     text: String,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleSmall,
@@ -38,11 +43,32 @@ internal fun AutoSizeAmount(
     BasicText(
         text = text,
         modifier = modifier,
-        style = style.copy(color = color, textAlign = textAlign, fontFeatureSettings = "tnum"),
-        autoSize = TextAutoSize.StepBased(8.sp, style.fontSize),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        style = style.copy(
+            color = color,
+            textAlign = textAlign,
+            fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+            lineHeight = 1.25.em,
+        ),
+        autoSize = TabularAutoSize(style.fontSize),
     )
+}
+
+// 优先单行，最小字号仍放不下时允许换行，保留全部数字。
+private data class TabularAutoSize(val maximum: TextUnit) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        fun fits(size: TextUnit): Boolean {
+            val result = performLayout(constraints, text, size)
+            return result.lineCount == 1 && !result.hasVisualOverflow
+        }
+        if (fits(maximum)) return maximum
+        var low = 8
+        var high = maximum.value.toInt()
+        while (low + 1 < high) {
+            val middle = (low + high) / 2
+            if (fits(middle.sp)) low = middle else high = middle
+        }
+        return low.sp
+    }
 }
 
 @Composable
@@ -52,6 +78,7 @@ internal fun OmniMetric(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
+    style: TextStyle = MaterialTheme.typography.titleSmall,
 ) {
     Column(
         modifier = modifier
@@ -67,6 +94,6 @@ internal fun OmniMetric(
             Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (onClick != null) Icon(Icons.Default.ChevronRight, null, Modifier.size(14.dp))
         }
-        AutoSizeAmount(value, color = color, textAlign = TextAlign.Center)
+        AutoSizeNumber(value, style = style, color = color, textAlign = TextAlign.Center)
     }
 }

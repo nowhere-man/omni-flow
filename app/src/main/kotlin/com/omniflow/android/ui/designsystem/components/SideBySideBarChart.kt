@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.Icon
@@ -191,7 +190,7 @@ fun SideBySideBarChart(
                                 verticalAlignment = Alignment.Bottom,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .clip(OmniShapeTokens.columnTop)
                                     .background(
                                         if (isSelected) {
                                             MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
@@ -241,7 +240,7 @@ private fun AmountBar(value: Long, maximum: Long, color: Color) {
     Box(
         Modifier.width(10.dp)
             .fillMaxHeight(if (value == 0L) 0f else ratio.coerceIn(0f, 1f))
-            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+            .clip(OmniShapeTokens.columnTop)
             .background(color),
     )
 }

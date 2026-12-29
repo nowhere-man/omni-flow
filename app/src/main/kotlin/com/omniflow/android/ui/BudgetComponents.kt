@@ -26,7 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.BudgetProgress
 
 @Composable
@@ -85,7 +87,7 @@ internal fun CategoryBudgetBarCard(
                     )
                     Text(
                         text = "${if (progress.isOverspent) "超支" else "剩余"} ${progress.remaining.asRmb().removePrefix("-")} / 共 ${progress.budget.amount.asRmb()}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -95,7 +97,7 @@ internal fun CategoryBudgetBarCard(
                 ) {
                     Text(
                         text = "${(progress.ratio * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = barColor,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

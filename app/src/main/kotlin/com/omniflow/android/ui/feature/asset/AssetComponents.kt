@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
@@ -34,7 +33,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
@@ -44,12 +43,12 @@ import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.chartColors
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.RoleBadge
 import com.omniflow.android.ui.feature.account.roleAccentColor
 import com.omniflow.android.ui.formatPercent
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountType
@@ -111,7 +110,7 @@ internal fun AssetHeroCard(
                 }
             }
 
-            AutoSizeAmount(
+            AutoSizeNumber(
                 text = AccountAggregator.formatAmount(overview.summary.netAssets, hideAmount),
                 style = OmniTypographyTokens.amountHero,
                 color = MaterialTheme.colorScheme.primary,
@@ -336,7 +335,7 @@ private fun MemberBreakdownContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         RoleBadge(roleId = member.roleId, roleName = member.roleName)
-                        AutoSizeAmount(
+                        AutoSizeNumber(
                             text = "净资产 ${AccountAggregator.formatAmount(member.netAssets, hideAmount)}",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -356,7 +355,7 @@ private fun MemberBreakdownContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
+                        .clip(OmniShapeTokens.full),
                     color = accentColor,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     strokeCap = StrokeCap.Round,

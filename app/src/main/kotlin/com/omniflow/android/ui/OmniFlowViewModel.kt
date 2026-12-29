@@ -53,6 +53,9 @@ import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.occurredDateBounds
 import com.omniflow.core.domain.usecase.CreateTransactionCommand
 import com.omniflow.core.parser.ImportFormat
+import java.time.LocalDate as JavaLocalDate
+import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,9 +72,6 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
-import java.util.UUID
-import kotlin.coroutines.cancellation.CancellationException
-import java.time.LocalDate as JavaLocalDate
 
 data class HomeUiState(
     val home: HomeState? = null,
@@ -181,7 +181,7 @@ class OmniFlowViewModel(
     private val _moreUiState = MutableStateFlow(MoreUiState())
     val moreUiState: StateFlow<MoreUiState> = _moreUiState.asStateFlow()
 
-    private var homeQuery = HomeQuery(LedgerScope.All, monthRange(Clock.System.now()))
+    private var homeQuery = HomeQuery(LedgerScope.All, DateRange.ofMonth(Clock.System.now().toLocalDateTime(AppTimeZone).date))
     private var preferences = AppPreferences()
     private var defaultLedgerId: String? = null
     private var editingTransaction: Transaction? = null
@@ -264,22 +264,15 @@ class OmniFlowViewModel(
         viewModelScope.launch {
             sharedApp.preferences.observe().collect { result ->
                 result.onSuccess { saved ->
-                    val homeScopeChanged = homeQuery.scope != saved.homeLedgerScope
-                    val monthStartChanged = preferences.monthStartDay != saved.monthStartDay
+                    val previousQuery = homeQuery
                     preferences = saved
-                    val updatedMonth = if (monthStartChanged) {
-                        val today = Clock.System.now().toLocalDateTime(AppTimeZone).date
-                        DateRange.ofBillingMonth(today, saved.monthStartDay, AppTimeZone)
-                    } else {
-                        homeQuery.month
-                    }
-                    homeQuery = homeQuery.copy(scope = saved.homeLedgerScope, month = updatedMonth)
+                    homeQuery = previousQuery.withPreferences(saved, Clock.System.now().toLocalDateTime(AppTimeZone).date)
                     _homeUiState.value = _homeUiState.value.copy(
                         displayMode = saved.transactionDetailDisplayMode,
                         appearanceMode = saved.appearanceMode,
                     )
                     _moreUiState.value = _moreUiState.value.copy(preferences = saved)
-                    if (homeJob == null || homeScopeChanged || monthStartChanged) observeHome()
+                    if (homeJob == null || previousQuery != homeQuery) observeHome()
                 }
             }
         }
@@ -368,6 +361,7 @@ class OmniFlowViewModel(
             }
         }
         return BatchCallbacks(
+            categories = sharedApp.management::observeCategories,
             delete = { ids -> execute("删除") { batch.delete(ids) } },
             changeCategory = { ids, category -> execute("修改分类") { batch.updateCategory(ids, category) } },
             changeAccount = { ids, account -> execute("修改账户") { batch.updateAccount(ids, account) } },
@@ -526,16 +520,17 @@ class OmniFlowViewModel(
                 .onFailure { error -> _transactionUiState.value = state.copy(error = error.message) }
         }
     }
-    fun createTransactionSecondaryCategory(name: String) {
-        val state = _transactionUiState.value
-        val ledgerId = state.ledgerId ?: return
-        val selected = state.categories.firstOrNull { it.id == state.categoryId } ?: return
-        val parentId = selected.parentId ?: selected.id
-        val id = UUID.randomUUID().toString()
-        viewModelScope.launch {
-            sharedApp.createCategory(Category(id, ledgerId, parentId, name, null, state.type))
-                .onSuccess { _transactionUiState.value = _transactionUiState.value.copy(categoryId = id) }
-                .onFailure { error -> _transactionUiState.value = state.copy(error = error.message) }
+    suspend fun createTransactionSecondaryCategory(parent: Category, name: String): Result<Unit> {
+        val child = Category(UUID.randomUUID().toString(), parent.ledgerId, parent.id, name, null, parent.type)
+        return sharedApp.createCategory(child).onSuccess {
+            val current = _transactionUiState.value
+            val selected = current.categories.firstOrNull { it.id == current.categoryId }
+            if (current.ledgerId == parent.ledgerId && (selected?.parentId ?: selected?.id) == parent.id) {
+                _transactionUiState.value = current.copy(
+                    categoryId = child.id,
+                    categories = if (current.categories.any { it.id == child.id }) current.categories else current.categories + child,
+                )
+            }
         }
     }
     fun toggleTransactionTag(tagId: String) {
@@ -1225,8 +1220,6 @@ class OmniFlowViewModelFactory(
     override fun <T : ViewModel> create(modelClass: Class<T>): T = OmniFlowViewModel(sharedApp) as T
 }
 
-internal fun monthRange(now: Instant): DateRange = DateRange.ofMonth(now.toLocalDateTime(AppTimeZone).date, AppTimeZone)
-internal fun monthRange(date: LocalDate): DateRange = DateRange.ofMonth(date, AppTimeZone)
 private fun javaDate(date: LocalDate) = JavaLocalDate.of(date.year, date.monthNumber, date.dayOfMonth)
 private fun JavaLocalDate.toKotlinDate() = LocalDate(year, monthValue, dayOfMonth)
 

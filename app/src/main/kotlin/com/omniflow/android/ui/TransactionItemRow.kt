@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -18,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,14 +34,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.core.domain.model.Money
@@ -45,8 +51,6 @@ import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.hourMinuteText
 import com.omniflow.core.domain.model.transactionDateTimeText
-import com.omniflow.android.ui.designsystem.tokens.expenseColor as tokenExpenseColor
-import com.omniflow.android.ui.designsystem.tokens.incomeColor as tokenIncomeColor
 
 @Composable
 internal fun TransactionItem(
@@ -62,6 +66,10 @@ internal fun TransactionItem(
 ) {
     val selecting = selection?.isActive == true
     val selected = selection?.isSelected(item.id) == true
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(selecting) {
+        if (selected && selection?.count == 1) requester.bringIntoView()
+    }
     val feedback = LocalHapticFeedback.current
     val haptics = LocalOmniHapticEnabled.current
     val colors = MaterialTheme.colorScheme
@@ -80,7 +88,7 @@ internal fun TransactionItem(
     Surface(
         shape = shape,
         color = if (selected) colors.primaryContainer else listItemContainerColor(),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().bringIntoViewRequester(requester),
     ) {
         val content = Modifier
             .combinedClickable(
@@ -166,7 +174,7 @@ internal fun AmountText(
         TransactionType.INCOME -> "+"
         null -> ""
     }
-    AutoSizeAmount(
+    AutoSizeNumber(
         "$sign${amount.asPlainAmount()}",
         modifier = modifier,
         style = style ?: OmniTypographyTokens.amountPrimary,
@@ -182,14 +190,6 @@ internal fun amountColor(type: TransactionType?): Color = when (type) {
     TransactionType.INCOME -> incomeColor()
     null -> MaterialTheme.colorScheme.onSurfaceVariant
 }
-
-// 收支语义色固定，不跟随主题色，也不用 error/tertiary——那两个会随主题色漂移，
-// 结果日历、首页汇总和明细列表的收支颜色对不上。避开纯红纯绿，深浅模式各一套。
-@Composable
-internal fun incomeColor(): Color = tokenIncomeColor()
-
-@Composable
-internal fun expenseColor(): Color = tokenExpenseColor()
 
 @Composable
 internal fun CategoryIcon(iconKey: String?, dimmed: Boolean = false, size: Int = 36) {

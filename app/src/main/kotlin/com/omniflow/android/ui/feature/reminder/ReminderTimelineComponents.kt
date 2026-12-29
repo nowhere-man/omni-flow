@@ -37,7 +37,7 @@ import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Reminder
 import com.omniflow.core.domain.model.ReminderSchedule
@@ -89,7 +89,6 @@ internal fun ReminderCountdownHero(
                         text = if (daysLeft == 0) "今日" else "$daysLeft",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontSize = if (daysLeft == 0) 22.sp else 28.sp,
-                            fontFeatureSettings = "tnum",
                         ),
                         fontWeight = FontWeight.Bold,
                         color = accent,
@@ -140,7 +139,7 @@ internal fun ReminderCountdownHero(
                         ) {
                             Text(
                                 text = amount.asRmb(),
-                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = accent,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
@@ -262,7 +261,7 @@ internal fun TimelineReminderItem(
                     Text(
                         text = shortScheduleLabel(reminder.schedule) +
                             (reminder.amount?.let { " · ${it.asRmb()}" } ?: ""),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

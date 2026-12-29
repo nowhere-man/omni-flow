@@ -32,7 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -42,6 +42,8 @@ import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.BudgetProgress
 import com.omniflow.core.domain.model.TransactionType
@@ -97,8 +99,7 @@ internal fun BudgetPage(
                 item(key = "budget_hero") {
                     if (overall == null) {
                         OmniEmptyState(
-                            status = "未设置总预算",
-                            value = "",
+                            message = "未设置总预算",
                             actionLabel = "设置总预算",
                             onAction = { creating = NewBudget.OVERALL },
                             modifier = Modifier.padding(top = 16.dp),
@@ -259,7 +260,7 @@ private fun BudgetHeroRingCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
-                    AutoSizeAmount(
+                    AutoSizeNumber(
                         text = progress.remaining.asRmb().removePrefix("-"),
                         modifier = Modifier.padding(horizontal = 20.dp),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -279,7 +280,7 @@ private fun BudgetHeroRingCard(
                     } else {
                         "今日可花 ${dailyAllowance.dailyAllowance.asRmb()}"
                     },
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = ringColor,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),

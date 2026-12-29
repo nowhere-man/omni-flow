@@ -11,6 +11,7 @@ import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionSearchQuery
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.searchCategories
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,34 +48,14 @@ class SearchController(
     fun setSearchKeyword(keyword: String) = updateDraft(_searchUiState.value.query.copy(keyword = keyword))
 
     fun setSearchScope(scope: LedgerScope) {
-        updateDraft(
-            _searchUiState.value.query.copy(
-                scope = scope,
-                primaryCategoryId = null,
-                secondaryCategoryId = null,
-                primaryCategoryText = "",
-                secondaryCategoryText = "",
-                tagId = null,
-                tagNames = emptySet(),
-                tagText = "",
-            ),
-        )
+        updateDraft(_searchUiState.value.query.withScope(scope))
         observeSearchScope(scope)
     }
 
-    fun setSearchType(type: TransactionType?) = updateDraft(_searchUiState.value.query.copy(type = type))
+    fun setSearchType(type: TransactionType?) = updateDraft(_searchUiState.value.query.withType(type))
 
-    fun setSearchCategory(primary: Category?, secondary: Category?) {
-        val currentScope = _searchUiState.value.query.scope
-        updateDraft(
-            _searchUiState.value.query.copy(
-                primaryCategoryText = primary?.name.orEmpty(),
-                secondaryCategoryText = secondary?.name.orEmpty(),
-                primaryCategoryId = if (currentScope is LedgerScope.Single) primary?.id else null,
-                secondaryCategoryId = if (currentScope is LedgerScope.Single) secondary?.id else null,
-            ),
-        )
-    }
+    fun setSearchCategory(primary: Category?, secondary: Category?) =
+        updateDraft(_searchUiState.value.query.withCategory(primary, secondary))
 
     fun toggleSearchTag(tagName: String) {
         val current = _searchUiState.value.query.tagNames
@@ -131,6 +112,7 @@ class SearchController(
     fun openSearchFor(query: TransactionSearchQuery) {
         _searchUiState.value = _searchUiState.value.copy(
             query = query,
+            result = null,
             minimumAmountText = "",
             maximumAmountText = "",
         )
@@ -164,10 +146,12 @@ class SearchController(
         observedScope = scope
         searchCategoriesJob?.cancel()
         searchTagsJob?.cancel()
+        _searchUiState.value = _searchUiState.value.copy(categories = emptyList(), tags = emptyList())
         val ledgerId = (scope as? LedgerScope.Single)?.ledgerId
         searchCategoriesJob = this.scope.launch {
             sharedApp.management.observeCategories(ledgerId).collect { result ->
-                val categories = result.getOrDefault(emptyList()).distinctBy { Triple(it.parentId, it.name, it.type) }
+                val available = result.getOrDefault(emptyList())
+                val categories = if (ledgerId == null) available.searchCategories() else available
                 _searchUiState.value = _searchUiState.value.copy(categories = categories)
             }
         }
@@ -194,11 +178,5 @@ internal fun searchAmountFilter(minimum: String, maximum: String): Result<Amount
 internal fun List<Category>.searchForCategory(selected: Category): TransactionSearchQuery {
     val parent = firstOrNull { it.id == selected.parentId } ?: selected
     val child = selected.takeIf { it.parentId != null }
-    return TransactionSearchQuery(
-        scope = LedgerScope.Single(selected.ledgerId),
-        primaryCategoryId = parent.id,
-        primaryCategoryText = parent.name,
-        secondaryCategoryId = child?.id,
-        secondaryCategoryText = child?.name.orEmpty(),
-    )
+    return TransactionSearchQuery(scope = LedgerScope.Single(selected.ledgerId)).withCategory(parent, child)
 }

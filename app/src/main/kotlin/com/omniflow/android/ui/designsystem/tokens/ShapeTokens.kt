@@ -69,4 +69,12 @@ object OmniShapeTokens {
 
     /** 分段列表组内相邻项之间的圆角 */
     val listItemInnerRadius = 4.dp
+
+    val splitStart = RoundedCornerShape(18.dp, listItemInnerRadius, listItemInnerRadius, 18.dp)
+    val splitEnd = RoundedCornerShape(listItemInnerRadius, 18.dp, 18.dp, listItemInnerRadius)
+    val columnTop = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+    val barStart = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp)
+    val barEnd = RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp)
+    val choiceEndRadius = 28.dp
+    val segmentRadius = 2.dp
 }

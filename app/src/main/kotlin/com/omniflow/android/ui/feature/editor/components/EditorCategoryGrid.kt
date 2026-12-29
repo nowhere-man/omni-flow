@@ -51,8 +51,8 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.core.domain.model.Category
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val MaxCategoryCell = 78.dp
 private val MinCategoryCell = 66.dp
@@ -64,22 +64,30 @@ fun PagedCategoryGrid(
     onSelected: (String?) -> Unit,
     onReordered: (List<String>) -> Unit,
     resetSignal: Any?,
-    rowsPerPage: Int,
     modifier: Modifier = Modifier,
 ) {
-    val columns = 5
-    val perPage = columns * rowsPerPage
-    val density = LocalDensity.current
-    val haptics = LocalHapticFeedback.current
-    val hapticEnabled = LocalOmniHapticEnabled.current
-    var ordered by remember(categories, resetSignal) { mutableStateOf(categories) }
-    val currentOnReordered by rememberUpdatedState(onReordered)
-    var dragged by remember(categories, resetSignal) { mutableStateOf<Category?>(null) }
-    var pointer by remember { mutableStateOf(Offset.Zero) }
-    val pageCount = ((categories.size + perPage - 1) / perPage).coerceAtLeast(1)
-    val pagerState = rememberPagerState(pageCount = { pageCount })
-
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        val rowsPerPage = when {
+            maxHeight >= MinCategoryCell * 3 + 16.dp -> 3
+            maxHeight >= MinCategoryCell * 2 + 16.dp -> 2
+            else -> 1
+        }
+        val columns = 5
+        val perPage = columns * rowsPerPage
+        val density = LocalDensity.current
+        val haptics = LocalHapticFeedback.current
+        val hapticEnabled = LocalOmniHapticEnabled.current
+        var ordered by remember(categories, resetSignal) { mutableStateOf(categories) }
+        val currentOnReordered by rememberUpdatedState(onReordered)
+        var dragged by remember(categories, resetSignal) { mutableStateOf<Category?>(null) }
+        var pointer by remember { mutableStateOf(Offset.Zero) }
+        val pageCount = ((categories.size + perPage - 1) / perPage).coerceAtLeast(1)
+        val selectedPage = categories.indexOfFirst { it.id == selectedId }.coerceAtLeast(0) / perPage
+        val pagerState = rememberPagerState(initialPage = selectedPage, pageCount = { pageCount })
+        LaunchedEffect(selectedId, perPage) {
+            if (dragged == null) pagerState.scrollToPage(selectedPage)
+        }
+
         val width = constraints.maxWidth
         val dotsHeight = if (pageCount > 1) 16.dp else 0.dp
         val cellHeight = ((maxHeight - dotsHeight) / rowsPerPage).coerceIn(MinCategoryCell, MaxCategoryCell)
@@ -123,7 +131,7 @@ fun PagedCategoryGrid(
             // 手势和拖动项都由翻页容器持有，换页时不会随原单元格销毁。
             Box(
                 Modifier.fillMaxWidth().height(cellHeight * rowsPerPage)
-                    .pointerInput(categories, resetSignal, width, cellHeightPx, hapticEnabled) {
+                    .pointerInput(categories, resetSignal, width, cellHeightPx, rowsPerPage, hapticEnabled) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { start ->
                                 pointer = start
@@ -246,12 +254,12 @@ fun CategoryTile(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
                 val badgeColors = categoryBadgeColors(category.iconKey)
                 Surface(

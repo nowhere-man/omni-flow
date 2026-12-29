@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.CategoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
@@ -48,6 +50,7 @@ private class OmniSettingsGroupScopeImpl : OmniSettingsGroupScope {
 @Composable
 fun OmniSettingsGroup(
     modifier: Modifier = Modifier,
+    title: String? = null,
     content: OmniSettingsGroupScope.() -> Unit,
 ) {
     val scope = OmniSettingsGroupScopeImpl().apply(content)
@@ -57,6 +60,15 @@ fun OmniSettingsGroup(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
     ) {
+        if (title != null) {
+            Text(
+                title,
+                modifier = Modifier.padding(start = OmniSpacingTokens.medium, bottom = OmniSpacingTokens.extraSmall)
+                    .semantics { heading() },
+                style = OmniTypographyTokens.settingsGroupTitle,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         scope.items.forEachIndexed { index, itemContent ->
             Surface(
                 shape = segmentedItemShape(index = index, lastIndex = lastIndex),

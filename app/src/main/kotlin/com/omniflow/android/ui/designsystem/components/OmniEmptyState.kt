@@ -31,9 +31,9 @@ import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
  */
 @Composable
 fun OmniEmptyState(
-    status: String,
-    value: String,
+    message: String,
     modifier: Modifier = Modifier,
+    subtitle: String = "",
     icon: ImageVector? = Icons.Outlined.Inbox,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
@@ -66,17 +66,17 @@ fun OmniEmptyState(
         }
 
         Text(
-            text = status,
+            text = message,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
         )
 
-        if (value.isNotBlank()) {
+        if (subtitle.isNotBlank()) {
             Spacer(Modifier.height(OmniSpacingTokens.extraSmall))
 
             Text(
-                text = value,
+                text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -94,37 +94,3 @@ fun OmniEmptyState(
         }
     }
 }
-
-@Composable
-fun OmniEmptyState(
-    icon: ImageVector,
-    message: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) = OmniEmptyState(
-    status = message,
-    value = subtitle,
-    modifier = modifier,
-    icon = icon,
-    actionLabel = actionLabel,
-    onAction = onAction,
-)
-
-@Composable
-fun OmniEmptyState(
-    message: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    icon: ImageVector? = Icons.Outlined.Inbox,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) = OmniEmptyState(
-    status = message,
-    value = subtitle.orEmpty(),
-    modifier = modifier,
-    icon = icon,
-    actionLabel = actionLabel,
-    onAction = onAction,
-)

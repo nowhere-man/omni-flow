@@ -59,12 +59,14 @@ internal fun AiProviderCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
+    val colors = MaterialTheme.colorScheme
+    val content = if (selected) colors.onPrimaryContainer else colors.onSurface
 
     Surface(
         onClick = onSelect,
         modifier = modifier.fillMaxWidth(),
-        color = if (selected) aiColors.container else Color.Transparent,
+        color = if (selected) colors.primaryContainer else Color.Transparent,
+        contentColor = content,
     ) {
         Row(
             modifier = Modifier
@@ -76,7 +78,7 @@ internal fun AiProviderCard(
             Icon(
                 imageVector = if (selected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                 contentDescription = if (selected) "当前使用" else "选择",
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = content,
                 modifier = Modifier.size(22.dp),
             )
             Column(Modifier.weight(1f)) {
@@ -93,7 +95,7 @@ internal fun AiProviderCard(
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "编辑",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = content,
                     modifier = Modifier.size(18.dp),
                 )
             }

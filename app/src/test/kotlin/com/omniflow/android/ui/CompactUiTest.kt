@@ -11,6 +11,7 @@ import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
 import com.omniflow.android.ui.designsystem.components.SideBySideBarChart
 import com.omniflow.android.ui.designsystem.components.SideBySideBarPoint
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
@@ -21,7 +22,14 @@ import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.android.ui.feature.editor.components.EditorKeypad
 import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
+import com.omniflow.android.ui.feature.home.CalendarMonth
+import com.omniflow.android.ui.feature.more.ExportPreviewRowItem
+import com.omniflow.android.ui.feature.more.ExportPreviewSummaryCard
 import com.omniflow.android.ui.feature.reconciliation.NetWorthLadderChart
+import com.omniflow.core.domain.model.CalendarDaySummary
+import com.omniflow.core.domain.model.CsvExportPreviewRow
+import com.omniflow.core.domain.model.CsvExportResult
+import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.FinancialHealthSummary
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
@@ -30,6 +38,7 @@ import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,9 +77,38 @@ class CompactUiTest(private val fontScale: Float) {
                             SummaryCardRow(Money(123456789), Money(45678900))
                             TransactionItem(item, {}, selection = selection)
                             TransactionItem(item, {}, Modifier.fillMaxWidth(0.45f), selection, tile = true)
-                            BatchActionBar(selection, { listOf(item) }, emptyList(), emptyList(), emptyList(),
-                                BatchCallbacks({}, { _, _ -> }, { _, _ -> }, { _, _ -> }))
+                            BatchActionBar(selection, { listOf(item) }, emptyList(), emptyList(),
+                                BatchCallbacks({ error("Unexpected picker") }, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }))
                             EditorKeypad(false, false, {}, {}, {})
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun billingCalendarSearchAndExport() {
+        val date = LocalDate(2026, 1, 1)
+        val expense = Money(123456789)
+        val income = Money(9876543210123L)
+        val row = CsvExportPreviewRow(
+            "item", "2026-01-01 12:00", "示例账本", TransactionType.INCOME, "一级分类 - 二级分类",
+            "示例账户", income.minor, "", "示例备注",
+        )
+        for (dark in listOf(false, true)) {
+            paparazzi.snapshot(name = if (dark) "billing-dark" else "billing-light") {
+                MaterialExpressiveTheme(colorScheme = omniColorScheme(ThemeColor.MIST_BLUE, dark), typography = omniTypography) {
+                    Surface(Modifier.fillMaxWidth()) {
+                        Column {
+                            CalendarMonth(
+                                range = DateRange.ofBillingMonth(date, 15),
+                                summaries = listOf(CalendarDaySummary(date, expense, income)),
+                                onDateSelected = {},
+                            )
+                            SearchSummary(2, income, expense)
+                            ExportPreviewSummaryCard(CsvExportResult(0, income.minor, listOf(row)))
+                            ExportPreviewRowItem(row, OmniShapeTokens.card)
                         }
                     }
                 }
@@ -111,7 +149,7 @@ class CompactUiTest(private val fontScale: Float) {
                             NetWorthLadderChart(months, hideAmount = dark)
                             TransactionEntryPanel(
                                 TransactionEditorUiState(amountInput = "1234567.89", occurredAt = now, note = "示例备注"),
-                                null, null, emptyList(), {}, {}, {}, {}, {},
+                                null, null, emptyList(), {}, { _, _ -> Result.success(Unit) }, {}, {}, {},
                             )
                         }
                     }

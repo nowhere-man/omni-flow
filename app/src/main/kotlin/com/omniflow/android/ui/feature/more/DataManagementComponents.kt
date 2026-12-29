@@ -114,7 +114,10 @@ internal fun SyncStatusHubCard(
                     if (progress == null) {
                         LoadingIndicator(Modifier.size(32.dp))
                     } else {
-                        OmniProgressRing(progress = progress, color = MaterialTheme.colorScheme.primary, strokeWidth = 4.dp, size = 40.dp)
+                        OmniProgressRing(
+                            progress = progress, color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 4.dp, size = 40.dp, wavy = true,
+                        )
                     }
                 }
             }

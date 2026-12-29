@@ -30,8 +30,8 @@ import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.TransactionType
@@ -113,8 +113,8 @@ internal fun CategoryScreen(
                 if (primaries.isEmpty()) {
                     item {
                         OmniEmptyState(
-                            status = "暂无${type.label}分类",
-                            value = "点击下方按钮创建第一个一级分类",
+                            message = "暂无${type.label}分类",
+                            subtitle = "点击下方按钮创建第一个一级分类",
                             actionLabel = "新建${type.label}分类",
                             onAction = {
                                 newParentId = null

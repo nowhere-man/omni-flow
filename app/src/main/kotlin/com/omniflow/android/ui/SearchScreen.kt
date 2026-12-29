@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -51,12 +53,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.batch.BatchActionBar
 import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
@@ -120,6 +126,7 @@ internal fun SearchScreen(
         (query.scope as? LedgerScope.Single)?.let { ledger ->
             state.ledgers.find { it.id == ledger.ledgerId }?.let { add(it.name to { onScope(LedgerScope.All) }) }
         }
+        if (query.keyword.isNotBlank()) add(query.keyword to { onKeyword("") })
         query.type?.let { add(it.label to { onType(null) }) }
         state.accounts.find { it.id == query.accountId }?.let { add(it.name to { onAccount(null) }) }
         if (query.primaryCategoryText.isNotBlank()) {
@@ -132,11 +139,11 @@ internal fun SearchScreen(
         }
         query.dateRange?.let { add(it.detailLabel() to { onDateRange(null) }) }
     }
-    Box(modifier.readableContentWidth().fillMaxHeight().imePadding()) {
+    Column(modifier.readableContentWidth().fillMaxHeight().imePadding()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(bottom = if (selectionState.isActive) 172.dp else 16.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
         ) {
             item { KeywordField(query.keyword, onKeyword, ::search) }
             stickyHeader {
@@ -155,7 +162,7 @@ internal fun SearchScreen(
                             InputChip(
                                 selected = true,
                                 onClick = { clear(); search() },
-                                label = { Text(label, maxLines = 1) },
+                                label = { Text(label, Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 trailingIcon = { Icon(Icons.Default.Close, "清除", Modifier.size(16.dp)) },
                             )
                         }
@@ -222,10 +229,8 @@ internal fun SearchScreen(
             selection = selectionState,
             transactions = { state.result?.items.orEmpty().map { it.transaction } },
             accounts = state.accounts,
-            categories = state.categories,
             ledgers = state.ledgers,
             callbacks = batchCallbacks,
-            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }
@@ -240,14 +245,15 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
         Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(10.dp))
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (value.isEmpty()) {
                     Text("关键词、分类、账户或标签", style = OmniTypographyTokens.bodyRow, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValue,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
                     singleLine = true,
                     textStyle = OmniTypographyTokens.bodyRow.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -273,20 +279,19 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
 }
 
 @Composable
-private fun SearchSummary(count: Int, income: Money, expense: Money) {
+internal fun SearchSummary(count: Int, income: Money, expense: Money) {
     Surface(
         Modifier.fillMaxWidth(),
-        shape = OmniShapeTokens.medium,
+        shape = OmniShapeTokens.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${count.grouped()} 笔", Modifier.weight(1f), style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("收 ${income.asPlainAmount()}", style = OmniTypographyTokens.caption, color = incomeColor())
-            Spacer(Modifier.size(12.dp))
-            Text("支 ${expense.asPlainAmount()}", style = OmniTypographyTokens.caption, color = expenseColor())
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OmniMetric("笔数", count.grouped(), Modifier.weight(1f))
+                OmniMetric("收入", income.asPlainAmount(), Modifier.weight(1f), incomeColor())
+                OmniMetric("支出", expense.asPlainAmount(), Modifier.weight(1f), expenseColor())
+            }
+            IncomeExpenseBar(expense, income)
         }
     }
 }

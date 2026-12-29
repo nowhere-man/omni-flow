@@ -96,8 +96,7 @@ fun RuleScreen(
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (orderedRules.isEmpty()) {
                 OmniEmptyState(
-                    status = "暂无自动规则",
-                    value = "",
+                    message = "暂无自动规则",
                     actionLabel = "新建规则",
                     onAction = {
                         editing = null

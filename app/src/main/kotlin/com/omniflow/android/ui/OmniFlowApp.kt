@@ -15,7 +15,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -23,6 +22,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -46,7 +46,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
@@ -84,6 +83,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -91,7 +91,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -111,10 +110,12 @@ import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
 import com.omniflow.android.ui.designsystem.tokens.omniTypography
-import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
 import com.omniflow.android.ui.feature.account.AccountDetailScreen
 import com.omniflow.android.ui.feature.account.AccountViewModel
 import com.omniflow.android.ui.feature.account.AccountViewModelFactory
@@ -126,6 +127,7 @@ import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
 import com.omniflow.android.ui.feature.editor.TransactionEditorContent
+import com.omniflow.android.ui.feature.home.CalendarMinWidth
 import com.omniflow.android.ui.feature.home.CalendarMonth
 import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
 import com.omniflow.android.ui.feature.ledger.LedgerDetailScreen
@@ -134,10 +136,8 @@ import com.omniflow.android.ui.feature.ledger.LedgerViewModelFactory
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.AppearanceMode
-import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
-import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.TransactionDetailQuery
 import com.omniflow.core.domain.model.TransactionDetailState
@@ -145,7 +145,6 @@ import com.omniflow.core.domain.model.TransactionSearchQuery
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.groupByDay
-import com.omniflow.core.domain.model.yearMonthText
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
@@ -184,11 +183,12 @@ fun OmniFlowApp(
     ),
 ) {
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
-    val homeSelection = rememberBatchSelectionState(homeState.home.takeUnless { homeState.isLoading }) { result ->
-        buildSet {
-            result.groups.forEach { group -> group.items.mapTo(this) { it.id } }
-        }
-    }
+    // NavDisplay 会保留入口，长按时要读取当前结果对应的选择状态。
+    val homeSelection by rememberUpdatedState(
+        rememberBatchSelectionState(homeState.home.takeUnless { homeState.isLoading }) { result ->
+            buildSet { result.groups.forEach { group -> group.items.mapTo(this) { it.id } } }
+        },
+    )
 
     val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
     val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
@@ -255,6 +255,12 @@ fun OmniFlowApp(
             viewModel.consumeTransactionCompletion()
         }
     }
+    fun selectDestination(item: MainDestination) {
+        if (item.route != navigationState.topLevelRoute && moreState.preferences.hapticFeedbackEnabled) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+        navigationState.navigate(item.route)
+    }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
             val route = MainDestination.entries[page].route
@@ -313,8 +319,7 @@ fun OmniFlowApp(
         }
         BoxWithConstraints {
             val useNavigationRail = maxWidth >= 600.dp
-            // 记账弹层高度：屏幕高度减状态栏；首页筛选明细弹层高度：占屏幕高度 2/3，顶部 1/3 遮罩留空
-            val sheetHeight = maxHeight - WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val detailSheetHeight = maxHeight * 2 / 3
         val atRoot = navigationState.currentBackStack.size == 1
         Scaffold(
@@ -323,9 +328,7 @@ fun OmniFlowApp(
                 if (atRoot && !useNavigationRail) {
                     PrimaryNavigation(
                         destination = destination,
-                        onDestination = {
-                            navigationState.navigate(it.route)
-                        },
+                        onDestination = ::selectDestination,
                     )
                 }
             },
@@ -357,7 +360,6 @@ fun OmniFlowApp(
                     state = homeState,
                     selectionState = homeSelection,
                     accounts = moreState.accounts,
-                    categories = moreState.categories,
                     onPreviousMonth = viewModel::previousMonth,
                     onNextMonth = viewModel::nextMonth,
                     onLedgerSelected = viewModel::selectLedger,
@@ -393,7 +395,6 @@ fun OmniFlowApp(
                     onSummaryClick = openRangeDetail,
                     onViewStatementTable = analyticsViewModel::loadStatementTable,
                     onDismissStatementTable = analyticsViewModel::dismissStatementTable,
-                    onStatementMonth = analyticsViewModel::selectMonth,
                     onRetry = analyticsViewModel::retry,
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
@@ -522,9 +523,7 @@ fun OmniFlowApp(
                 if (atRoot && useNavigationRail) {
                     PrimaryNavigationRail(
                         destination = destination,
-                        onDestination = {
-                            navigationState.navigate(it.route)
-                        },
+                        onDestination = ::selectDestination,
                         onAdd = {
                             viewModel.startNewTransaction()
                             showTransactionEditor = true
@@ -555,6 +554,7 @@ fun OmniFlowApp(
             ModalBottomSheet(
                 onDismissRequest = ::handleBack,
                 sheetState = editorSheetState,
+                modifier = Modifier.padding(top = statusBarHeight),
                 contentWindowInsets = { WindowInsets(0) },
                 shape = OmniShapeTokens.bottomSheet,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -576,7 +576,6 @@ fun OmniFlowApp(
                     onAmountKey = viewModel::pressAmountKey,
                     onSaveAgain = { viewModel.saveTransaction(true) },
                     onDone = { viewModel.saveTransaction(false) },
-                    sheetHeight = sheetHeight,
                 )
             }
         }
@@ -604,13 +603,10 @@ private fun AnimatedContentTransitionScope<*>.popTransition(): ContentTransform 
 private fun sheetMetadata(key: NavKey): Map<String, Any> = when (key) {
     is OmniRoute.TransactionDetail,
     is OmniRoute.RangeDetail,
-    -> NavDisplay.transitionSpec { fadeIn(tween(80)) togetherWith fadeOut(tween(80)) } +
-        NavDisplay.popTransitionSpec { fadeIn(tween(80)) togetherWith fadeOut(tween(80)) }
+    -> NavDisplay.transitionSpec { fadeIn(spring()) togetherWith fadeOut(spring()) } +
+        NavDisplay.popTransitionSpec { fadeIn(spring()) togetherWith fadeOut(spring()) }
     else -> emptyMap()
 }
-
-internal fun themePrimaryColor(themeColor: ThemeColor, darkTheme: Boolean): Color =
-    com.omniflow.android.ui.designsystem.tokens.themePrimaryColor(themeColor, darkTheme)
 
 @Composable
 private fun PrimaryNavigation(
@@ -663,7 +659,6 @@ private fun HomeScreen(
     state: HomeUiState,
     selectionState: BatchSelectionState,
     accounts: List<Account>,
-    categories: List<Category>,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onLedgerSelected: (LedgerScope) -> Unit,
@@ -678,84 +673,87 @@ private fun HomeScreen(
     weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
 ) {
     val home = state.home
-    Box(modifier.fillMaxSize()) {
-        when {
-            state.isLoading && home == null -> LoadingState()
-            state.error != null && home == null -> ErrorState(state.error)
-            home != null -> LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp)
-                    .widthIn(max = 1040.dp)
-                    .wrapContentWidth(Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item { Spacer(Modifier.height(8.dp)) }
-                // 账本单独占一行，和统计页一致；月份切换两个箭头顶在两端
-                item { LedgerScopePill(home.scope, state.ledgers, onLedgerSelected) }
-                item {
-                    RangeStepper(
-                        label = home.month.startInclusive.toLocalDateTime(AppTimeZone).date.yearMonthText(),
-                        onPrevious = onPreviousMonth,
-                        onNext = onNextMonth,
-                        onLabel = { onMonthSelected(Clock.System.now().toLocalDateTime(AppTimeZone).date) },
-                    )
-                }
-                item {
-                    SummaryCardRow(
-                        expense = home.summary.expenseTotal,
-                        income = home.summary.incomeTotal,
-                        onExpense = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.EXPENSE)) },
-                        onIncome = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.INCOME)) },
-                        onNet = { onOpenDetail(TransactionDetailQuery(home.scope, home.month)) },
-                    )
-                }
-                item {
-                    Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        CalendarMonth(
-                            month = home.month.startInclusive.toLocalDateTime(AppTimeZone).date,
-                            summaries = home.calendar,
-                            onDateSelected = { day -> onOpenDetail(TransactionDetailQuery(home.scope, DateRange.ofDay(day))) },
-                            weekStartDay = weekStartDay,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+    Column(modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val margin = ((maxWidth - CalendarMinWidth) / 2).coerceIn(0.dp, OmniSpacingTokens.pageHorizontal)
+            when {
+                state.isLoading && home == null -> LoadingState()
+                state.error != null && home == null -> ErrorState(state.error)
+                home != null -> LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = margin)
+                        .widthIn(max = 1040.dp)
+                        .wrapContentWidth(Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item { Spacer(Modifier.height(8.dp)) }
+                    // 账本单独占一行，和统计页一致；月份切换两个箭头顶在两端
+                    item { LedgerScopePill(home.scope, state.ledgers, onLedgerSelected) }
+                    item {
+                        RangeStepper(
+                            label = home.month.billingLabel(),
+                            onPrevious = onPreviousMonth,
+                            onNext = onNextMonth,
+                            onLabel = { onMonthSelected(Clock.System.now().toLocalDateTime(AppTimeZone).date) },
                         )
                     }
-                }
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("明细", style = OmniTypographyTokens.titleRow)
-                        Spacer(Modifier.weight(1f))
-                        IconButton(onClick = onToggleDisplayMode) {
-                            val icon = if (state.displayMode == TransactionDetailDisplayMode.LIST) {
-                                Icons.Default.ViewModule
-                            } else {
-                                Icons.AutoMirrored.Filled.List
-                            }
-                            Icon(icon, contentDescription = "切换明细展示方式", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    item {
+                        SummaryCardRow(
+                            expense = home.summary.expenseTotal,
+                            income = home.summary.incomeTotal,
+                            onExpense = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.EXPENSE)) },
+                            onIncome = { onOpenDetail(TransactionDetailQuery(home.scope, home.month, TransactionType.INCOME)) },
+                            onNet = { onOpenDetail(TransactionDetailQuery(home.scope, home.month)) },
+                        )
+                    }
+                    item {
+                        Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                            CalendarMonth(
+                                range = home.month,
+                                summaries = home.calendar,
+                                onDateSelected = { day -> onOpenDetail(TransactionDetailQuery(home.scope, DateRange.ofDay(day))) },
+                                weekStartDay = weekStartDay,
+                                modifier = Modifier.padding(vertical = 8.dp),
+                            )
                         }
                     }
-                }
-                if (state.ledgers.isEmpty()) {
                     item {
-                        OmniEmptyState(
-                            message = "先创建一个账本",
-                            actionLabel = "管理账本",
-                            onAction = onManageLedgers,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("明细", style = OmniTypographyTokens.titleRow)
+                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = onToggleDisplayMode) {
+                                val icon = if (state.displayMode == TransactionDetailDisplayMode.LIST) {
+                                    Icons.Default.ViewModule
+                                } else {
+                                    Icons.AutoMirrored.Filled.List
+                                }
+                                Icon(icon, contentDescription = "切换明细展示方式", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
-                } else if (home.groups.isEmpty()) {
-                    item {
-                        OmniEmptyState(
-                            message = "本月还没有账单",
-                        )
+                    if (state.ledgers.isEmpty()) {
+                        item {
+                            OmniEmptyState(
+                                message = "先创建一个账本",
+                                actionLabel = "管理账本",
+                                onAction = onManageLedgers,
+                            )
+                        }
+                    } else if (home.groups.isEmpty()) {
+                        item {
+                            OmniEmptyState(
+                                message = "本月还没有账单",
+                            )
+                        }
+                    } else {
+                        items(home.groups, key = { it.date.toString() }) { group ->
+                            TransactionDayGroupItem(group, state.displayMode, selectionState, onEdit, onSwipeEdit = onSwipeEdit)
+                        }
                     }
-                } else {
-                    items(home.groups, key = { it.date.toString() }) { group ->
-                        TransactionDayGroupItem(group, state.displayMode, selectionState, onEdit, onSwipeEdit = onSwipeEdit)
-                    }
+                    // 给右下角的悬浮记账按钮让位，避免压住最后一条明细
+                    if (!selectionState.isActive) item { Spacer(Modifier.height(88.dp)) }
                 }
-                // 给右下角的悬浮记账按钮让位，避免压住最后一条明细
-                item { Spacer(Modifier.height(if (selectionState.isActive) 180.dp else 88.dp)) }
             }
         }
 
@@ -763,10 +761,8 @@ private fun HomeScreen(
             selection = selectionState,
             transactions = { home?.groups.orEmpty().flatMap { it.items } },
             accounts = accounts,
-            categories = categories,
             ledgers = state.ledgers,
             callbacks = batchCallbacks,
-            modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 }

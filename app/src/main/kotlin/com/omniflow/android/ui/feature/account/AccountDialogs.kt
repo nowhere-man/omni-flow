@@ -43,9 +43,9 @@ import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.BrandIcons
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.label
 import com.omniflow.android.ui.toDecimal
 import com.omniflow.android.ui.toMoneyOrNull

@@ -7,11 +7,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,14 +43,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.RecentTransactions
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -272,7 +274,7 @@ private fun AccountOverviewCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    AutoSizeAmount(
+                    AutoSizeNumber(
                         text = AccountAggregator.formatAmount(account.debt, hideAmount),
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (account.debt.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
@@ -283,7 +285,7 @@ private fun AccountOverviewCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    AutoSizeAmount(
+                    AutoSizeNumber(
                         text = AccountAggregator.formatAmount(account.balance, hideAmount),
                         style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (account.balance.minor < 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
@@ -342,11 +344,14 @@ private fun AccountOverviewCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val actionPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
                 Button(
                     onClick = onCalibrateClick,
-                    modifier = Modifier.weight(1f),
+                    shape = OmniShapeTokens.button,
+                    contentPadding = actionPadding,
+                    modifier = Modifier.weight(if (isDualBank) 1.35f else 1f).heightIn(min = 48.dp),
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = null)
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(4.dp))
                     Text(
                         when {
@@ -358,9 +363,11 @@ private fun AccountOverviewCard(
                 }
                 OutlinedButton(
                     onClick = onEditClick,
-                    modifier = Modifier.weight(1f),
+                    shape = OmniShapeTokens.button,
+                    contentPadding = actionPadding,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
-                    Icon(Icons.Default.Edit, contentDescription = null)
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(4.dp))
                     Text("编辑账户")
                 }

@@ -32,15 +32,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.RoleBadge
 import com.omniflow.android.ui.formatPercent
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
@@ -138,7 +138,7 @@ internal fun MonthlyReconciliationCard(
                         val prefix = if (snapshot.netSavings.minor > 0) "+" else ""
                         "$prefix${AccountAggregator.formatAmount(snapshot.netSavings, false)}"
                     }
-                    AutoSizeAmount(
+                    AutoSizeNumber(
                         text = netSavingsStr,
                         style = OmniTypographyTokens.amountHero,
                         color = if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor(),
@@ -226,7 +226,7 @@ internal fun PeriodAssetCompositionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AutoSizeAmount(
+                AutoSizeNumber(
                     text = AccountAggregator.formatAmount(snapshot.depositAssets, hideAmount),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -243,7 +243,7 @@ internal fun PeriodAssetCompositionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AutoSizeAmount(
+                AutoSizeNumber(
                     text = AccountAggregator.formatAmount(snapshot.investmentValue, hideAmount),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
@@ -268,7 +268,7 @@ internal fun PeriodAssetCompositionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AutoSizeAmount(
+                AutoSizeNumber(
                     text = AccountAggregator.formatAmount(snapshot.totalLiabilities, hideAmount),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = if (snapshot.totalLiabilities.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,

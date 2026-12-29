@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -44,12 +43,15 @@ import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.warningColor
@@ -235,26 +237,13 @@ internal fun ImportItemDetailSheet(
                 }
 
                 // 分类与账户分段选择卡（对齐 M3E 20dp/4dp 分段样式，去分割线）
-                val topSegShape = RoundedCornerShape(
-                    topStart = OmniShapeTokens.listItemOuterRadius,
-                    topEnd = OmniShapeTokens.listItemOuterRadius,
-                    bottomStart = OmniShapeTokens.listItemInnerRadius,
-                    bottomEnd = OmniShapeTokens.listItemInnerRadius,
-                )
-                val bottomSegShape = RoundedCornerShape(
-                    topStart = OmniShapeTokens.listItemInnerRadius,
-                    topEnd = OmniShapeTokens.listItemInnerRadius,
-                    bottomStart = OmniShapeTokens.listItemOuterRadius,
-                    bottomEnd = OmniShapeTokens.listItemOuterRadius,
-                )
-
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
                 ) {
                     Surface(
                         onClick = { showCategoryPicker = true },
-                        shape = topSegShape,
+                        shape = segmentedItemShape(0, 1),
                         color = listItemContainerColor(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -315,7 +304,7 @@ internal fun ImportItemDetailSheet(
                     Surface(
                         onClick = { showAccountPicker = true },
                         enabled = accounts.isNotEmpty(),
-                        shape = bottomSegShape,
+                        shape = segmentedItemShape(1, 1),
                         color = listItemContainerColor(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -367,7 +356,7 @@ internal fun ImportItemDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
                 ) {
                     Surface(
-                        shape = topSegShape,
+                        shape = segmentedItemShape(0, 1),
                         color = listItemContainerColor(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -394,7 +383,7 @@ internal fun ImportItemDetailSheet(
                     }
 
                     Surface(
-                        shape = bottomSegShape,
+                        shape = segmentedItemShape(1, 1),
                         color = listItemContainerColor(),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

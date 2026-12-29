@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -33,10 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryIcon
 import com.omniflow.android.ui.asRmb
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.DonutChart
 import com.omniflow.android.ui.designsystem.components.DonutSliceData
 import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.chartColors
 import com.omniflow.android.ui.formatPercent
 import com.omniflow.core.domain.model.CategoryBreakdownItem
@@ -117,12 +118,9 @@ fun CategoryShareCard(
                     },
                     centerContent = {
                         Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            AutoSizeAmount(
+                            AutoSizeNumber(
                                 text = (selected?.let { Money(it.value.toLong()) } ?: totalAmount).asRmb(),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = "tnum",
-                                ),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             )
                             Text(
                                 text = selected?.let { "${it.label} ${formatPercent(it.value / totalAmount.minor * 100)}" }
@@ -194,7 +192,7 @@ fun CategoryShareCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
+                                    .clip(OmniShapeTokens.full),
                                 color = slice.color,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 strokeCap = StrokeCap.Round,
@@ -202,19 +200,14 @@ fun CategoryShareCard(
                         },
                         trailingContent = {
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(
+                                AutoSizeNumber(
+                                    modifier = Modifier.widthIn(max = 124.dp),
                                     text = item.amount.asRmb(),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 Text(
                                     text = formatPercent(item.shareRatio * 100),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontFeatureSettings = "tnum",
-                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
                                 )
                             }
                         },

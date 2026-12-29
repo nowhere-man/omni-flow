@@ -10,10 +10,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,14 +21,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.IconPickerGrid
+import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
@@ -47,13 +50,15 @@ internal fun CategoryEditSheet(
     presetParentId: String?,
     presetType: TransactionType,
     onDismiss: () -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: ((String) -> Unit)? = null,
+    saving: Boolean = false,
+    error: String? = null,
     onSave: (parentId: String?, name: String, iconKey: String?, type: TransactionType) -> Unit,
 ) {
     val parentId = category?.parentId ?: presetParentId
     val isPrimary = parentId == null
     var type by remember(category, presetType) { mutableStateOf(category?.type ?: presetType) }
-    var name by remember(category) { mutableStateOf(category?.name.orEmpty()) }
+    var name by rememberSaveable(category?.id, parentId) { mutableStateOf(category?.name.orEmpty()) }
     var icon by remember(category) { mutableStateOf(category?.iconKey ?: CategoryIconOptions.first().key) }
     var confirmDelete by remember(category) { mutableStateOf(false) }
 
@@ -65,14 +70,14 @@ internal fun CategoryEditSheet(
         else -> "编辑二级分类"
     }
 
+    fun save() {
+        if (!saving && name.isNotBlank()) onSave(parentId, name.trim(), if (isPrimary) icon else null, type)
+    }
     OmniSheetScaffold(
         title = sheetTitle,
-        onDismiss = onDismiss,
-        saveText = "保存",
-        saveEnabled = name.isNotBlank(),
-        onSave = {
-            onSave(parentId, name.trim(), if (isPrimary) icon else null, type)
-        },
+        onDismiss = { if (!saving) onDismiss() },
+        saveEnabled = !saving && name.isNotBlank(),
+        onSave = ::save,
     ) {
         Column(
             modifier = Modifier
@@ -83,7 +88,7 @@ internal fun CategoryEditSheet(
             if (isPrimary) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = OmniShapeTokens.card,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Column(
@@ -135,13 +140,15 @@ internal fun CategoryEditSheet(
                 }
             }
 
-            OutlinedTextField(
+            OmniTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(if (isPrimary) "分类名称" else "二级分类名称") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = OmniShapeTokens.textField,
+                label = if (isPrimary) "分类名称" else "二级分类名称",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                supportingText = error,
+                isError = error != null,
+                enabled = !saving,
             )
 
             if (isPrimary) {
@@ -153,7 +160,7 @@ internal fun CategoryEditSheet(
                 IconPickerGrid(CategoryIconOptions, icon) { icon = it }
             }
 
-            if (category != null) {
+            if (category != null && onDelete != null) {
                 TextButton(
                     onClick = { confirmDelete = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -166,7 +173,7 @@ internal fun CategoryEditSheet(
         }
     }
 
-    if (confirmDelete && category != null) {
+    if (confirmDelete && category != null && onDelete != null) {
         OmniConfirmSheet(
             title = "删除分类「${category.name}」？",
             message = "有流水时请先迁移。删除分类会一并删除关联的规则、预算和分类记忆，无法撤销。",

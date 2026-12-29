@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
@@ -114,8 +116,9 @@ fun AnalyticsControlHeader(
                                 onClick = { showRangePicker = true },
                                 modifier = Modifier.height(48.dp),
                             ) {
-                                Text(
+                                AutoSizeNumber(
                                     text = range.displayLabel(rangeMode),
+                                    color = LocalContentColor.current,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 )
                             }
@@ -133,10 +136,12 @@ fun AnalyticsControlHeader(
                         }
 
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Text(
+                            AutoSizeNumber(
+                                modifier = Modifier.weight(1f, fill = false),
                                 text = range.displayLabel(rangeMode),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             )

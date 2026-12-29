@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.editor.components
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,27 +13,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -44,16 +42,18 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.TransactionEditorUiState
 import com.omniflow.android.ui.amountColor
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
+import com.omniflow.android.ui.feature.category.CategoryEditSheet
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
@@ -67,7 +67,7 @@ fun TransactionEntryPanel(
     selectedSecondary: Category?,
     secondaryCategories: List<Category>,
     onSecondary: (String?) -> Unit,
-    onCreateSecondary: (String) -> Unit,
+    onCreateSecondary: suspend (Category, String) -> Result<Unit>,
     onNote: (String) -> Unit,
     onDate: (Instant) -> Unit,
     onNoteFocusChanged: (Boolean) -> Unit,
@@ -78,26 +78,30 @@ fun TransactionEntryPanel(
     val dateLabel = if (dateTime.date == today) "今天" else dateTime.date.toString()
     val amountColor = amountColor(state.type)
     var showDatePicker by remember { mutableStateOf(false) }
-    var creatingSecondary by remember(primary?.id) { mutableStateOf(false) }
-    var newSecondaryName by remember(primary?.id) { mutableStateOf("") }
-    var secondaryEverFocused by remember(creatingSecondary) { mutableStateOf(false) }
-    val secondaryFocusRequester = remember { FocusRequester() }
+    var creatingSecondary by rememberSaveable(primary?.id) { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    fun commitSecondary() {
-        val trimmed = newSecondaryName.trim()
-        creatingSecondary = false
-        newSecondaryName = ""
-        onNoteFocusChanged(false)
-        if (trimmed.isNotEmpty()) {
-            onCreateSecondary(trimmed)
-        }
-    }
-
-    LaunchedEffect(creatingSecondary) {
-        if (creatingSecondary) {
-            secondaryFocusRequester.requestFocus()
-        }
+    if (creatingSecondary && primary != null) {
+        var saving by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        CategoryEditSheet(
+            category = null,
+            presetParentId = primary.id,
+            presetType = primary.type,
+            saving = saving,
+            error = error,
+            onDismiss = { creatingSecondary = false },
+            onSave = { _, name, _, _ ->
+                saving = true
+                scope.launch {
+                    onCreateSecondary(primary, name)
+                        .onSuccess { creatingSecondary = false }
+                        .onFailure { error = it.message ?: "保存失败" }
+                    saving = false
+                }
+            },
+        )
     }
 
     Surface(
@@ -106,10 +110,9 @@ fun TransactionEntryPanel(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // 1. 一级分类 - 二级分类（无则点「新二级分类」新增） + 右侧金额
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -131,87 +134,18 @@ fun TransactionEntryPanel(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    Row(
+                    Text(
+                        text = primary.name,
                         modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = primary.name,
-                            style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = " - ",
-                            style = OmniTypographyTokens.bodyRow,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (creatingSecondary) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (newSecondaryName.isEmpty()) {
-                                    Text(
-                                        text = "输入二级分类",
-                                        style = OmniTypographyTokens.bodyRow,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        maxLines = 1,
-                                    )
-                                }
-                                BasicTextField(
-                                    value = newSecondaryName,
-                                    onValueChange = { newSecondaryName = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .focusRequester(secondaryFocusRequester)
-                                        .onFocusChanged { focusState ->
-                                            if (focusState.isFocused) {
-                                                secondaryEverFocused = true
-                                                onNoteFocusChanged(true)
-                                            } else if (secondaryEverFocused) {
-                                                creatingSecondary = false
-                                                newSecondaryName = ""
-                                                onNoteFocusChanged(false)
-                                            }
-                                        },
-                                    singleLine = true,
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            commitSecondary()
-                                            focusManager.clearFocus()
-                                        },
-                                    ),
-                                    textStyle = TextStyle(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontSize = OmniTypographyTokens.bodyRow.fontSize,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                )
-                            }
-                        } else if (selectedSecondary != null) {
-                            Text(
-                                text = selectedSecondary.name,
-                                style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onSecondary(primary.id) }.padding(vertical = 15.dp),
-                            )
-                        } else {
-                            Text(
-                                text = "新二级分类",
-                                style = OmniTypographyTokens.bodyRow,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable {
-                                    newSecondaryName = ""
-                                    creatingSecondary = true
-                                    onNoteFocusChanged(true)
-                                }.padding(vertical = 15.dp),
-                            )
-                        }
+                        style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(onClick = {
+                        focusManager.clearFocus()
+                        creatingSecondary = true
+                    }) {
+                        Icon(Icons.Default.Add, contentDescription = "新二级分类")
                     }
                 } else {
                     Text(
@@ -223,13 +157,12 @@ fun TransactionEntryPanel(
                 }
 
                 Spacer(Modifier.width(8.dp))
-                BasicText(
-                    modifier = Modifier.fillMaxWidth(0.48f),
-                    autoSize = TextAutoSize.StepBased(10.sp, 30.sp),
+                AutoSizeNumber(
                     text = "¥${state.amountInput.ifBlank { "0" }}",
-                    style = OmniTypographyTokens.amountHero.copy(color = amountColor, textAlign = TextAlign.End),
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
+                    modifier = Modifier.fillMaxWidth(0.48f),
+                    style = OmniTypographyTokens.amountHero,
+                    color = amountColor,
+                    textAlign = TextAlign.End,
                 )
             }
 
@@ -284,9 +217,8 @@ fun TransactionEntryPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 2.dp),
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     if (state.note.isBlank()) {
                         Text(
@@ -300,7 +232,9 @@ fun TransactionEntryPanel(
                         onValueChange = onNote,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { onNoteFocusChanged(it.isFocused) },
+                            .height(48.dp)
+                        .onFocusChanged { onNoteFocusChanged(it.isFocused) },
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
                         singleLine = true,
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

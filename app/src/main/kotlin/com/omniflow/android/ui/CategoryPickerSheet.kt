@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,25 +33,28 @@ import com.omniflow.core.domain.model.TransactionType
  * 统一分类选择抽屉（承载导入/批量修改与搜索筛选双重语义）。
  * 基于 OmniSheetScaffold 标准抽屉构建。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CategoryPickerSheet(
     title: String,
-    categories: List<Category>,
+    categories: List<Category>?,
     selectedCategoryId: String?,
     initialType: TransactionType,
     onDismiss: () -> Unit,
     onSelected: (categoryId: String, type: TransactionType) -> Unit,
+    directions: List<TransactionType> = TransactionType.entries,
     expenseLabel: String = "支出",
     incomeLabel: String = "收入",
     onClear: (() -> Unit)? = null,
+    loadFailed: Boolean = false,
+    header: @Composable () -> Unit = {},
 ) {
-    val initial = categories.find { it.id == selectedCategoryId && it.type == initialType }
-    var type by remember(initialType) { mutableStateOf(initialType) }
-    var selected by remember(initial) { mutableStateOf(initial) }
+    val initial = categories?.find { it.id == selectedCategoryId && it.type in directions }
+    var type by remember(initial, initialType, directions) { mutableStateOf(initial?.type ?: initialType) }
+    var selected by remember(categories, initial) { mutableStateOf(initial) }
     val primaryId = selected?.let { it.parentId ?: it.id }
-    val primary = categories.filter { it.parentId == null && it.type == type }
-    val children = categories.filter { primaryId != null && it.parentId == primaryId && it.type == type }
+    val primary = categories.orEmpty().filter { it.parentId == null && it.type == type }
+    val children = categories.orEmpty().filter { primaryId != null && it.parentId == primaryId && it.type == type }
 
     fun choose(category: Category) {
         onSelected(category.id, category.type)
@@ -68,19 +73,30 @@ internal fun CategoryPickerSheet(
             }
         },
     ) {
-        OmniChoiceRow(Modifier.fillMaxWidth()) {
-            TransactionType.entries.forEachIndexed { index, option ->
-                OmniChoice(
-                    index = index, count = TransactionType.entries.size,
-                    selected = type == option,
-                    onClick = {
-                        if (type != option) {
-                            type = option
-                            selected = null
-                        }
-                    },
-                    accent = amountColor(option),
-                ) { Text(if (option == TransactionType.EXPENSE) expenseLabel else incomeLabel) }
+        header()
+        if (directions.isEmpty()) return@OmniSheetScaffold
+        if (categories == null) {
+            if (loadFailed) Text("分类加载失败", color = MaterialTheme.colorScheme.error)
+            else LoadingIndicator()
+            return@OmniSheetScaffold
+        }
+        if (directions.size == 1) {
+            Text(if (type == TransactionType.EXPENSE) expenseLabel else incomeLabel, color = amountColor(type))
+        } else {
+            OmniChoiceRow(Modifier.fillMaxWidth()) {
+                directions.forEachIndexed { index, option ->
+                    OmniChoice(
+                        index = index, count = directions.size,
+                        selected = type == option,
+                        onClick = {
+                            if (type != option) {
+                                type = option
+                                selected = null
+                            }
+                        },
+                        accent = amountColor(option),
+                    ) { Text(if (option == TransactionType.EXPENSE) expenseLabel else incomeLabel) }
+                }
             }
         }
         if (primary.isEmpty()) {

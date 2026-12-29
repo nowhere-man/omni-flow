@@ -7,12 +7,13 @@ import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.ReminderScheduleKind
 import com.omniflow.core.domain.model.ReminderType
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.yearMonthText
+import java.time.LocalDate as JavaLocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.toLocalDateTime
-import java.time.format.TextStyle
-import java.util.Locale
-import java.time.LocalDate as JavaLocalDate
 
 internal fun Money.asRmb(): String {
     val absolute = kotlin.math.abs(minor)
@@ -71,12 +72,20 @@ internal fun Instant.backupTimeText(): String {
         "${local.hour.twoDigits()}:${local.minute.twoDigits()}:${local.second.twoDigits()}"
 }
 
+internal fun DateRange.billingLabel(): String {
+    val start = startLocalDate()
+    val end = endLocalDateInclusive()
+    return if (start.monthNumber == end.monthNumber) start.yearMonthText()
+    else if (start.year == end.year) "${start.year}年 ${start.monthDay()} 至 ${end.monthDay()}"
+    else detailLabel()
+}
+
 internal fun DateRange.displayLabel(mode: AnalyticsRangeMode): String {
     val start = startLocalDate(AppTimeZone)
     val end = endLocalDateInclusive(AppTimeZone)
     return when (mode) {
         AnalyticsRangeMode.WEEK -> "${start.monthDay()} 至 ${end.monthDay()}"
-        AnalyticsRangeMode.MONTH -> "${start.year}-${start.monthNumber.twoDigits()}"
+        AnalyticsRangeMode.MONTH -> if (start.dayOfMonth == 1) "${start.year}-${start.monthNumber.twoDigits()}" else billingLabel()
         AnalyticsRangeMode.YEAR -> start.year.toString()
         AnalyticsRangeMode.CUSTOM -> "${start.fullDate()} 至 ${end.fullDate()}"
     }

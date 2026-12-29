@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
@@ -37,19 +38,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.R
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
@@ -151,12 +153,11 @@ internal fun RangeStepper(
             Icon(Icons.Default.ArrowBackIosNew, "上一个周期", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val text = @Composable {
-            Text(
+            AutoSizeNumber(
                 label,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = OmniTypographyTokens.titleRow,
-                maxLines = 1,
             )
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -164,7 +165,7 @@ internal fun RangeStepper(
                 text()
             } else {
                 Surface(onClick = onLabel, shape = CircleShape, color = Color.Transparent) {
-                    Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { text() }
+                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { text() }
                 }
             }
         }
@@ -190,53 +191,27 @@ internal fun SummaryCardRow(
     Surface(modifier.fillMaxWidth(), shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SummaryCard("总支出", texts[0], style, expenseColor(), onExpense, Modifier.weight(1f))
-                SummaryCard("总收入", texts[1], style, incomeColor(), onIncome, Modifier.weight(1f))
-                SummaryCard(
-                    "总结余",
-                    texts[2],
-                    style,
-                    if (net.minor >= 0) incomeColor() else expenseColor(),
-                    onNet,
-                    Modifier.weight(1f),
+                OmniMetric("总支出", texts[0], Modifier.weight(1f), expenseColor(), onExpense, style)
+                OmniMetric("总收入", texts[1], Modifier.weight(1f), incomeColor(), onIncome, style)
+                OmniMetric(
+                    "总结余", texts[2], Modifier.weight(1f),
+                    if (net.minor >= 0) incomeColor() else expenseColor(), onNet, style,
                 )
             }
-            OmniSegmentBar(
-                segments = listOf(
-                    OmniBarSegment("expense", expense.minor.toFloat(), expenseColor()),
-                    OmniBarSegment("income", income.minor.toFloat(), incomeColor()),
-                ),
-                height = 8.dp,
-            )
+            IncomeExpenseBar(expense, income)
         }
     }
 }
 
 @Composable
-private fun SummaryCard(
-    label: String,
-    amount: String,
-    style: TextStyle,
-    color: Color,
-    onClick: (() -> Unit)?,
-    modifier: Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = OmniShapeTokens.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        onClick = onClick ?: {},
-        enabled = onClick != null,
-    ) {
-        Column(
-            Modifier.padding(horizontal = OmniSpacingTokens.small, vertical = OmniSpacingTokens.mediumSmall),
-            verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.extraSmall),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            AutoSizeAmount(amount, style = style, color = color, textAlign = TextAlign.Center)
-        }
-    }
+internal fun IncomeExpenseBar(expense: Money, income: Money) {
+    OmniSegmentBar(
+        segments = listOf(
+            OmniBarSegment("expense", expense.minor.toFloat(), expenseColor()),
+            OmniBarSegment("income", income.minor.toFloat(), incomeColor()),
+        ),
+        height = 8.dp,
+    )
 }
 
 /**
@@ -288,6 +263,8 @@ internal fun OmniTextField(
     singleLine: Boolean = true,
     isError: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
     trailingIcon: @Composable (() -> Unit)? = null,
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
@@ -299,6 +276,8 @@ internal fun OmniTextField(
         supportingText = supportingText?.let { { Text(it, style = OmniTypographyTokens.caption) } },
         isError = isError,
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        enabled = enabled,
         leadingIcon = leadingIcon?.let {
             { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
         },

@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -39,6 +39,7 @@ import com.omniflow.android.ui.ReorderableColumn
 import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
@@ -132,8 +133,7 @@ internal fun AccountListScreen(
             if (activeAccounts.isEmpty()) {
                 item(key = "empty_accounts") {
                     OmniEmptyState(
-                        status = "暂无相关账户",
-                        value = "",
+                        message = "暂无相关账户",
                         actionLabel = "新建账户",
                         onAction = { showNewAccountSheet = true },
                         modifier = Modifier.padding(top = 24.dp),
@@ -199,7 +199,7 @@ internal fun AccountListScreen(
                     item(key = "excluded_zone") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = OmniShapeTokens.card,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                         ) {
                             Column(
@@ -212,7 +212,7 @@ internal fun AccountListScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { excludedExpanded = !excludedExpanded }
-                                        .padding(vertical = 2.dp),
+                                        .heightIn(min = 48.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

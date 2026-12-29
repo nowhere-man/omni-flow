@@ -52,10 +52,10 @@ import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Reminder
+import java.time.LocalDate as JavaLocalDate
+import java.time.temporal.ChronoUnit
 import kotlinx.datetime.Clock
 import kotlinx.datetime.toLocalDateTime
-import java.time.temporal.ChronoUnit
-import java.time.LocalDate as JavaLocalDate
 
 @Composable
 internal fun ReminderScreen(
@@ -167,8 +167,8 @@ internal fun ReminderScreen(
             if (state.reminders.isEmpty()) {
                 item {
                     OmniEmptyState(
-                        status = "还没有提醒",
-                        value = "设置还款或订阅提醒，告别逾期与遗漏",
+                        message = "还没有提醒",
+                        subtitle = "设置还款或订阅提醒，告别逾期与遗漏",
                         actionLabel = "新建提醒",
                         onAction = { showNew = true },
                         modifier = Modifier.padding(top = 32.dp),

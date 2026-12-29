@@ -48,10 +48,10 @@ import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.account.RoleFilterRow
 import com.omniflow.android.ui.feature.asset.AssetAccountSectionHeader
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
@@ -297,8 +297,7 @@ internal fun ReconciliationScreen(
                 } else {
                     item(key = "no_accounts_empty") {
                         OmniEmptyState(
-                            status = "暂无可对账账户",
-                            value = "",
+                            message = "暂无可对账账户",
                             actionLabel = "去管理账户",
                             onAction = onOpenAccounts,
                         )
@@ -364,8 +363,7 @@ internal fun ReconciliationScreen(
                     if (displayedMonths.isEmpty()) {
                         item(key = "annual_empty") {
                             OmniEmptyState(
-                                status = "${state.selectedYear}年暂无对账记录",
-                                value = "",
+                                message = "${state.selectedYear}年暂无对账记录",
                                 actionLabel = "去本月对账",
                                 onAction = {
                                     viewModel.selectPeriod(state.currentPeriod)

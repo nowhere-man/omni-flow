@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,9 +24,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -34,6 +42,7 @@ import com.omniflow.android.ui.readableContentWidth
 /**
  * 更多家族统一全页脚手架：64dp TopBar + 40dp 圆形返回键。
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun OmniSubPageScaffold(
     title: String,
@@ -43,8 +52,15 @@ fun OmniSubPageScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit,
 ) {
+    val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrolled by remember(scroll) { derivedStateOf { scroll.state.contentOffset < 0f } }
+    val topBarColor by animateColorAsState(
+        if (scrolled) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.background,
+        animationSpec = spring(),
+        label = "subPageTopBar",
+    )
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().nestedScroll(scroll.nestedScrollConnection),
         color = MaterialTheme.colorScheme.background,
     ) {
         Column(
@@ -58,6 +74,7 @@ fun OmniSubPageScaffold(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
+                    .background(topBarColor)
                     .padding(horizontal = OmniSpacingTokens.pageHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

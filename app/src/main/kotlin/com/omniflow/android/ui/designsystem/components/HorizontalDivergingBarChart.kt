@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -146,7 +145,7 @@ fun HorizontalDivergingBarChart(
                                     modifier = Modifier
                                         .fillMaxWidth(fraction = ratio)
                                         .height(12.dp)
-                                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
+                                        .clip(OmniShapeTokens.barStart)
                                         .background(barColor),
                                 )
                             }
@@ -164,7 +163,7 @@ fun HorizontalDivergingBarChart(
                                     modifier = Modifier
                                         .fillMaxWidth(fraction = ratio)
                                         .height(12.dp)
-                                        .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
+                                        .clip(OmniShapeTokens.barEnd)
                                         .background(barColor),
                                 )
                             }
@@ -172,7 +171,7 @@ fun HorizontalDivergingBarChart(
                     }
                 }
 
-                AutoSizeAmount(
+                AutoSizeNumber(
                     text = item.formattedDiff,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = when {

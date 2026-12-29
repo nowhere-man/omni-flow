@@ -34,9 +34,9 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.MorePage
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.account.RoleFilterRow
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
 
@@ -92,8 +92,7 @@ internal fun AssetScreen(
             if (!overview.hasActiveAccounts && overview.excludedAccounts.isEmpty()) {
                 item(key = "empty_state") {
                     OmniEmptyState(
-                        status = "暂无资产数据",
-                        value = "",
+                        message = "暂无资产数据",
                         actionLabel = "去管理账户",
                         onAction = { onPage(MorePage.ACCOUNTS) },
                         modifier = Modifier.padding(top = 40.dp),

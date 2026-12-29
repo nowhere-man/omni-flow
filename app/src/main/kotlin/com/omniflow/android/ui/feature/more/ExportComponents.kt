@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -14,12 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
+import com.omniflow.android.ui.designsystem.components.OmniMetric
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.expenseColor
-import com.omniflow.android.ui.incomeColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.CsvExportPreviewRow
 import com.omniflow.core.domain.model.CsvExportResult
 import com.omniflow.core.domain.model.Money
@@ -39,57 +43,19 @@ internal fun ExportPreviewSummaryCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = OmniShapeTokens.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(OmniSpacingTokens.small),
         ) {
-            SummaryMetricColumn(
-                label = "导出笔数",
-                value = "${result.exportedCount} 笔",
-                valueColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            SummaryMetricColumn(
-                label = "总支出",
-                value = Money(result.totalExpenseMinor).asRmb(),
-                valueColor = expenseColor(),
-                modifier = Modifier.weight(1f),
-            )
-            SummaryMetricColumn(
-                label = "总收入",
-                value = Money(result.totalIncomeMinor).asRmb(),
-                valueColor = incomeColor(),
-                modifier = Modifier.weight(1f),
-            )
+            OmniMetric("导出笔数", "${result.exportedCount} 笔", Modifier.weight(1f))
+            OmniMetric("总支出", Money(result.totalExpenseMinor).asRmb(), Modifier.weight(1f), expenseColor())
+            OmniMetric("总收入", Money(result.totalIncomeMinor).asRmb(), Modifier.weight(1f), incomeColor())
         }
-    }
-}
-
-@Composable
-private fun SummaryMetricColumn(
-    label: String,
-    value: String,
-    valueColor: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -101,7 +67,7 @@ internal fun ExportPreviewRowItem(
 ) {
     val isIncome = row.type == TransactionType.INCOME
     val amountPrefix = if (isIncome) "+" else "-"
-    val metaText = listOf(row.ledgerName, row.accountName, row.occurredAtText)
+    val metaText = listOf(row.ledgerName, row.accountName)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
 
@@ -146,12 +112,24 @@ internal fun ExportPreviewRowItem(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = "$amountPrefix${Money(row.amountMinor).asRmb()}",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isIncome) incomeColor() else expenseColor(),
-            )
+            Column(
+                modifier = Modifier.fillMaxWidth(0.48f),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                AutoSizeNumber(
+                    text = "$amountPrefix${Money(row.amountMinor).asRmb()}",
+                    textAlign = TextAlign.End,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (isIncome) incomeColor() else expenseColor(),
+                )
+                AutoSizeNumber(
+                    text = row.occurredAtText,
+                    textAlign = TextAlign.End,
+                    style = OmniTypographyTokens.caption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

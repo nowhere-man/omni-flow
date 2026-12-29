@@ -1,6 +1,7 @@
 package com.omniflow.android.ui.designsystem.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -44,11 +45,12 @@ internal fun RowScope.OmniChoice(
     val colors = MaterialTheme.colorScheme
     val background by animateColorAsState(
         if (selected) accent?.copy(alpha = 0.14f) ?: colors.primaryContainer else colors.surfaceContainerHighest,
+        animationSpec = spring(),
         label = "choice",
     )
     val edge = OmniShapeTokens.listItemInnerRadius
-    val start = if (index == 0) 28.dp else edge
-    val end = if (index == count - 1) 28.dp else edge
+    val start = if (index == 0) OmniShapeTokens.choiceEndRadius else edge
+    val end = if (index == count - 1) OmniShapeTokens.choiceEndRadius else edge
     Surface(
         selected = selected,
         onClick = onClick,

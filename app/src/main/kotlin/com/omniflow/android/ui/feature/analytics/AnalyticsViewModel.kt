@@ -20,6 +20,7 @@ import com.omniflow.core.domain.model.TimeGranularity
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.TrendTimeWindowCalculator
 import com.omniflow.core.domain.model.WeekStartDay
+import java.time.LocalDate as JavaLocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +31,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
-import java.time.LocalDate as JavaLocalDate
 
 enum class AnalyticsRangeMode { WEEK, MONTH, YEAR, CUSTOM }
 
@@ -158,16 +158,6 @@ class AnalyticsViewModel(
         observeAnalytics()
     }
 
-    fun selectMonth(year: Int, month: Int) {
-        dismissStatementTable()
-        anchorDate = LocalDate(year, month, 1)
-        _uiState.value = _uiState.value.copy(
-            rangeMode = AnalyticsRangeMode.MONTH,
-            range = DateRange.ofMonth(anchorDate, AppTimeZone),
-        )
-        observeAnalytics()
-    }
-
     private var statementTableJob: Job? = null
 
     fun loadStatementTable(year: Int) {
@@ -199,13 +189,13 @@ class AnalyticsViewModel(
     private fun observeAnalytics() {
         observeJob?.cancel()
         val current = _uiState.value
-        val tRange = trendRange(
-            mode = current.rangeMode,
-            anchor = anchorDate,
-            customRange = current.range,
-            weekStartDay = appPreferences.weekStartDay,
-            monthStartDay = appPreferences.monthStartDay,
-        )
+        val tRange = when (current.rangeMode) {
+            AnalyticsRangeMode.YEAR -> TrendTimeWindowCalculator.rolling12Months(anchorDate, AppTimeZone)
+            AnalyticsRangeMode.MONTH -> if (appPreferences.monthStartDay == 1) {
+                TrendTimeWindowCalculator.monthToDate(anchorDate, Clock.System.now().toLocalDateTime(AppTimeZone).date, AppTimeZone)
+            } else current.range
+            AnalyticsRangeMode.CUSTOM, AnalyticsRangeMode.WEEK -> current.range
+        }
         _uiState.value = current.copy(isLoading = true, error = null)
         observeJob = viewModelScope.launch {
             analytics.observeDashboard(
@@ -244,24 +234,6 @@ internal fun analyticsRange(
     AnalyticsRangeMode.MONTH -> DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
     AnalyticsRangeMode.YEAR -> DateRange.ofYear(anchor.year, AppTimeZone)
     AnalyticsRangeMode.CUSTOM -> DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
-}
-
-internal fun trendRange(
-    mode: AnalyticsRangeMode,
-    anchor: LocalDate,
-    today: LocalDate = Clock.System.now().toLocalDateTime(AppTimeZone).date,
-    customRange: DateRange = DateRange.ofMonth(anchor, AppTimeZone),
-    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
-    monthStartDay: Int = 1,
-): DateRange = when (mode) {
-    AnalyticsRangeMode.WEEK -> DateRange.ofWeek(anchor, AppTimeZone, weekStartDay)
-    AnalyticsRangeMode.MONTH -> if (monthStartDay == 1) {
-        TrendTimeWindowCalculator.monthToDate(anchor, today, AppTimeZone)
-    } else {
-        DateRange.ofBillingMonth(anchor, monthStartDay, AppTimeZone)
-    }
-    AnalyticsRangeMode.YEAR -> TrendTimeWindowCalculator.rolling12Months(anchor, AppTimeZone)
-    AnalyticsRangeMode.CUSTOM -> customRange
 }
 
 private fun AnalyticsDefaultRange.toRangeMode(): AnalyticsRangeMode = when (this) {

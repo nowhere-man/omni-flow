@@ -47,9 +47,9 @@ import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.feature.account.RoleBadge
-import com.omniflow.android.ui.incomeColor
 import com.omniflow.android.ui.toDecimal
 import com.omniflow.android.ui.toMoneyOrNull
 import com.omniflow.core.domain.model.Account

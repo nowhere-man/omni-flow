@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Icon
@@ -45,9 +44,9 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.ledgerCoverGradient
 import com.omniflow.core.domain.model.LedgerCoverSpec
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * 扁平 MD3 账本封面预览卡片（替代拟物实体书）。
@@ -109,7 +108,7 @@ fun LedgerCoverPreview(
 
             if (isDefault) {
                 Surface(
-                    shape = RoundedCornerShape(6.dp),
+                    shape = OmniShapeTokens.small,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
