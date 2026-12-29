@@ -210,7 +210,8 @@ class SqlDelightImportWorkflowTest {
         ).getOrThrow()
 
         assertEquals(1, result.importedCount)
-        assertEquals(1, result.skippedCount, "区间外的可入账条目按跳过计")
+        assertEquals(0, result.skippedCount)
+        assertEquals(1, result.outsideRangeCount)
         val rows = database.transactionQueries.transactionsForLedger("ledger").executeAsList()
         assertEquals(1, rows.size)
         assertEquals("inside", rows.single().external_id)
@@ -473,10 +474,25 @@ class SqlDelightImportWorkflowTest {
         commit(state.sessionId, updateAccountBalances = sync).getOrThrow()
     }
 
+    private fun meituanRequest(channel: String) = ImportRequest("ledger", "shop.csv", """
+        交易创建时间,交易成功时间,订单标题,实付金额,支付方式,收/支,交易单号,商户单号,交易状态
+        2026-04-01 11:30:00,2026-04-01 12:00:00,模拟外卖,99.00,$channel,支出,MT-TEST,ORDER-TEST,交易成功
+    """.trimIndent().toByteArray(), ImportFormat.MEITUAN)
+
+    private fun alipayRequest(shop: String) = ImportRequest("ledger", "wallet.csv", """
+        交易时间,交易分类,交易对方,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+        2026-04-01 12:00:22,餐饮,$shop,购买,支出,99,余额,交易成功,ALI-TEST,ORDER-TEST,
+    """.trimIndent().toByteArray(charset("GB18030")), ImportFormat.ALIPAY)
+
     @Test
     fun bothImportOrdersKeepTwoReceiptsButOnlyOneExpenseAndBalanceChange() = runBlocking {
-        val pair = listOf(jdRequest(), wechatRequest())
-        for (files in listOf(pair, pair.reversed())) {
+        val pairs = listOf(
+            listOf(jdRequest(), wechatRequest()),
+            listOf(jdRequest(channel = "支付宝"), alipayRequest("京东")),
+            listOf(meituanRequest("微信"), wechatRequest(merchant = "美团")),
+            listOf(meituanRequest("支付宝"), alipayRequest("美团")),
+        )
+        for (files in pairs + pairs.map { it.reversed() }) {
             val db = seededDatabase()
             val workflow = importWorkflow(db, ImportSession())
             workflow.importFirst(files.first())
@@ -668,6 +684,249 @@ class SqlDelightImportWorkflowTest {
         val saved = SqlDelightTransactionRepository(db).recordDetail(id).getOrThrow()!!.transaction
         assertEquals(rule.name, saved.importInfo?.exclusion?.ruleName)
         assertEquals(-9900L, db.accountQueries.accountBalance("account").executeAsOne())
+    }
+
+    @Test
+    fun restoringAutomaticExclusionAlsoRestoresBalanceProtection() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        workflow.importFirst(jdRequest())
+        val preview = workflow.preview(wechatRequest()).last().getOrThrow()
+        val item = preview.items.single()
+        suspend fun edit(excluded: Boolean) = workflow.editItem(ImportPreviewEdit(preview.sessionId,
+            item.id, item.type, "expense", item.accountId, item.note, emptyList(), excluded, false)).getOrThrow().items.single()
+        assertFalse(edit(false).isExcluded)
+        assertEquals(item.exclusionReason, edit(true).exclusionReason)
+        workflow.commit(preview.sessionId).getOrThrow()
+        assertEquals(-9900L, db.accountQueries.accountBalance("account").executeAsOne())
+    }
+
+    @Test
+    fun fallbackAccountIsNotEvidenceUntilExplicitlyAssigned() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        workflow.importFirst(wechatRequest())
+        db.accountQueries.insertAccount("other", "备用", "CASH", "wallet", null, 0, 0, null, 0, "WIFE", 1, 1, 1, 1)
+        val preview = workflow.preview(jdRequest().withExtraRow {
+            it.replace("JD-TEST", "JD-OTHER").replace("99.00", "12.00")
+        }).last().getOrThrow()
+        val row = preview.items.first()
+        assertEquals("account", row.accountId)
+        assertEquals(ImportDuplicateStatus.SUSPECTED, row.duplicateStatus)
+        val skipped = workflow.editSkipped(preview.sessionId,
+            ImportExcludeBatchEdit(setOf(preview.items.last().id), true)).getOrThrow()
+        assertFalse(skipped.items.first().isExcluded)
+        val assigned = workflow.editAccounts(preview.sessionId,
+            ImportAccountBatchEdit(setOf(row.id), "account")).getOrThrow()
+        assertTrue(assigned.items.first().isExcluded)
+        assertEquals(ImportReasonKind.MANUAL, assigned.items.last().skipReason?.kind)
+    }
+
+    @Test
+    fun forcedRuleRechecksCompetingCandidates() = runBlocking {
+        val db = seededDatabase()
+        db.categoryQueries.insertCategory("income", "ledger", null, "收入", null, "INCOME", 1, 1)
+        val workflow = importWorkflow(db, ImportSession())
+        workflow.importFirst(wechatRequest())
+        val preview = workflow.preview(jdRequest().withExtraRow {
+            it.replace("JD-TEST", "JD-OTHER").replace("测试商品", "第二笔")
+        }).last().getOrThrow()
+        assertTrue(preview.items.all { it.duplicateStatus == ImportDuplicateStatus.SUSPECTED })
+        val rules = SqlDelightRuleRepository(db)
+        val rule = Rule("rule", "ledger", "变更方向", RuleConditionType.NOTE_CONTAINS, "第二笔",
+            RuleActionType.SET_CATEGORY, "income", 0)
+        rules.create(rule)
+        val edited = workflow.reapplyRules(preview.sessionId, rule.id).getOrThrow()
+        assertTrue(edited.items.first().isExcluded)
+        assertEquals(TransactionType.INCOME, edited.items.last().type)
+        rules.update(rule.copy(actionValue = "expense"))
+        val reset = workflow.reapplyRules(preview.sessionId, rule.id).getOrThrow()
+        assertTrue(reset.items.all { !it.isExcluded && it.duplicateStatus == ImportDuplicateStatus.SUSPECTED })
+        rules.update(rule.copy(actionType = RuleActionType.EXCLUDE, actionValue = ""))
+        val initial = workflow.preview(jdRequest().withExtraRow {
+            it.replace("JD-TEST", "JD-OTHER").replace("测试商品", "第二笔")
+        }).last().getOrThrow()
+        assertTrue(initial.items.first().isExcluded)
+        assertTrue(initial.items.last().isSkipped)
+    }
+
+    @Test
+    fun excludedOriginalStillPreventsDoubleDebit() = runBlocking {
+        for (sync in listOf(true, false)) {
+            val db = seededDatabase()
+            val workflow = importWorkflow(db, ImportSession())
+            SqlDelightRuleRepository(db).create(Rule("r", "ledger", "测试规则", RuleConditionType.NOTE_CONTAINS,
+                "测试商品", RuleActionType.SET_EXCLUDED, "", 0))
+            workflow.importFirst(jdRequest(), sync)
+            val original = db.transactionQueries.transactionsForLedger("ledger").executeAsOne()
+            assertEquals(1L, original.is_excluded)
+            val preview = workflow.preview(wechatRequest()).last().getOrThrow()
+            assertEquals(original.id, preview.items.single().exclusionReason?.linkedId)
+            workflow.commit(preview.sessionId, updateAccountBalances = true).getOrThrow()
+            assertEquals(if (sync) -9900L else 0L, db.accountQueries.accountBalance("account").executeAsOne())
+            assertEquals(0L, db.transactionQueries.totalsForAccount("account").executeAsOne().expense)
+        }
+    }
+
+    @Test
+    fun changingDirectionBackRestoresMatchUnlessManuallyIncluded() = runBlocking {
+        val db = seededDatabase()
+        db.categoryQueries.insertCategory("income", "ledger", null, "收入", null, "INCOME", 1, 1)
+        val workflow = importWorkflow(db, ImportSession())
+        workflow.importFirst(jdRequest())
+        for (override in listOf(true, false)) {
+            val preview = workflow.preview(wechatRequest()).last().getOrThrow()
+            val item = preview.items.single()
+            if (override) workflow.editItem(ImportPreviewEdit(preview.sessionId, item.id, item.type,
+                "expense", item.accountId, item.note, emptyList(), false, false)).getOrThrow()
+            suspend fun change(category: String, type: TransactionType) = workflow.editCategories(preview.sessionId,
+                ImportCategoryBatchEdit(setOf(item.id), category, type)).getOrThrow().items.single()
+            assertFalse(change("income", TransactionType.INCOME).isExcluded)
+            val again = change("expense", TransactionType.EXPENSE)
+            assertEquals(!override, again.isExcluded)
+            assertEquals(ImportCategoryOrigin.USER, again.categoryOrigin)
+            if (!override) workflow.commit(preview.sessionId).getOrThrow()
+        }
+        assertEquals(-9900L, db.accountQueries.accountBalance("account").executeAsOne())
+    }
+
+    @Test
+    fun assigningCorrectOwnerRechecksSingleAndBatchEdits() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        workflow.importFirst(jdRequest().copy(ownerRoleId = "HUSBAND"))
+        db.accountQueries.insertAccount("other", "零钱", "CASH", "wallet", null, 0, 0, null, 0, "WIFE", 1, 1, 1, 1)
+        for (single in listOf(true, false)) {
+            val preview = workflow.preview(wechatRequest()).last().getOrThrow()
+            val item = preview.items.single()
+            assertEquals("other", item.accountId)
+            val corrected = if (single) {
+                workflow.editItem(ImportPreviewEdit(preview.sessionId, item.id, item.type, "expense",
+                    "account", item.note, emptyList(), false, false))
+            } else {
+                workflow.editAccounts(preview.sessionId, ImportAccountBatchEdit(setOf(item.id), "account"))
+            }.getOrThrow().items.single()
+            assertEquals(ImportReasonKind.CROSS_PLATFORM, corrected.exclusionReason?.kind)
+            if (!single) workflow.commit(preview.sessionId).getOrThrow()
+        }
+        assertEquals(-9900L, db.accountQueries.accountBalance("account").executeAsOne())
+    }
+
+    @Test
+    fun changingOriginalOrMovingOneReceiptBreaksLinkWithoutDebitingCopy() = runBlocking {
+        for (edit in listOf("amount", "ledger", "owner", "time", "account")) {
+            val db = seededDatabase()
+            val workflow = importWorkflow(db, ImportSession())
+            workflow.importFirst(jdRequest())
+            db.accountQueries.insertAccount("other", "零钱", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 1, 1, 1)
+            workflow.importFirst(wechatRequest())
+            val repo = SqlDelightTransactionRepository(db)
+            val pair = db.transactionQueries.transactionsForLedger("ledger").executeAsList()
+            val original = repo.activeTransaction(pair.single { it.is_excluded == 0L }.id)!!
+            val duplicate = pair.single { it.is_excluded == 1L }.id
+            val batch = SqlDelightBatchTransactionFacade(db)
+            val accounts = SqlDelightAccountRepository(db)
+            when (edit) {
+                "amount" -> repo.update(original.copy(amount = Money(1300)))
+                "time" -> repo.update(original.copy(occurredAt = Instant.parse("2026-04-02T00:00:00Z")))
+                "ledger" -> {
+                    db.ledgerQueries.insertLedger("b", "第二本", null, 1, 1)
+                    batch.updateLedger(pair.map { it.id }, "b").getOrThrow()
+                    assertEquals(original.id, repo.activeTransaction(duplicate)!!.importInfo?.exclusion?.linkedId)
+                    batch.updateLedger(listOf(duplicate), "ledger").getOrThrow()
+                }
+                "owner" -> accounts.update(accounts.account("other")!!.copy(ownerRole = "WIFE"))
+                "account" -> {
+                    db.accountQueries.insertAccount("third", "备用", "CASH", "wallet", null, 0, 0, null, 0, "WIFE", 1, 1, 1, 1)
+                    batch.updateAccount(listOf(duplicate), "third").getOrThrow()
+                }
+            }
+            val saved = repo.recordDetail(duplicate).getOrThrow()!!.transaction
+            assertTrue(saved.isExcluded)
+            assertNull(saved.importInfo?.exclusion?.linkedId, edit)
+            assertEquals(ImportReasonKind.LINK_CHANGED, saved.importInfo?.exclusion?.kind)
+            assertFalse(saved.importInfo!!.affectsBalance)
+            batch.delete(listOf(duplicate)).getOrThrow()
+            assertEquals(0L, accounts.account(saved.accountId)!!.balance.minor)
+            assertEquals(if (edit == "amount") -1300L else -9900L, accounts.account("account")!!.balance.minor)
+        }
+    }
+
+    private fun ImportRequest.withExtraRow(transform: (String) -> String): ImportRequest {
+        val csv = bytes.decodeToString()
+        return copy(bytes = (csv + "\n" + transform(csv.substringAfterLast('\n'))).toByteArray())
+    }
+
+    @Test
+    fun fullRefundCancelsOnlyAnUnbookedMatchingPurchase() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        db.categoryQueries.insertCategory("income", "ledger", null, "收入", null, "INCOME", 1, 1)
+        fun pair(amount: String) = jdRequest(status = "已全额退款").withExtraRow {
+            it.replace("JD-TEST", "JD-RETURN").replace("已全额退款,支出", "退款成功,收入").replace("99.00", amount)
+        }
+        val preview = workflow.preview(pair("99.00")).last().getOrThrow()
+        assertTrue(preview.items.all { it.isSkipped })
+        assertEquals(ImportReasonKind.REFUND, preview.items.last().skipReason?.kind)
+        workflow.commit(preview.sessionId).getOrThrow()
+        assertEquals(0L, db.accountQueries.accountBalance("account").executeAsOne())
+        assertEquals(100L, workflow.preview(pair("1.00")).last().getOrThrow().incomeTotal.minor)
+        assertEquals(9900L, workflow.preview(jdRequest(status = "未全额退款")).last().getOrThrow().expenseTotal.minor)
+        workflow.importFirst(jdRequest())
+        val refund = workflow.preview(pair("99.00")).last().getOrThrow()
+        assertEquals(9900L, refund.incomeTotal.minor)
+        workflow.editCategories(refund.sessionId, ImportCategoryBatchEdit(setOf(refund.items.last().id), "income")).getOrThrow()
+        workflow.commit(refund.sessionId).getOrThrow()
+        assertEquals(0L, db.accountQueries.accountBalance("account").executeAsOne())
+    }
+
+    @Test
+    fun sameFilePrefersSuccessfulPaymentRegardlessOfOrder() = runBlocking {
+        for (first in listOf("支付失败", "交易成功")) {
+            val db = seededDatabase()
+            val workflow = importWorkflow(db, ImportSession())
+            val other = if (first == "支付失败") "交易成功" else "支付失败"
+            val preview = workflow.preview(jdRequest(status = first).withExtraRow { it.replace(first, other) }).last().getOrThrow()
+            assertEquals(ImportReasonKind.FAILED, preview.items.single { it.isSkipped }.skipReason?.kind)
+            assertEquals(9900L, preview.expenseTotal.minor)
+            assertEquals(1, workflow.commit(preview.sessionId).getOrThrow().importedCount)
+        }
+    }
+
+    @Test
+    fun conflictingSuccessfulRowsRequireOneExplicitChoice() = runBlocking {
+        val workflow = importWorkflow(seededDatabase(), ImportSession())
+        val preview = workflow.preview(jdRequest().withExtraRow { it.replace("99.00", "13.00") }).last().getOrThrow()
+        assertTrue(preview.items.all { it.isSkipped && !it.isImportLocked })
+        suspend fun restore(item: ImportPreviewItem) =
+            workflow.editSkipped(preview.sessionId, ImportExcludeBatchEdit(setOf(item.id), false))
+        assertEquals(1300L, restore(preview.items.last()).getOrThrow().expenseTotal.minor)
+        assertTrue(restore(preview.items.first()).isFailure)
+        assertEquals(1, workflow.commit(preview.sessionId).getOrThrow().importedCount)
+    }
+
+    @Test
+    fun repaymentFeesRemainExpenses() = runBlocking {
+        val workflow = importWorkflow(seededDatabase(), ImportSession())
+        for (description in listOf("信用卡还款手续费", "还信用卡服务费")) {
+            val preview = workflow.preview(jdRequest(description = description)).last().getOrThrow()
+            assertEquals(9900L, preview.expenseTotal.minor)
+        }
+    }
+
+    @Test
+    fun exactOrderWinsOverChannelAndShortConflictsStayUncertain() = runBlocking {
+        val workflow = importWorkflow(seededDatabase(), ImportSession())
+        workflow.importFirst(wechatRequest())
+        val request = jdRequest().withExtraRow { it.replace("JD-TEST", "JD-SECOND").replace("ORDER-TEST", "") }
+        val preview = workflow.preview(request).last().getOrThrow()
+        assertEquals(ImportDuplicateStatus.CROSS_PLATFORM, preview.items.first().duplicateStatus)
+        assertEquals(ImportDuplicateStatus.SUSPECTED, preview.items.last().duplicateStatus)
+        val another = importWorkflow(seededDatabase(), ImportSession())
+        another.importFirst(jdRequest(order = "A12"))
+        val item = another.preview(wechatRequest(order = "B23")).last().getOrThrow().items.single()
+        assertEquals(ImportDuplicateStatus.SUSPECTED, item.duplicateStatus)
+        assertFalse(item.isExcluded)
     }
 
     private fun seededDatabase() = createJvmDatabase().apply {

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.omniflow.android.AiCategoryAdapter
 import com.omniflow.android.AiProviderProfile
+import com.omniflow.android.ui.rememberSheetSaveState
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
@@ -115,7 +116,7 @@ internal fun AiProviderCard(
 internal fun AiProviderEditSheet(
     initial: AiProviderProfile?,
     onDismiss: () -> Unit,
-    onSave: (AiProviderProfile) -> Unit,
+    onSave: suspend (AiProviderProfile) -> Result<Unit>,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -135,14 +136,16 @@ internal fun AiProviderEditSheet(
         apiKey = apiKey,
         model = model.trim(),
     )
+    val save = rememberSheetSaveState(draft.id)
     val canSave = draft.name.isNotBlank() && draft.baseUrl.isNotBlank() && draft.model.isNotBlank()
 
     OmniSheetScaffold(
         title = if (initial == null) "新增模型配置" else "编辑模型配置",
-        onDismiss = onDismiss,
-        onSave = { onSave(draft) },
-        saveEnabled = canSave,
+        onDismiss = { if (!save.saving) onDismiss() },
+        onSave = { save.submit({ onSave(draft) }, onDismiss) },
+        saveEnabled = canSave && !save.saving,
     ) {
+        save.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()

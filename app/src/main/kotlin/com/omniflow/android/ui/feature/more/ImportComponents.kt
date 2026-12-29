@@ -247,6 +247,7 @@ internal fun ImportBatchQueueBanner(
     currentIndex: Int,
     totalFiles: Int,
     fileName: String?,
+    canSkip: Boolean,
     onSkipCurrent: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -272,6 +273,7 @@ internal fun ImportBatchQueueBanner(
                 modifier = Modifier.weight(1f),
             )
             TextButton(
+                enabled = canSkip,
                 onClick = onSkipCurrent,
                 shape = OmniShapeTokens.button,
             ) {

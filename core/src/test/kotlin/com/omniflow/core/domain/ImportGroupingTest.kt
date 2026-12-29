@@ -16,7 +16,7 @@ import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.bucket
 import com.omniflow.core.domain.model.groupingKey
-import com.omniflow.core.domain.model.groups
+import com.omniflow.core.domain.model.groupsMatching
 import com.omniflow.core.domain.model.groupsMatching
 import com.omniflow.core.domain.model.itemsIn
 import com.omniflow.core.domain.model.occurredDateBounds
@@ -64,14 +64,14 @@ class ImportGroupingTest {
             item("c", raw(ImportFormat.ALIPAY, sourceCategory = "交通出行"), amount = 500),
         )
 
-        val groups = state.groups(ImportGroupMode.SOURCE)
+        val groups = state.groupsMatching(ImportGroupMode.SOURCE) { true }
         assertEquals(listOf("餐饮美食", "交通出行"), groups.map { it.label })
         assertEquals(Money(3000), groups.first().expenseTotal)
         assertTrue(state.supportsSourceGrouping)
 
         val keyless = stateOf(item("d", raw(ImportFormat.CCB, sourceCategory = null, counterparty = null)))
         assertFalse(keyless.supportsSourceGrouping)
-        assertEquals(listOf("未归类"), keyless.groups(ImportGroupMode.SOURCE).map { it.label })
+        assertEquals(listOf("未归类"), keyless.groupsMatching(ImportGroupMode.SOURCE) { true }.map { it.label })
     }
 
     @Test
@@ -80,7 +80,7 @@ class ImportGroupingTest {
             item("a", raw(ImportFormat.CCB, occurredAt = "2026-06-01T02:00:00Z")),
             item("b", raw(ImportFormat.CCB, occurredAt = "2026-06-03T02:00:00Z")),
         )
-        val groups = state.groups(ImportGroupMode.DATE, timeZone = TimeZone.UTC)
+        val groups = state.groupsMatching(ImportGroupMode.DATE, timeZone = TimeZone.UTC) { true }
         assertEquals(listOf("2026-06-03", "2026-06-01"), groups.map { it.key })
     }
 

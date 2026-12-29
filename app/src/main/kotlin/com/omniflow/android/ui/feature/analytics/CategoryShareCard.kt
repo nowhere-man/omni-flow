@@ -61,6 +61,13 @@ internal fun List<CategoryShareItem>.donutSlices(palette: List<Color>): List<Don
     }
 }
 
+internal fun List<CategoryShareItem>.selectedShare(id: String?, slices: List<DonutSliceData>): DonutSliceData? {
+    if (id == null) return null
+    slices.firstOrNull { it.id == id }?.let { return it }
+    val row = firstOrNull { it.categoryId == id } ?: return null
+    return DonutSliceData(row.categoryId, row.amount.minor.toDouble(), slices.last().color, row.categoryName)
+}
+
 @Composable
 fun CategoryShareCard(
     categoryBreakdowns: List<CategoryBreakdownItem>,
@@ -70,7 +77,7 @@ fun CategoryShareCard(
     onCategoryClick: ((CategoryShareItem) -> Unit)? = null,
 ) {
     var includeSecondary by remember { mutableStateOf(false) }
-    var selectedSliceId by remember(categoryBreakdowns, includeSecondary, selectedType) { mutableStateOf<String?>(null) }
+    var selectedId by remember(categoryBreakdowns, includeSecondary, selectedType) { mutableStateOf<String?>(null) }
     val palette = chartColors()
 
     val totalAmount = remember(categoryBreakdowns) {
@@ -81,7 +88,7 @@ fun CategoryShareCard(
         categoryBreakdowns.categoryShares(includeSecondary)
     }
     val donutSlices = remember(displayRows, palette) { displayRows.donutSlices(palette) }
-    val selected = donutSlices.find { it.id == selectedSliceId }
+    val selected = displayRows.selectedShare(selectedId, donutSlices)
 
     AnalyticsCard(modifier, spacing = 16.dp) {
         AnalyticsTypeHeader(
@@ -114,9 +121,11 @@ fun CategoryShareCard(
                     chartSize = 180.dp,
                     strokeWidth = 26.dp,
                     gapDegrees = 2f,
-                    selectedId = selectedSliceId,
+                    selectedId = selected?.let { share ->
+                        donutSlices.firstOrNull { it.id == share.id }?.id ?: donutSlices.last().id
+                    },
                     onSliceClick = { slice ->
-                        selectedSliceId = if (selectedSliceId == slice.id) null else slice.id
+                        selectedId = if (selectedId == slice.id) null else slice.id
                     },
                     centerContent = {
                         Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -162,7 +171,7 @@ fun CategoryShareCard(
             ) {
                 displayRows.forEachIndexed { index, item ->
                     val slice = donutSlices.getOrElse(index) { donutSlices.last() }
-                    val isSelected = slice.id == selectedSliceId
+                    val isSelected = item.categoryId == selectedId
                     ListItem(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -180,7 +189,7 @@ fun CategoryShareCard(
                         leadingContent = {
                             IconToggleButton(
                                 checked = isSelected,
-                                onCheckedChange = { selectedSliceId = if (it) slice.id else null },
+                                onCheckedChange = { selectedId = if (it) item.categoryId else null },
                                 modifier = Modifier.semantics { contentDescription = "选中${item.categoryName}占比" },
                             ) {
                                 CategoryIcon(iconKey = item.iconKey, size = 32)

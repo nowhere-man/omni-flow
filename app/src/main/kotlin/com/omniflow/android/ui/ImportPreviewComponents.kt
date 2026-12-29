@@ -1468,7 +1468,8 @@ internal fun ImportFloatingDock(
     onBatchToggleSkip: () -> Unit,
     onFixMissingAccount: () -> Unit,
     onJumpToPending: () -> Unit,
-    onJumpToSkipped: () -> Unit,
+    skippedTarget: Pair<ImportFilter, Int>?,
+    onJumpToSkipped: (ImportFilter) -> Unit,
     onCommit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1678,16 +1679,16 @@ internal fun ImportFloatingDock(
                     when {
                         preview.importableCount == 0 -> {
                             FilledTonalButton(
-                                onClick = onJumpToSkipped,
-                                enabled = preview.skippedCount > 0,
+                                onClick = { skippedTarget?.let { onJumpToSkipped(it.first) } },
+                                enabled = skippedTarget != null,
                                 shape = OmniShapeTokens.button,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(54.dp),
                             ) {
                                 Text(
-                                    text = if (preview.skippedCount > 0) {
-                                        "暂无待入账 · 查看已跳过 (${preview.skippedCount} 笔)"
+                                    text = if (skippedTarget != null) {
+                                        "暂无待入账 · 查看${skippedTarget.first.label} (${skippedTarget.second} 笔)"
                                     } else {
                                         "当前范围没有可入账明细"
                                     },
@@ -1761,7 +1762,7 @@ internal fun ImportFloatingDock(
                         else -> {
                             Button(
                                 onClick = onCommit,
-                                enabled = preview.isReadyToCommit && !state.isResuggestingAi,
+                                enabled = preview.isReadyToCommit && !state.isResuggestingAi && !state.importLocked,
                                 shape = OmniShapeTokens.button,
                                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                                 modifier = Modifier

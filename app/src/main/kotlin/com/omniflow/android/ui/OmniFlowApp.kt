@@ -193,7 +193,6 @@ fun OmniFlowApp(
     val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
     val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
     val transactionState by viewModel.transactionUiState.collectAsStateWithLifecycle()
-    val transactionRecordDetailState by viewModel.transactionRecordDetailUiState.collectAsStateWithLifecycle()
     val moreState by viewModel.moreUiState.collectAsStateWithLifecycle()
     val categoryDetailState by viewModel.categoryDetailUiState.collectAsStateWithLifecycle()
     val navigationState = rememberOmniNavigationState()
@@ -486,22 +485,28 @@ fun OmniFlowApp(
                     modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 is OmniRoute.TransactionDetail -> {
-                    LaunchedEffect(key.id) { viewModel.showTransactionRecordDetail(key.id) }
+                    val detail = remember(key.id) { TransactionDetailState(key.id) }
+                    val detailScope = rememberCoroutineScope()
+                    LaunchedEffect(detail) { detail.load(viewModel::loadTransactionDetail) }
                     var linkedId by remember(key.id) { mutableStateOf<String?>(null) }
+                    fun closeDetail() {
+                        if (navigationState.currentRoute == key) navigationState.goBack()
+                    }
                     TransactionRecordDetailSheet(
-                        state = transactionRecordDetailState,
+                        state = detail.state,
                         onOpenLinked = { linkedId = it },
-                        onDismiss = {
-                            viewModel.dismissTransactionRecordDetail()
-                            navigationState.goBack()
-                        },
+                        onDismiss = ::closeDetail,
                         onEdit = { id ->
-                            navigationState.goBack()
-                            viewModel.editTransaction(id)
-                            showTransactionEditor = true
+                            if (navigationState.currentRoute == key && id == key.id) {
+                                closeDetail()
+                                viewModel.editTransaction(id)
+                                showTransactionEditor = true
+                            }
                         },
                         onDelete = {
-                            viewModel.deleteTransactionRecordDetail { navigationState.goBack() }
+                            if (navigationState.currentRoute == key) detailScope.launch {
+                                detail.delete(viewModel::deleteTransactionRecordDetail, ::closeDetail)
+                            }
                         },
                     )
                     linkedId?.let { id -> LinkedTransactionSheet(id, viewModel) { linkedId = null } }

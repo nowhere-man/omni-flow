@@ -5,7 +5,7 @@ import com.omniflow.core.parser.RawTransaction
 
 internal val RawTransaction.orderKey: String?
     get() = merchantOrder?.trim()?.takeIf { key ->
-        key.length >= 4 && key.any { it.isLetterOrDigit() && it != '0' } &&
+        key.any { it.isLetterOrDigit() && it != '0' } &&
             !key.equals("null", ignoreCase = true)
     }
 
@@ -25,32 +25,46 @@ internal val RawTransaction.relatedSource: TransactionSource?
         else -> null
     }
 
+internal val RawTransaction.trustedOrder: String? get() = orderKey?.takeIf { it.length >= 4 }
+
+private val RawTransaction.isCardRepayment: Boolean
+    get() {
+        val fields = listOfNotNull(sourceCategory, counterparty, note)
+        if (fields.any { "手续费" in it || "服务费" in it }) return false
+        return fields.any { field ->
+            field.split(" | ").any { it.startsWith("信用卡还款") || it.startsWith("还信用卡") }
+        }
+    }
+
+internal val inactiveReasons = setOf(ImportReasonKind.FAILED, ImportReasonKind.CLOSED, ImportReasonKind.REFUNDED)
 private val closedStatuses = setOf("交易关闭", "已关闭", "订单关闭", "已取消")
 
 internal val RawTransaction.billReason: ImportReasonKind?
     get() = when {
         tradeStatus in closedStatuses -> ImportReasonKind.CLOSED
         tradeStatus == "支付失败" || tradeStatus == "交易失败" -> ImportReasonKind.FAILED
-        tradeStatus?.contains("全额退款") == true -> ImportReasonKind.REFUNDED
+        tradeStatus == "已全额退款" || tradeStatus == "全额退款" -> ImportReasonKind.REFUNDED
         tradeStatus == "退款成功" -> ImportReasonKind.REFUND
-        sourceCategory?.contains("信用卡还款") == true || counterparty?.contains("信用卡还款") == true ||
-            note?.split(" | ")?.any { it.startsWith("信用卡还款") || it.startsWith("还信用卡") } == true ->
-            ImportReasonKind.REPAYMENT
+        isCardRepayment -> ImportReasonKind.REPAYMENT
         isExcluded -> ImportReasonKind.NEUTRAL
         else -> null
     }
+
+internal fun ImportPreviewItem.withMatch(updated: ImportMatch): ImportPreviewItem =
+    if (match == updated) this else copy(match = updated).applyDecision(matchedRule)
 
 internal fun ImportPreviewItem.applyDecision(rule: Rule?, force: Boolean = false): ImportPreviewItem {
     val bill = raw.billReason
     val fromRule = rule?.let { ImportReason(ImportReasonKind.RULE, ruleName = it.name) }
     val linked = match.status == ImportDuplicateStatus.CROSS_PLATFORM && type == raw.type
-    val keepSkip = skipOverridden && !(force && rule?.actionType == RuleActionType.EXCLUDE)
+    val keepSkip = !isImportLocked && skipOverridden && !(force && rule?.actionType == RuleActionType.EXCLUDE)
     val keepExclusion = exclusionOverridden && !(force && rule?.actionType == RuleActionType.SET_EXCLUDED)
     val skip = when {
         duplicateStatus == ImportDuplicateStatus.CONFIRMED -> ImportReason(ImportReasonKind.EXISTING)
         raw.amount.minor <= 0 -> ImportReason(ImportReasonKind.ZERO_AMOUNT)
+        match.fileSkip != null -> ImportReason(match.fileSkip)
         rule?.actionType == RuleActionType.EXCLUDE -> fromRule
-        bill == ImportReasonKind.CLOSED || bill == ImportReasonKind.FAILED || bill == ImportReasonKind.REFUNDED ||
+        bill in inactiveReasons ||
             (raw.type == null && raw.isExcluded) -> bill?.let(::ImportReason)
         else -> null
     }
@@ -63,7 +77,13 @@ internal fun ImportPreviewItem.applyDecision(rule: Rule?, force: Boolean = false
     return copy(
         matchedRule = rule,
         skipReason = if (keepSkip) skipReason else skip,
-        exclusionReason = if (keepExclusion) exclusionReason else exclude,
+        exclusionReason = when {
+            !keepExclusion -> exclude
+            exclusionReason == null -> null
+            linked -> match.exclusion()
+            exclusionReason.kind == ImportReasonKind.CROSS_PLATFORM -> ImportReason(ImportReasonKind.MANUAL)
+            else -> exclusionReason
+        },
         skipOverridden = keepSkip,
         exclusionOverridden = keepExclusion,
     )
@@ -88,7 +108,7 @@ fun ImportPreviewItem.withSelection(skip: Boolean, exclude: Boolean): ImportPrev
 
 fun ImportPreviewItem.forOwnerAndType(owner: RoleId?, direction: TransactionType?): ImportPreviewItem {
     val invalid = duplicateStatus == ImportDuplicateStatus.CROSS_PLATFORM &&
-        (owner != match.ownerRole || direction != raw.type)
+        (owner != matchOwnerRole || direction != raw.type)
     return if (invalid) copy(
         match = ImportMatch(ImportDuplicateStatus.NONE),
         exclusionReason = exclusionReason?.takeUnless { it.kind == ImportReasonKind.CROSS_PLATFORM },

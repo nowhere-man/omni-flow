@@ -35,7 +35,7 @@ interface ImportWorkflow {
     /** AI 建议失败后重试；没配置 AI 时原样返回当前会话。 */
     suspend fun resuggest(sessionId: ImportSessionId): Result<ImportPreviewState>
     suspend fun cancel(sessionId: ImportSessionId): Result<Unit>
-    /** [dateRange] 非 null 时只入账区间内明细，区间外按跳过计；[updateAccountBalances] 为 false 时仅写流水不改动账户实时余额。 */
+    /** [dateRange] 非 null 时只入账区间内明细，范围外单独计数；[updateAccountBalances] 为 false 时仅写流水不改动账户实时余额。 */
     suspend fun commit(
         sessionId: ImportSessionId,
         dateRange: DateRange? = null,

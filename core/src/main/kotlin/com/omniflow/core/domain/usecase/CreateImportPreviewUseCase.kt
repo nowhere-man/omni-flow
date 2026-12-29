@@ -7,6 +7,8 @@ import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportSessionId
 import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.RoleId
+import com.omniflow.core.domain.model.Rule
+import com.omniflow.core.domain.rule.RuleMatcher
 import com.omniflow.core.domain.util.UuidGenerator
 import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
@@ -20,6 +22,7 @@ class CreateImportPreviewUseCase(
         format: ImportFormat,
         transactions: List<RawTransaction>,
         ownerRoleId: RoleId? = null,
+        rules: List<Rule> = emptyList(),
     ): ImportPreviewState =
         ImportPreviewState(
             sessionId = sessionId,
@@ -36,7 +39,7 @@ class CreateImportPreviewUseCase(
                     accountId = null,
                     note = transaction.note,
                     tags = transaction.tags,
-                ).applyDecision(null)
+                ).applyDecision(rules.firstOrNull { RuleMatcher.matches(it, transaction) })
             },
         )
 }

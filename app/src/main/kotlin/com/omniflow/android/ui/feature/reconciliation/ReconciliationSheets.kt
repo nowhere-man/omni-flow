@@ -74,7 +74,7 @@ internal fun AccountAuditSheet(
     initialIndex: Int,
     existingItemsByAccountId: Map<AccountId, AccountSnapshotItem>,
     onDismiss: () -> Unit,
-    onSaveAccount: suspend (accountId: AccountId, balance: Money, availableLimit: Money?, profitLoss: Money) -> Result<Unit>,
+    onSaveAccount: suspend (account: Account, balance: Money, availableLimit: Money?, profitLoss: Money) -> Result<Unit>,
     roles: List<AccountRole> = AccountRole.DefaultRoles,
 ) {
     if (accounts.isEmpty()) return
@@ -86,8 +86,9 @@ internal fun AccountAuditSheet(
     val live = accounts[currentIndex]
     val existing = existingItemsByAccountId[live.id]
     val entry = existing?.entry
-    val account = entry?.takeIf { !isCurrentPeriod || it.creditLimit == live.creditLimit }
-        ?.restoreAccount(live) ?: live
+    val account = entry?.takeIf {
+        isCurrentPeriod && it.ownerRole == live.ownerRole && it.creditLimit == live.creditLimit
+    }?.restoreAccount(live) ?: live
     val hasCredit = account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
     val initialAvail = account.availableLimit ?: account.creditLimit
@@ -118,7 +119,7 @@ internal fun AccountAuditSheet(
         },
         onSave = {
             if (balance != null && profit != null && !invalidLimit) {
-                save.submit({ onSaveAccount(account.id, balance, available, profit) }) {
+                save.submit({ onSaveAccount(account, balance, available, profit) }) {
                     if (isLast) onDismiss() else currentIndex++
                 }
             }
@@ -287,9 +288,10 @@ internal fun MonthlyIncomeSheet(
     initialRoleIncomes: Map<RoleId, Money>,
     ledgerRef: MonthlyLedgerIncomeReference?,
     onDismiss: () -> Unit,
-    onSave: (Map<RoleId, Money>) -> Unit,
+    onSave: suspend (Map<RoleId, Money>) -> Result<Unit>,
 ) {
-    val incomeInputs = remember(period, roles, initialRoleIncomes) {
+    val save = rememberSheetSaveState(period)
+    val incomeInputs = remember(period, roles) {
         androidx.compose.runtime.mutableStateMapOf<RoleId, String>().apply {
             roles.forEach { role ->
                 val amount = initialRoleIncomes[role.id] ?: Money.Zero
@@ -302,8 +304,8 @@ internal fun MonthlyIncomeSheet(
 
     OmniSheetScaffold(
         title = "$period 收入",
-        saveEnabled = incomeInputs.values.all { it.isBlank() || it.toMoneyOrNull() != null },
-        onDismiss = onDismiss,
+        saveEnabled = !save.saving && incomeInputs.values.all { it.isBlank() || it.toMoneyOrNull() != null },
+        onDismiss = { if (!save.saving) onDismiss() },
         onSave = {
             val result = buildMap {
                 roles.forEach { role ->
@@ -311,11 +313,11 @@ internal fun MonthlyIncomeSheet(
                     if (parsed.minor != 0L) put(role.id, parsed)
                 }
             }
-            onSave(result)
-            onDismiss()
+            save.submit({ onSave(result) }, onDismiss)
         },
         saveText = "保存",
     ) {
+        save.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         // 快捷追加一笔收入（支持工资/奖金/副业等多笔多次累加）
         if (roles.isNotEmpty()) {
             Surface(

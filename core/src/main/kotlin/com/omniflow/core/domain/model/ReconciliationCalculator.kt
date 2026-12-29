@@ -13,6 +13,19 @@ class ReconciliationHistory internal constructor(
 
     fun period(key: String) = snapshots[key] ?: ReconciliationCalculator.emptySnapshot(key, now, roles)
 
+    fun auditAccounts(period: String, accounts: List<Account>, current: Boolean): List<Account> {
+        val entries = snapshots.values.lastOrNull { it.isRecorded && it.period <= period }
+            ?.allAccountItems.orEmpty().associate { it.accountId to it.entry }
+        return accounts.mapNotNull { live ->
+            val entry = entries[live.id]
+            val account = if (current || entry == null) live else entry.restoreAccount(live)
+            account.takeIf {
+                (it.includeInTotalAssets || (!current && entry != null)) &&
+                    (roleId == null || it.ownerRole == roleId)
+            }
+        }
+    }
+
     fun annualReport(year: Int) = ReconciliationCalculator.buildAnnualReport(year, roleId, snapshots, now, roles)
 
     fun latest() = snapshots.values.lastOrNull(ReconciliationCalculator::isRecordedSnapshot)
@@ -151,6 +164,7 @@ internal object ReconciliationCalculator {
                 netSavings = netSavings,
                 savingsRatePercent = savingsRate,
                 accountItems = scoped.items,
+                allAccountItems = allAccountItems,
                 isRecorded = true,
             )
         }

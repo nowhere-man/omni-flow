@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.omniflow.android.AiProviderProfile
+import com.omniflow.android.ui.rememberSheetSaveState
 import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
@@ -48,6 +49,10 @@ internal fun AiSettingsPage(
     viewModel: AiSettingsViewModel = viewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val save = rememberSheetSaveState(settings)
+    fun setEnabled(enabled: Boolean) {
+        save.submit({ viewModel.setEnabled(enabled, settings) }) {}
+    }
     var deleting by remember(settings) { mutableStateOf<AiProviderProfile?>(null) }
     var showAddSheet by remember(settings) { mutableStateOf(false) }
     var editingProvider by remember(settings) { mutableStateOf<AiProviderProfile?>(null) }
@@ -71,16 +76,20 @@ internal fun AiSettingsPage(
                             title = "分类建议",
                             icon = Icons.Default.AutoAwesome,
                             badgeType = SemanticBadgeType.AI,
-                            onClick = { viewModel.setEnabled(!settings.enabled) },
+                            onClick = { setEnabled(!settings.enabled) },
                             trailing = {
                                 OmniExpressiveSwitch(
                                     checked = settings.enabled,
-                                    onCheckedChange = { viewModel.setEnabled(it) },
+                                    onCheckedChange = ::setEnabled,
                                 )
                             },
                         )
                     }
                 }
+            }
+
+            save.error?.let { message ->
+                item { Text(message, color = MaterialTheme.colorScheme.error) }
             }
 
             // 2. 模型配置标题与新增入口
@@ -129,7 +138,7 @@ internal fun AiSettingsPage(
                                 AiProviderCard(
                                     provider = provider,
                                     selected = settings.activeProvider?.id == provider.id,
-                                    onSelect = { viewModel.select(provider.id, settings) },
+                                    onSelect = { save.submit({ viewModel.select(provider.id, settings) }) {} },
                                     onEdit = { editingProvider = provider },
                                     onDelete = { deleting = provider },
                                 )
@@ -149,16 +158,18 @@ internal fun AiSettingsPage(
         AiProviderEditSheet(
             initial = editingProvider,
             onDismiss = ::close,
-            onSave = { viewModel.save(it, settings); close() },
+            onSave = { viewModel.save(it, settings) },
         )
     }
 
     deleting?.let { target ->
+        val remove = rememberSheetSaveState(target.id)
         OmniConfirmSheet(
             title = "移除「${target.name}」？",
             confirmText = "移除",
-            onDismiss = { deleting = null },
-            onConfirm = { viewModel.remove(target.id, settings); deleting = null },
+            message = remove.error,
+            onDismiss = { if (!remove.saving) deleting = null },
+            onConfirm = { remove.submit({ viewModel.remove(target.id, settings) }) { deleting = null } },
         )
     }
 }

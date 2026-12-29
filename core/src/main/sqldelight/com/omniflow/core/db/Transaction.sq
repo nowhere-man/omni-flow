@@ -48,7 +48,7 @@ LEFT JOIN transaction_record original ON original.id = i.duplicate_of
 WHERE i.transaction_id = :id;
 
 CREATE VIEW balance_transaction AS
-SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason = 'CROSS_PLATFORM'
+SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason IN ('CROSS_PLATFORM', 'LINK_CHANGED')
     THEN 0 WHEN t.type = 'INCOME' THEN t.amount_minor ELSE -t.amount_minor END AS balance_delta
 FROM transaction_record t LEFT JOIN transaction_import i ON t.id = i.transaction_id;
 
@@ -92,16 +92,34 @@ SELECT external_id FROM transaction_record WHERE external_source = :source AND e
 linkedOriginals:
 SELECT t.id, t.ledger_id, t.type, t.amount_minor, t.occurred_at, a.owner_role
 FROM transaction_record t JOIN account a ON a.id = t.account_id
-WHERE t.is_excluded = 0 AND t.id IN :ids;
+LEFT JOIN transaction_import i ON i.transaction_id = t.id
+WHERE t.id IN :ids AND COALESCE(i.exclusion_reason, '') NOT IN ('CROSS_PLATFORM', 'LINK_CHANGED')
+AND NOT EXISTS (SELECT 1 FROM transaction_import linked WHERE linked.duplicate_of = t.id);
+
+invalidateChangedLinks:
+UPDATE transaction_import SET exclusion_reason = 'LINK_CHANGED', duplicate_of = NULL
+WHERE transaction_id IN (
+    SELECT i.transaction_id FROM transaction_import i
+    JOIN transaction_record original ON original.id = i.duplicate_of
+    JOIN transaction_record copy ON copy.id = i.transaction_id
+    JOIN account a ON a.id = original.account_id
+    JOIN account b ON b.id = copy.account_id
+    WHERE i.duplicate_of IS NOT NULL AND (
+        original.ledger_id != copy.ledger_id OR original.type != copy.type
+        OR original.amount_minor != copy.amount_minor OR a.owner_role != b.owner_role
+        OR ABS(original.occurred_at - copy.occurred_at) > :window_ms
+    )
+);
 
 duplicateCandidates:
 SELECT t.id, t.occurred_at, t.amount_minor, t.note, t.external_source, t.type, t.category_id,
-       a.owner_role, i.merchant_order, i.related_source, t.is_excluded, linked.transaction_id AS linked_id
+       a.owner_role, i.merchant_order, i.related_source, linked.transaction_id AS linked_id
 FROM transaction_record t
 JOIN account a ON a.id = t.account_id
 LEFT JOIN transaction_import i ON i.transaction_id = t.id
 LEFT JOIN transaction_import linked ON linked.duplicate_of = t.id
 WHERE t.ledger_id = :ledger_id AND t.occurred_at >= :start AND t.occurred_at < :end_time
+  AND COALESCE(i.exclusion_reason, '') NOT IN ('CROSS_PLATFORM', 'LINK_CHANGED')
 ORDER BY t.occurred_at;
 
 accountBalanceDeltasForLedger:
@@ -211,7 +229,10 @@ transactionForCategory:
 SELECT id FROM transaction_record WHERE category_id = :category_id LIMIT 1;
 
 batchRows:
-SELECT id, ledger_id, account_id, category_id, type, balance_delta FROM balance_transaction WHERE id IN :ids;
+SELECT t.id, t.ledger_id, t.account_id, t.category_id, t.type, t.balance_delta,
+    EXISTS (SELECT 1 FROM transaction_import i WHERE i.duplicate_of = t.id
+        OR (i.transaction_id = t.id AND i.duplicate_of IS NOT NULL)) AS has_link
+FROM balance_transaction t WHERE t.id IN :ids;
 
 deleteTransactions:
 DELETE FROM transaction_record WHERE id IN :ids;

@@ -12,7 +12,7 @@ import com.omniflow.core.domain.model.LedgerId
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.ReconciliationEntry
-import com.omniflow.core.parser.RawTransaction
+import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.ImportMatch
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleId
@@ -57,7 +57,7 @@ interface AccountRoleRepository {
 }
 
 interface ReconciliationRepository {
-    fun accountEntry(accountId: AccountId, period: String): ReconciliationEntry?
+    fun latestAccountEntry(accountId: AccountId, period: String): ReconciliationEntry?
     fun recordEntry(entry: ReconciliationEntry)
     suspend fun entriesForPeriod(period: String): List<ReconciliationEntry>
     suspend fun allDistinctPeriods(): List<String>
@@ -129,9 +129,8 @@ interface ImportCommitRepository {
 }
 
 interface TransactionDedupeRepository {
-    suspend fun check(
+    fun check(
         ledgerId: LedgerId,
-        items: List<RawTransaction>,
-        ownerRoles: List<RoleId?>,
+        items: List<ImportPreviewItem>,
     ): List<ImportMatch>
 }

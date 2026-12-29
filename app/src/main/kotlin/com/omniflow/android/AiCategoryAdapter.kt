@@ -1,5 +1,7 @@
 package com.omniflow.android
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import android.content.Context
@@ -112,14 +114,22 @@ internal class AiCredentials(
     @Synchronized
     override fun exportSettings(): String = read()
 
-    @Synchronized
-    fun update(expected: AiSettings? = null, transform: (AiSettings) -> AiSettings) {
-        val latest = current.value
-        if (expected != null && expected != latest) return
-        val updated = transform(latest)
-        write(Json.encodeToString(AiSettings.serializer(), updated))
-        current.value = updated
-    }
+    suspend fun update(expected: AiSettings, transform: (AiSettings) -> AiSettings): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            synchronized(this@AiCredentials) {
+                if (expected != current.value) {
+                    return@synchronized Result.failure(IllegalStateException("配置已变更，请重新编辑"))
+                }
+                val updated = transform(expected)
+                try {
+                    write(Json.encodeToString(AiSettings.serializer(), updated))
+                    current.value = updated
+                    Result.success(Unit)
+                } catch (failure: Exception) {
+                    Result.failure(IllegalStateException("保存 AI 配置失败", failure))
+                }
+            }
+        }
 
     @Synchronized
     override fun restoreSettings(json: String) {
@@ -140,7 +150,12 @@ internal class AiCredentials(
                 read = { prefs.getString("settings", null)?.let(cipher::decryptRequired) ?: "{}" },
                 write = { json ->
                     val encrypted = if (json == "{}") null else cipher.encrypt(json)
-                    check(prefs.edit().putString("settings", encrypted).commit()) { "保存 AI 配置失败" }
+                    val previous = prefs.getString("settings", null)
+                    if (!prefs.edit().putString("settings", encrypted).commit()) {
+                        // commit 失败时内存值也可能已更新，恢复后再允许导出备份。
+                        prefs.edit().putString("settings", previous).apply()
+                        error("保存 AI 配置失败")
+                    }
                 },
             )
         }

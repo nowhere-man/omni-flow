@@ -207,6 +207,12 @@ class SqlDelightTransactionRepository(
                     it.copy(exclusion = null)
                 }
             }
+            if (existing.accountId != transaction.accountId || existing.ledgerId != transaction.ledgerId ||
+                existing.amount != transaction.amount || existing.type != transaction.type ||
+                existing.occurredAt != transaction.occurredAt
+            ) {
+                database.transactionQueries.invalidateChangedLinks(PAYMENT_WINDOW_MS)
+            }
             if (existing.tagIds != transaction.tagIds) {
                 database.tagQueries.deleteTransactionTags(transaction.id)
                 transaction.tagIds.forEach { database.tagQueries.insertTransactionTag(transaction.id, it) }

@@ -544,9 +544,34 @@ class SqlDelightReconciliationFacadeTest {
             assertEquals(entry.netValue, saved.netValue)
             assertEquals(live.balance, accounts.account(live.id)!!.balance)
             facade.recordAccountUpdate(original.id, "2025-12", form, entry.availableLimit, Money.Zero,
-                syncToLiveAccount = false, snapshotPeriod = period).getOrThrow()
+                syncToLiveAccount = false, expectedOwner = original.ownerRole).getOrThrow()
             assertEquals(entry.netValue, repo.entriesForPeriod("2025-12").single().netValue)
         }
+    }
+
+    @Test
+    fun historicalAuditUsesSnapshotOwnerAndCreditEvenAfterAccountTransfer() = runBlocking {
+        val (facade, repo, accounts) = setupTestEnvironment()
+        val old = createTestAccount(accounts, "示例", AccountType.BANK, Money(5000))
+        val period = "2025-11"
+        facade.recordAccountUpdate(old.id, period, old.balance, null, Money.Zero, false).getOrThrow()
+        val live = old.copy(ownerRole = "WIFE", balance = Money.Zero, creditLimit = Money(28000), availableLimit = Money(28000))
+        accounts.update(live)
+        val previous = facade.observeHistory(old.ownerRole).first().getOrThrow()
+        val next = facade.observeHistory(live.ownerRole).first().getOrThrow()
+        val all = accounts.activeAccounts()
+        for (month in listOf(period, "2025-12")) {
+            assertTrue(next.auditAccounts(month, all, current = false).isEmpty())
+            assertTrue(next.auditAccounts(month, all, current = true).single().isCreditOnly)
+            val draft = previous.auditAccounts(month, all, current = false).single()
+            assertEquals(old.balance, draft.balance)
+            assertEquals(old.ownerRole, draft.ownerRole)
+            assertTrue(!draft.hasCredit)
+            assertTrue(facade.recordAccountUpdate(old.id, month, Money(28000), null, Money.Zero,
+                syncToLiveAccount = false, expectedOwner = live.ownerRole).isFailure)
+        }
+        assertEquals(old.balance, repo.entriesForPeriod(period).single().netValue)
+        assertTrue(repo.entriesForPeriod("2025-12").isEmpty())
     }
 
     @Test

@@ -7,6 +7,8 @@ import com.omniflow.core.domain.model.ImportReasonKind
 
 internal fun ImportReason.label(): String = when (kind) {
     ImportReasonKind.EXISTING -> "已存在"
+    ImportReasonKind.FILE_DUPLICATE -> "文件内交易号重复"
+    ImportReasonKind.LINK_CHANGED -> "关联已变更，待核对"
     ImportReasonKind.ZERO_AMOUNT -> "零金额"
     ImportReasonKind.NEUTRAL -> "中性交易"
     ImportReasonKind.REFUNDED -> "已全额退款"

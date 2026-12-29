@@ -2,6 +2,7 @@ package com.omniflow.android.ui
 
 import androidx.compose.ui.graphics.Color
 import com.omniflow.android.ui.feature.analytics.donutSlices
+import com.omniflow.android.ui.feature.analytics.selectedShare
 import com.omniflow.android.ui.feature.search.findSelection
 import com.omniflow.android.ui.feature.search.searchAmountFilter
 import com.omniflow.android.ui.feature.search.searchForCategory
@@ -37,6 +38,13 @@ class UiRegressionTest {
         assertEquals("其他", slices.last().label)
         assertEquals(250.0, slices.last().value)
         assertEquals(950.0, slices.sumOf { it.value })
+        for (row in rows.drop(7)) {
+            val selected = rows.selectedShare(row.categoryId, slices)!!
+            assertEquals(row.categoryId, selected.id)
+            assertEquals(row.categoryName, selected.label)
+            assertEquals(row.amount.minor.toDouble(), selected.value)
+        }
+        assertEquals(slices.last(), rows.selectedShare(slices.last().id, slices))
         assertEquals(emptyList(), emptyList<CategoryShareItem>().donutSlices(palette))
     }
 

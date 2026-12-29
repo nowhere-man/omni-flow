@@ -1,6 +1,8 @@
 package com.omniflow.core.data.repository
 
 import com.omniflow.core.domain.model.withSkipped
+import com.omniflow.core.domain.model.withMatch
+import com.omniflow.core.domain.repository.TransactionDedupeRepository
 import com.omniflow.core.domain.model.forOwnerAndType
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.withSelection
@@ -15,6 +17,7 @@ import com.omniflow.core.parser.ImportFormat
 
 /** 只保留正在编辑的预览，原始账单不写入数据库。 */
 class ImportSession {
+    private var dedupe: TransactionDedupeRepository? = null
     private var current: ImportPreviewState? = null
     private var owners: Map<AccountId, RoleId> = emptyMap()
 
@@ -25,8 +28,10 @@ class ImportSession {
         format: ImportFormat,
         items: List<ImportPreviewItem>,
         ownerRoleId: RoleId? = null,
+        dedupe: TransactionDedupeRepository? = null,
         accountOwners: Map<AccountId, RoleId> = emptyMap(),
     ) {
+        this.dedupe = dedupe
         owners = accountOwners
         current = ImportPreviewState(sessionId, ledgerId, format, items, ownerRoleId = ownerRoleId)
     }
@@ -38,6 +43,7 @@ class ImportSession {
     fun delete(sessionId: String) {
         if (current?.sessionId == sessionId) {
             current = null
+            dedupe = null
             owners = emptyMap()
         }
     }
@@ -46,11 +52,15 @@ class ImportSession {
     private fun update(sessionId: String, ids: Set<String>?, edit: (ImportPreviewItem) -> ImportPreviewItem): ImportPreviewState {
         val state = state(sessionId) ?: error("导入会话不存在或已结束")
         var count = 0
+        var rematch = false
         val items = state.items.map { item ->
             if (ids != null && item.id !in ids) return@map item
             count++
-            val edited = edit(item)
-            val updated = edited.forOwnerAndType(owners[edited.accountId], edited.type)
+            val updated = edit(item)
+            if (item.matchOwnerRole != updated.matchOwnerRole || item.type != updated.type ||
+                item.isSkipped != updated.isSkipped || item.isExcluded != updated.isExcluded ||
+                item.exclusionOverridden != updated.exclusionOverridden
+            ) rematch = true
             require(updated.duplicateStatus != ImportDuplicateStatus.CONFIRMED || updated.isSkipped) {
                 "已确认重复的明细不能入账"
             }
@@ -60,7 +70,22 @@ class ImportSession {
             updated
         }
         require(ids == null || count == ids.size) { "导入预览项不存在" }
-        return state.copy(items = items).also { current = it }
+        val checked = if (rematch) recheck(state, items) else items
+        return state.copy(items = checked).also { current = it }
+    }
+
+    private fun recheck(state: ImportPreviewState, items: List<ImportPreviewItem>): List<ImportPreviewItem> {
+        val matches = dedupe?.check(state.ledgerId, items) ?: return items
+        val included = mutableSetOf<String>()
+        return items.mapIndexed { index, item ->
+            val match = matches[index]
+            val category = if (item.categoryOrigin == ImportCategoryOrigin.NONE) match.categoryId else null
+            val matched = item.withMatch(match)
+            val updated = if (category == null) matched else matched.copy(categoryId = category)
+            val id = updated.raw.externalId
+            require(updated.isSkipped || id == null || included.add(id)) { "相同交易号只能选择一笔" }
+            updated
+        }
     }
 
     fun updateItem(edit: ImportPreviewEdit) = update(edit.sessionId, setOf(edit.itemId)) { existing ->
@@ -73,6 +98,7 @@ class ImportSession {
                 existing.categoryOrigin
             },
             accountId = edit.accountId,
+            matchOwnerRole = if (edit.accountId == existing.accountId) existing.matchOwnerRole else owners[edit.accountId],
             note = edit.note?.trim()?.takeIf(String::isNotEmpty),
             tags = edit.tags.map(String::trim).filter(String::isNotEmpty).distinct(),
         ).withSelection(edit.isSkipped, edit.isExcluded)
@@ -84,7 +110,7 @@ class ImportSession {
         }
 
     fun updateAccounts(sessionId: String, itemIds: Set<String>, accountId: String) =
-        update(sessionId, itemIds) { it.copy(accountId = accountId) }
+        update(sessionId, itemIds) { it.copy(accountId = accountId, matchOwnerRole = owners[accountId]) }
 
     fun updateSkipped(sessionId: String, itemIds: Set<String>, isSkipped: Boolean) =
         update(sessionId, itemIds) { it.withSkipped(isSkipped) }

@@ -4,6 +4,7 @@ import com.omniflow.core.data.local.SQL_BATCH_SIZE
 import com.omniflow.core.data.local.databaseResult
 import com.omniflow.core.data.repository.BalanceChanges
 import com.omniflow.core.data.repository.TagResolver
+import com.omniflow.core.data.repository.PAYMENT_WINDOW_MS
 import com.omniflow.core.db.BatchRows
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.BatchTransactionFacade
@@ -60,6 +61,7 @@ class SqlDelightBatchTransactionFacade(
             changed.map { it.id }.chunked(SQL_BATCH_SIZE).forEach {
                 database.transactionQueries.changeAccount(targetAccountId, timestamp, it)
             }
+            if (changed.any { it.has_link }) database.transactionQueries.invalidateChangedLinks(PAYMENT_WINDOW_MS)
             balances.applyTo(database, timestamp)
             0
         }
@@ -108,6 +110,7 @@ class SqlDelightBatchTransactionFacade(
                     database.transactionQueries.moveTransactions(targetLedgerId, targetId, timestamp, it)
                 }
             }
+            if (moved.any { it.has_link }) database.transactionQueries.invalidateChangedLinks(PAYMENT_WINDOW_MS)
             val tags = TagResolver(database, ids, timestamp)
             moved.map { it.id }.chunked(SQL_BATCH_SIZE).forEach { chunk ->
                 val links = database.tagQueries.tagsForTransactions(chunk).executeAsList()

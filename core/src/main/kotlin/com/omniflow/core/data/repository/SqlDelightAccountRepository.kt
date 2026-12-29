@@ -59,22 +59,25 @@ class SqlDelightAccountRepository(
         require(account.iconKey.isNotBlank()) { "请选择账户图标" }
         val normalized = account.normalizeCreditForType()
         val timestamp = now().toEpochMilliseconds()
-        val changed = database.accountQueries.updateAccount(
-            name = normalized.name.trim(),
-            type = normalized.type.name,
-            icon_key = normalized.iconKey,
-            note = normalized.note?.trim()?.takeIf(String::isNotEmpty),
-            balance_minor = normalized.balance.minor,
-            credit_limit_minor = normalized.creditLimit.minor,
-            available_limit_minor = normalized.availableLimit?.minor,
-            profit_loss_minor = normalized.profitLoss.minor,
-            owner_role = AccountRole.normalizeId(normalized.ownerRole),
-            include_in_total_assets = if (normalized.includeInTotalAssets) 1L else 0L,
-            sort_order = normalized.sortOrder.toLong(),
-            updated_at = timestamp,
-            id = normalized.id,
-        ).value
-        check(changed == 1L) { "账户不存在或已删除" }
+        database.transaction {
+            val changed = database.accountQueries.updateAccount(
+                name = normalized.name.trim(),
+                type = normalized.type.name,
+                icon_key = normalized.iconKey,
+                note = normalized.note?.trim()?.takeIf(String::isNotEmpty),
+                balance_minor = normalized.balance.minor,
+                credit_limit_minor = normalized.creditLimit.minor,
+                available_limit_minor = normalized.availableLimit?.minor,
+                profit_loss_minor = normalized.profitLoss.minor,
+                owner_role = AccountRole.normalizeId(normalized.ownerRole),
+                include_in_total_assets = if (normalized.includeInTotalAssets) 1L else 0L,
+                sort_order = normalized.sortOrder.toLong(),
+                updated_at = timestamp,
+                id = normalized.id,
+            ).value
+            check(changed == 1L) { "账户不存在或已删除" }
+            database.transactionQueries.invalidateChangedLinks(PAYMENT_WINDOW_MS)
+        }
     }
 
     override fun quickUpdateFinance(

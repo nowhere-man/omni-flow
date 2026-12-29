@@ -68,20 +68,6 @@ val ImportPreviewState.supportsSourceGrouping: Boolean
     get() = items.any { it.raw.groupingKey != null }
 
 /**
- * 按分组维度切分条目。[buckets] 为 null 时不过滤。
- * SOURCE 按归类键分组、条数多的在前；DATE 按自然日倒序。
- */
-fun ImportPreviewState.groups(
-    mode: ImportGroupMode,
-    buckets: Set<ImportItemBucket>? = null,
-    timeZone: TimeZone = AppTimeZone,
-): List<ImportItemGroup> = groupsMatching(
-    mode = mode,
-    timeZone = timeZone,
-    predicate = { item -> buckets == null || item.bucket() in buckets },
-)
-
-/**
  * 按分组维度切分满足 [predicate] 的条目。
  * SOURCE 按归类键分组、条数多的在前；DATE 按自然日倒序。
  */

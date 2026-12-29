@@ -75,6 +75,14 @@ enum class ImportFilter(val label: String) {
     }
 }
 
+internal fun Map<ImportFilter, Int>.skippedTarget(): Pair<ImportFilter, Int>? {
+    for (filter in listOf(ImportFilter.SKIPPED, ImportFilter.EXISTING)) {
+        val count = getOrDefault(filter, 0)
+        if (count > 0) return filter to count
+    }
+    return null
+}
+
 /** 预览明细的日期范围筛选；开启后列表只展示区间内明细，确认入账也只入账区间内。 */
 data class ImportDateFilterState(
     val enabled: Boolean,
@@ -198,7 +206,7 @@ internal fun ImportPreviewSection(
         }
     }
     val canPickAccount = scopedAccounts.isNotEmpty() && editableScopedIds.isNotEmpty()
-    val readOnly = state.importFilter == ImportFilter.EXISTING
+    val readOnly = state.importFilter == ImportFilter.EXISTING || state.importLocked
     val effectiveSelectionMode = selectionMode && !readOnly
     val allCollapsed = groups.isNotEmpty() && groups.all { it.key in collapsed.value }
 
@@ -329,7 +337,7 @@ internal fun ImportPreviewSection(
                         ownerRoleName = ownerRoleName,
                         dateFilter = dateFilter,
                         updateAccountBalances = state.importUpdateAccountBalances,
-                        isBusy = state.isImporting || state.isResuggestingAi,
+                        isBusy = state.importLocked || state.isResuggestingAi,
                         onPickAccount = {
                             accountPicker = AccountPickerTarget(
                                 itemIds = editableScopedIds,
@@ -472,7 +480,7 @@ internal fun ImportPreviewSection(
                                         type = item.type ?: TransactionType.EXPENSE,
                                     )
                                 },
-                                onOpenDetail = { detailItemId = item.id },
+                                onOpenDetail = { if (!state.importLocked) detailItemId = item.id },
                                 onToggleInclude = { include ->
                                     toggleSkipped(setOf(item.id), skipped = !include)
                                 },
@@ -540,7 +548,8 @@ internal fun ImportPreviewSection(
                 }
             },
             onJumpToPending = { jumpToFilter(ImportFilter.PENDING) },
-            onJumpToSkipped = { jumpToFilter(ImportFilter.SKIPPED) },
+            skippedTarget = filterCounts.skippedTarget(),
+            onJumpToSkipped = ::jumpToFilter,
             onCommit = viewModel::commitImport,
             modifier = Modifier.align(Alignment.BottomCenter),
         )

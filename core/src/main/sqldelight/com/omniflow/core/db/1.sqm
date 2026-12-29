@@ -10,6 +10,6 @@ CREATE TABLE transaction_import (
 );
 
 CREATE VIEW balance_transaction AS
-SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason = 'CROSS_PLATFORM'
+SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason IN ('CROSS_PLATFORM', 'LINK_CHANGED')
     THEN 0 WHEN t.type = 'INCOME' THEN t.amount_minor ELSE -t.amount_minor END AS balance_delta
 FROM transaction_record t LEFT JOIN transaction_import i ON t.id = i.transaction_id;

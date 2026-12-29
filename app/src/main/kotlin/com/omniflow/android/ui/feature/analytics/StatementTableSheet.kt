@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,16 +54,15 @@ private enum class StatementFilter(val label: String, val type: TransactionType?
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatementTableSheet(
-    table: StatementTable,
-    loading: Boolean,
-    error: String?,
+    state: StatementSheetState,
     onYearChange: (Int) -> Unit,
-    onMonthClick: (Int, TransactionType?) -> Unit,
+    onMonthClick: (StatementTable, Int, TransactionType?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var filter by remember { mutableStateOf(StatementFilter.ALL) }
+    val (year, table, error) = state
     val points = remember(table) {
-        table.months.map { month ->
+        table?.months.orEmpty().map { month ->
             SideBySideBarPoint(
                 id = month.month.toString(),
                 label = "${month.month}月",
@@ -76,21 +76,24 @@ fun StatementTableSheet(
         }
     }
     OmniSheetScaffold(
-        title = "${table.year} 年账单",
+        title = "$year 年账单",
         onDismiss = onDismiss,
         cancelText = "关闭",
         scrollable = false,
         trailingAction = {
-            IconButton(enabled = !loading, onClick = { onYearChange(table.year - 1) }) {
+            IconButton(enabled = !state.loading, onClick = { onYearChange(year - 1) }) {
                 Icon(Icons.Default.ArrowBackIosNew, "上一年")
             }
-            IconButton(enabled = !loading, onClick = { onYearChange(table.year + 1) }) {
+            IconButton(enabled = !state.loading, onClick = { onYearChange(year + 1) }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, "下一年")
             }
         },
     ) {
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (error != null) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { onYearChange(year) }) { Text("重试") }
+        }
         OmniChoiceRow(Modifier.fillMaxWidth()) {
             StatementFilter.entries.forEachIndexed { index, item ->
                 OmniChoice(index, StatementFilter.entries.size, filter == item, onClick = { filter = item }) {
@@ -98,6 +101,7 @@ fun StatementTableSheet(
                 }
             }
         }
+        if (table == null) return@OmniSheetScaffold
         LazyColumn(verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing)) {
             item("chart") {
                 SideBySideBarChart(
@@ -106,7 +110,7 @@ fun StatementTableSheet(
                     secondaryColor = expenseColor(),
                     showIncome = filter != StatementFilter.EXPENSE,
                     showExpense = filter != StatementFilter.INCOME,
-                    onPointSelect = { point -> point?.let { onMonthClick(it.id.toInt(), filter.type) } },
+                    onPointSelect = { point -> point?.let { onMonthClick(table, it.id.toInt(), filter.type) } },
                 )
             }
             stickyHeader("header") {
@@ -125,7 +129,7 @@ fun StatementTableSheet(
             }
             itemsIndexed(table.months, key = { _, month -> month.month }) { index, month ->
                 StatementRow("${month.month}月", month.income, month.expense, filter, index + 1, table.months.size) {
-                    onMonthClick(month.month, filter.type)
+                    onMonthClick(table, month.month, filter.type)
                 }
             }
         }

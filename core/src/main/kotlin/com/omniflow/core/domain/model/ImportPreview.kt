@@ -13,11 +13,13 @@ data class ImportMatch(
     val transactionId: TransactionId? = null,
     val source: TransactionSource? = null,
     val categoryId: CategoryId? = null,
-    val ownerRole: RoleId? = null,
+    val exactOrder: Boolean = false,
+    val fileSkip: ImportReasonKind? = null,
 )
 
 enum class ImportReasonKind {
-    EXISTING, ZERO_AMOUNT, NEUTRAL, REFUNDED, REFUND, CLOSED, FAILED, REPAYMENT, RULE, MANUAL, CROSS_PLATFORM,
+    EXISTING, FILE_DUPLICATE, ZERO_AMOUNT, NEUTRAL, REFUNDED, REFUND, CLOSED, FAILED,
+    REPAYMENT, RULE, MANUAL, CROSS_PLATFORM, LINK_CHANGED,
 }
 
 data class ImportReason(
@@ -33,7 +35,8 @@ data class TransactionImport(
     val exclusion: ImportReason?,
     val syncBalance: Boolean,
 ) {
-    val affectsBalance: Boolean get() = syncBalance && exclusion?.kind != ImportReasonKind.CROSS_PLATFORM
+    val affectsBalance: Boolean get() = syncBalance &&
+        exclusion?.kind != ImportReasonKind.CROSS_PLATFORM && exclusion?.kind != ImportReasonKind.LINK_CHANGED
 }
 
 enum class ImportCategoryOrigin { NONE, RULE, MEMORY, AI, USER }
@@ -60,6 +63,8 @@ data class ImportPreviewItem(
     val skipReason: ImportReason? = null,
     val exclusionReason: ImportReason? = null,
     val match: ImportMatch = ImportMatch(ImportDuplicateStatus.NONE),
+    // 多成员账本的兜底账户不能作为识别支付人的依据。
+    val matchOwnerRole: RoleId? = null,
     val matchedRule: Rule? = null,
     val skipOverridden: Boolean = false,
     val exclusionOverridden: Boolean = false,
@@ -137,4 +142,5 @@ data class ImportAccountBatchEdit(
 data class ImportCommitResult(
     val importedCount: Int,
     val skippedCount: Int,
+    val outsideRangeCount: Int,
 )

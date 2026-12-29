@@ -136,6 +136,7 @@ data class PeriodReconciliationSnapshot(
     val savingsRatePercent: Double,
     val accountItems: List<AccountSnapshotItem> = emptyList(),
     val isRecorded: Boolean = false,
+    internal val allAccountItems: List<AccountSnapshotItem> = accountItems,
 ) {
     val accountEntries: List<ReconciliationEntry> get() = accountItems.map { it.entry }
     val confirmedAccountCount: Int get() = accountItems.count { !it.isCarriedForward }

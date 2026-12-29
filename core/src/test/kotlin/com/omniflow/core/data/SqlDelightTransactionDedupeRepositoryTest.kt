@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.usecase.CreateImportPreviewUseCase
 import com.omniflow.core.parser.RawTransaction
 import com.omniflow.core.parser.ImportFormat
 import kotlinx.datetime.Instant
@@ -28,8 +29,10 @@ class SqlDelightTransactionDedupeRepositoryTest {
             ImportFormat.MEITUAN, Instant.fromEpochMilliseconds(10_000), Money(1200),
             TransactionType.EXPENSE, false, null, "星巴克咖啡", null, null,
         )
+        val preview = CreateImportPreviewUseCase().fromRaw("session", "ledger", raw.format,
+            listOf(raw, raw.copy(occurredAt = Instant.fromEpochMilliseconds(8_000_000))))
         val statuses = SqlDelightTransactionDedupeRepository(database).check(
-            "ledger", listOf(raw, raw.copy(occurredAt = Instant.fromEpochMilliseconds(8_000_000))), listOf("HUSBAND", "HUSBAND"),
+            "ledger", preview.items.map { it.copy(matchOwnerRole = "HUSBAND") },
         )
         assertEquals(listOf(ImportDuplicateStatus.SUSPECTED, ImportDuplicateStatus.NONE), statuses.map { it.status })
     }

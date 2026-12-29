@@ -3,7 +3,9 @@
 package com.omniflow.android.ui
 
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -203,10 +205,32 @@ internal fun TransactionSource.displayName(): String = when (this) {
     TransactionSource.CMB -> "招商银行"
 }
 
+/** 每个详情页只持有自身的请求和删除目标，离开页面后由组合协程取消。 */
+internal class TransactionDetailState(private val id: String) {
+    var state by mutableStateOf(TransactionRecordDetailUiState(isLoading = true))
+        private set
+
+    suspend fun load(fetch: suspend (String) -> TransactionRecordDetailUiState) {
+        val result = fetch(id)
+        currentCoroutineContext().ensureActive()
+        state = if (result.transaction == null || result.transaction.id == id) result
+            else TransactionRecordDetailUiState(error = "交易已变更")
+    }
+
+    suspend fun delete(remove: suspend (String) -> Result<Unit>, onDeleted: () -> Unit) {
+        if (state.isDeleting || state.transaction?.id != id) return
+        state = state.copy(isDeleting = true, error = null)
+        val result = remove(id)
+        currentCoroutineContext().ensureActive()
+        result.onSuccess { onDeleted() }.onFailure {
+            state = state.copy(isDeleting = false, error = it.message ?: "删除失败")
+        }
+    }
+}
+
 @Composable
 internal fun LinkedTransactionSheet(id: String, viewModel: OmniFlowViewModel, onDismiss: () -> Unit) {
-    val state by produceState(TransactionRecordDetailUiState(isLoading = true), id) {
-        value = viewModel.loadTransactionDetail(id)
-    }
-    TransactionRecordDetailSheet(state = state, onDismiss = onDismiss)
+    val detail = remember(id) { TransactionDetailState(id) }
+    LaunchedEffect(detail) { detail.load(viewModel::loadTransactionDetail) }
+    TransactionRecordDetailSheet(state = detail.state, onDismiss = onDismiss)
 }

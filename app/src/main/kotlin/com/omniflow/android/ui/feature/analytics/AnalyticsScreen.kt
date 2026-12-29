@@ -163,14 +163,11 @@ fun AnalyticsScreen(
         }
     }
 
-    // Modal Statement Table Sheet
-    state.statementTable?.let { table ->
+    state.statement?.let { statement ->
         StatementTableSheet(
-            table = table,
-            loading = state.loadingStatement,
-            error = state.statementError,
+            state = statement,
             onYearChange = onViewStatementTable,
-            onMonthClick = { month, type ->
+            onMonthClick = { table, month, type ->
                 onDismissStatementTable()
                 onSummaryClick(table.monthDetail(state.scope, month, type))
             },

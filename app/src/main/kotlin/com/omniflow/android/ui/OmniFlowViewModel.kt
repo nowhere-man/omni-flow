@@ -27,6 +27,8 @@ import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
 import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportPreviewEdit
+import com.omniflow.core.domain.model.ImportCommitResult
+import com.omniflow.core.domain.model.ImportPreviewPhase
 import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.Ledger
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
@@ -158,11 +161,31 @@ data class MoreUiState(
     val importMessage: String? = null,
     val exportPreview: CsvExportResult? = null,
     val isImporting: Boolean = false,
+    val isEditingImport: Boolean = false,
     val isResuggestingAi: Boolean = false,
     val isExporting: Boolean = false,
     val isLoadingBackups: Boolean = false,
     val error: String? = null,
-)
+) {
+    val importLocked: Boolean
+        get() = isEditingImport || (isImporting && importPreview?.phase == ImportPreviewPhase.READY)
+}
+
+internal suspend fun MutableStateFlow<MoreUiState>.commitCurrentImport(
+    commit: suspend (String, DateRange?, Boolean) -> Result<ImportCommitResult>,
+    advance: (ImportCommitResult) -> Unit,
+) {
+    val state = value
+    val preview = state.importPreview ?: return
+    if (preview.phase != ImportPreviewPhase.READY || state.importLocked || state.isResuggestingAi) return
+    val range = state.importDateFilter?.takeIf { it.enabled }?.let { exportRange(it.start, it.end) }
+    value = state.copy(isImporting = true, error = null)
+    val result = commit(preview.sessionId, range, state.importUpdateAccountBalances)
+    if (value.importPreview?.sessionId != preview.sessionId || !value.isImporting) return
+    result.onSuccess(advance).onFailure {
+        value = value.copy(isImporting = false, error = it.message ?: "导入失败")
+    }
+}
 
 class OmniFlowViewModel(
     internal val sharedApp: SharedApp,
@@ -173,9 +196,6 @@ class OmniFlowViewModel(
         viewModelScope, sharedApp.search::invoke, sharedApp.management::observeCategories, sharedApp.management::observeTags,
     )
     val searchUiState: StateFlow<SearchUiState> = searchController.searchUiState
-    private val _transactionRecordDetailUiState = MutableStateFlow(TransactionRecordDetailUiState())
-    val transactionRecordDetailUiState: StateFlow<TransactionRecordDetailUiState> =
-        _transactionRecordDetailUiState.asStateFlow()
     private val _transactionUiState = MutableStateFlow(TransactionEditorUiState())
     val transactionUiState: StateFlow<TransactionEditorUiState> = _transactionUiState.asStateFlow()
     private val _categoryDetailUiState = MutableStateFlow(CategoryDetailUiState())
@@ -198,6 +218,8 @@ class OmniFlowViewModel(
     private val pendingImportQueue = ArrayDeque<PendingImportFile>()
     private var batchImportedTotal: Int = 0
     private var batchSkippedTotal: Int = 0
+    private var batchOutsideRange: Int = 0
+    private var restoreJob: Job? = null
     private var batchTotalFiles: Int = 0
     private var batchCurrentIndex: Int = 0
     private var loadBackupsJob: Job? = null
@@ -416,38 +438,14 @@ class OmniFlowViewModel(
         )
     }
 
-    fun showTransactionRecordDetail(transactionId: String) {
-        _transactionRecordDetailUiState.value = TransactionRecordDetailUiState(isLoading = true)
-        viewModelScope.launch {
-            _transactionRecordDetailUiState.value = loadTransactionDetail(transactionId)
-        }
-    }
-
-    fun dismissTransactionRecordDetail() {
-        _transactionRecordDetailUiState.value = TransactionRecordDetailUiState()
-    }
-
     private fun refreshSearchIfActive() {
         val search = searchController.searchUiState.value
         if (search.result != null || search.isLoading) searchController.runSearch()
     }
 
-    fun deleteTransactionRecordDetail(onDeleted: () -> Unit = {}) {
-        val transaction = _transactionRecordDetailUiState.value.transaction ?: return
-        _transactionRecordDetailUiState.value = _transactionRecordDetailUiState.value.copy(isDeleting = true, error = null)
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { sharedApp.deleteTransaction(transaction.id) }.onSuccess {
-                dismissTransactionRecordDetail()
-                refreshSearchIfActive()
-                onDeleted()
-            }.onFailure { error ->
-                _transactionRecordDetailUiState.value = _transactionRecordDetailUiState.value.copy(
-                    isDeleting = false,
-                    error = error.message,
-                )
-            }
-        }
-    }
+    suspend fun deleteTransactionRecordDetail(id: String): Result<Unit> =
+        withContext(Dispatchers.IO) { sharedApp.deleteTransaction(id) }
+            .onSuccess { refreshSearchIfActive() }
 
     fun startNewTransaction(date: LocalDate? = null, ledgerId: String? = null) {
         editTransactionJob?.cancel()
@@ -743,7 +741,8 @@ class OmniFlowViewModel(
     }
 
     fun restoreBackup(meta: RemoteBackupMeta) {
-        viewModelScope.launch {
+        if (_moreUiState.value.importLocked || restoreJob?.isActive == true) return
+        restoreJob = viewModelScope.launch {
             sharedApp.sync.restore(meta).onSuccess {
                 cancelImport()
                 clearExportPreview()
@@ -759,6 +758,7 @@ class OmniFlowViewModel(
         observeMoreLedger(ledgerId)
     }
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun observeMoreLedger(ledgerId: String?) {
         moreBudgetsJob?.cancel()
         moreTagsJob?.cancel()
@@ -768,9 +768,8 @@ class OmniFlowViewModel(
         )
         if (ledgerId == null) return
         moreBudgetsJob = viewModelScope.launch {
-            val currentMonth = DateRange.ofMonth(Clock.System.now().toLocalDateTime(AppTimeZone).date, AppTimeZone)
             kotlinx.coroutines.flow.combine(
-                sharedApp.budgets.observeProgress(ledgerId, currentMonth),
+                appDates.monthRanges().flatMapLatest { month -> sharedApp.budgets.observeProgress(ledgerId, month) },
                 sharedApp.management.observeCategories(ledgerId),
             ) { budgets, categories -> budgets to categories.getOrDefault(emptyList()) }
                 .collect { (budgets, categories) ->
@@ -843,7 +842,6 @@ class OmniFlowViewModel(
         actionValue: String,
         priority: Int,
     ) {
-        val preview = _moreUiState.value.importPreview
         val newId = UUID.randomUUID().toString()
         val rule = Rule(
             id = newId,
@@ -855,8 +853,7 @@ class OmniFlowViewModel(
             actionValue = actionValue,
             priority = priority,
         )
-        _moreUiState.value = _moreUiState.value.copy(error = null)
-        viewModelScope.launch {
+        editPreview { preview ->
             val created = withContext(Dispatchers.IO) {
                 sharedApp.createRule(rule).also { result ->
                     if (result.isSuccess &&
@@ -872,19 +869,8 @@ class OmniFlowViewModel(
                     }
                 }
             }
-            created.onSuccess {
-                if (preview != null) {
-                    sharedApp.imports.reapplyRules(preview.sessionId, forceRuleId = newId)
-                        .onSuccess { updated ->
-                            _moreUiState.value = _moreUiState.value.copy(importPreview = updated)
-                        }
-                        .onFailure { error ->
-                            _moreUiState.value = _moreUiState.value.copy(error = error.message)
-                        }
-                }
-            }.onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(error = error.message)
-            }
+            created.exceptionOrNull()?.let { return@editPreview Result.failure(it) }
+            sharedApp.imports.reapplyRules(preview.sessionId, forceRuleId = newId)
         }
     }
 
@@ -924,40 +910,35 @@ class OmniFlowViewModel(
     fun deleteBudget(id: String) = mutate { sharedApp.budgets.delete(id) }
 
     fun importFiles(files: List<PendingImportFile>) {
-        if (files.isEmpty()) return
+        if (files.isEmpty() || _moreUiState.value.importLocked || restoreJob?.isActive == true) return
         cancelImport()
         pendingImportQueue.addAll(files)
-        batchImportedTotal = 0
-        batchSkippedTotal = 0
         batchTotalFiles = files.size
-        batchCurrentIndex = 0
         startNextQueuedImport()
     }
 
-    fun skipCurrentQueuedImport() {
-        importJob?.cancel()
+    fun skipCurrentQueuedImport(index: Int) {
+        if (_moreUiState.value.importLocked || index != batchCurrentIndex || batchTotalFiles == 0) return
         val preview = _moreUiState.value.importPreview
         if (preview != null) {
             viewModelScope.launch { sharedApp.imports.cancel(preview.sessionId) }
         }
-        if (pendingImportQueue.isNotEmpty()) {
-            startNextQueuedImport()
-        } else {
-            finishImportBatchOrReset()
-        }
+        startNextQueuedImport()
     }
 
     private fun startNextQueuedImport() {
+        importJob?.cancel()
         val next = pendingImportQueue.removeFirstOrNull()
         if (next == null) {
             finishImportBatchOrReset()
             return
         }
         batchCurrentIndex++
-        importJob?.cancel()
         _moreUiState.value = _moreUiState.value.copy(
             importPreview = null,
             importDateFilter = null,
+            importFilter = ImportFilter.IMPORTABLE,
+            isResuggestingAi = false,
             importFileName = next.fileName,
             importFormat = next.selectedFormat,
             importBatchTotal = batchTotalFiles,
@@ -989,10 +970,10 @@ class OmniFlowViewModel(
                     _moreUiState.value = _moreUiState.value.copy(
                         importPreview = preview,
                         importFormat = preview.format,
-                        isImporting = preview.phase != com.omniflow.core.domain.model.ImportPreviewPhase.READY,
+                        isImporting = preview.phase != ImportPreviewPhase.READY,
                     )
                     // 解析完成时用明细的最早/最晚日期预填筛选，默认全区间展示。
-                    if (preview.phase == com.omniflow.core.domain.model.ImportPreviewPhase.READY &&
+                    if (preview.phase == ImportPreviewPhase.READY &&
                         _moreUiState.value.importDateFilter == null
                     ) {
                         preview.occurredDateBounds()?.let { (start, end) ->
@@ -1012,26 +993,29 @@ class OmniFlowViewModel(
     }
 
     private fun finishImportBatchOrReset() {
-        val summaryMsg = if (batchImportedTotal > 0 || batchSkippedTotal > 0) {
-            if (batchTotalFiles > 1) {
-                "批量导入完成（共 $batchTotalFiles 个文件）：已导入 $batchImportedTotal 条，跳过 $batchSkippedTotal 条"
-            } else {
-                "已导入 $batchImportedTotal 条，跳过 $batchSkippedTotal 条"
-            }
+        val summary = if (batchImportedTotal + batchSkippedTotal + batchOutsideRange > 0) buildString {
+            if (batchTotalFiles > 1) append("批量导入完成（共 $batchTotalFiles 个文件）")
+            append("已导入 $batchImportedTotal 条，跳过 $batchSkippedTotal 条")
+            if (batchOutsideRange > 0) append("，范围外 $batchOutsideRange 条")
         } else null
-        batchTotalFiles = 0
-        batchCurrentIndex = 0
-        batchImportedTotal = 0
-        batchSkippedTotal = 0
-        _moreUiState.value = _moreUiState.value.copy(
-            importPreview = null,
-            importDateFilter = null,
-            importBatchTotal = 0,
-            importBatchIndex = 0,
-            importQueueRemaining = 0,
-            isImporting = false,
-            importMessage = summaryMsg,
-        )
+        resetImport(summary)
+    }
+
+    private fun editPreview(edit: suspend (ImportPreviewState) -> Result<ImportPreviewState>) {
+        val state = _moreUiState.value
+        val preview = state.importPreview ?: return
+        if (preview.phase != ImportPreviewPhase.READY || state.importLocked || restoreJob?.isActive == true) return
+        _moreUiState.value = state.copy(isEditingImport = true, error = null)
+        viewModelScope.launch {
+            val result = edit(preview)
+            val current = _moreUiState.value
+            if (current.importPreview?.sessionId != preview.sessionId) return@launch
+            _moreUiState.value = current.copy(
+                importPreview = result.getOrNull() ?: current.importPreview,
+                isEditingImport = false,
+                error = result.exceptionOrNull()?.message,
+            )
+        }
     }
 
     fun editImportItem(
@@ -1044,9 +1028,8 @@ class OmniFlowViewModel(
         tags: List<String>? = null,
         isExcluded: Boolean? = null,
     ) {
-        val preview = _moreUiState.value.importPreview ?: return
-        val item = preview.items.firstOrNull { it.id == itemId } ?: return
-        viewModelScope.launch {
+        editPreview { preview ->
+            val item = preview.items.firstOrNull { it.id == itemId } ?: return@editPreview Result.success(preview)
             sharedApp.imports.editItem(
                 ImportPreviewEdit(
                     sessionId = preview.sessionId,
@@ -1059,54 +1042,46 @@ class OmniFlowViewModel(
                     isExcluded = isExcluded ?: item.isExcluded,
                     isSkipped = isSkipped,
                 ),
-            ).onSuccess { state -> _moreUiState.value = _moreUiState.value.copy(importPreview = state) }
-                .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+            )
         }
     }
 
-    /** 整组或单条改分类；导入时唯一需要用户决策的字段就是分类。 */
     fun setImportCategory(itemIds: Set<String>, categoryId: String?, type: TransactionType? = null) {
-        val preview = _moreUiState.value.importPreview ?: return
         if (itemIds.isEmpty()) return
-        viewModelScope.launch {
+        editPreview { preview ->
             sharedApp.imports.editCategories(
                 preview.sessionId,
                 ImportCategoryBatchEdit(itemIds, categoryId, type),
-            ).onSuccess { updated -> _moreUiState.value = _moreUiState.value.copy(importPreview = updated) }
-                .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+            )
         }
     }
 
     /** 整批或整组批量切换导入账户。 */
     fun setImportAccount(itemIds: Set<String>, accountId: String) {
-        val preview = _moreUiState.value.importPreview ?: return
         if (itemIds.isEmpty()) return
-        viewModelScope.launch {
+        editPreview { preview ->
             sharedApp.imports.editAccounts(
                 preview.sessionId,
                 ImportAccountBatchEdit(itemIds, accountId),
-            ).onSuccess { updated -> _moreUiState.value = _moreUiState.value.copy(importPreview = updated) }
-                .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+            )
         }
     }
 
     /** 整组或单条切换是否入账。 */
     fun setImportSkipped(itemIds: Set<String>, skipped: Boolean) {
-        val preview = _moreUiState.value.importPreview ?: return
         if (itemIds.isEmpty()) return
-        viewModelScope.launch {
+        editPreview { preview ->
             sharedApp.imports.editSkipped(
                 preview.sessionId,
                 ImportExcludeBatchEdit(itemIds, skipped),
-            ).onSuccess { updated -> _moreUiState.value = _moreUiState.value.copy(importPreview = updated) }
-                .onFailure { error -> _moreUiState.value = _moreUiState.value.copy(error = error.message) }
+            )
         }
     }
 
     fun resuggestImport() {
         val state = _moreUiState.value
         val preview = state.importPreview ?: return
-        if (state.isImporting || state.isResuggestingAi) return
+        if (state.importLocked || preview.phase != ImportPreviewPhase.READY || state.isResuggestingAi) return
         _moreUiState.value = state.copy(isResuggestingAi = true, error = null)
         importJob = viewModelScope.launch {
             sharedApp.imports.resuggest(preview.sessionId).onSuccess { updated ->
@@ -1146,50 +1121,41 @@ class OmniFlowViewModel(
     }
 
     fun cancelImport() {
+        if (_moreUiState.value.importLocked) return
         importJob?.cancel()
+        val preview = _moreUiState.value.importPreview
+        resetImport(null)
+        if (preview != null) viewModelScope.launch { sharedApp.imports.cancel(preview.sessionId) }
+    }
+
+    private fun resetImport(message: String?) {
         pendingImportQueue.clear()
         batchTotalFiles = 0
         batchCurrentIndex = 0
         batchImportedTotal = 0
         batchSkippedTotal = 0
-        val preview = _moreUiState.value.importPreview
+        batchOutsideRange = 0
         _moreUiState.value = _moreUiState.value.copy(
             importPreview = null,
             importDateFilter = null,
             importBatchTotal = 0,
             importBatchIndex = 0,
             importQueueRemaining = 0,
-            importMessage = null,
+            importMessage = message,
             isImporting = false,
             isResuggestingAi = false,
             error = null,
         )
-        if (preview != null) {
-            viewModelScope.launch { sharedApp.imports.cancel(preview.sessionId) }
-        }
     }
 
     fun commitImport() {
-        val state = _moreUiState.value
-        val preview = state.importPreview ?: return
-        if (state.isImporting) return
-        val dateRange = state.importDateFilter?.takeIf { it.enabled }?.let { exportRange(it.start, it.end) }
-        _moreUiState.value = state.copy(isImporting = true, error = null)
+        if (restoreJob?.isActive == true) return
         viewModelScope.launch {
-            sharedApp.imports.commit(
-                sessionId = preview.sessionId,
-                dateRange = dateRange,
-                updateAccountBalances = state.importUpdateAccountBalances,
-            ).onSuccess { result ->
+            _moreUiState.commitCurrentImport(sharedApp.imports::commit) { result ->
                 batchImportedTotal += result.importedCount
                 batchSkippedTotal += result.skippedCount
-                if (pendingImportQueue.isNotEmpty()) {
-                    startNextQueuedImport()
-                } else {
-                    finishImportBatchOrReset()
-                }
-            }.onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(isImporting = false, error = error.message)
+                batchOutsideRange += result.outsideRangeCount
+                startNextQueuedImport()
             }
         }
     }

@@ -35,11 +35,17 @@ import kotlinx.datetime.toLocalDateTime
 
 enum class AnalyticsRangeMode { WEEK, MONTH, YEAR, CUSTOM }
 
+data class StatementSheetState(
+    val year: Int,
+    val table: StatementTable? = null,
+    val error: String? = null,
+) {
+    val loading: Boolean get() = table == null && error == null
+}
+
 data class AnalyticsUiState(
     val dashboard: AnalyticsDashboardState? = null,
-    val statementTable: StatementTable? = null,
-    val loadingStatement: Boolean = false,
-    val statementError: String? = null,
+    val statement: StatementSheetState? = null,
     val ledgers: List<Ledger> = emptyList(),
     val scope: LedgerScope = LedgerScope.All,
     val rangeMode: AnalyticsRangeMode = AnalyticsRangeMode.YEAR,
@@ -52,6 +58,10 @@ data class AnalyticsUiState(
     val isLoading: Boolean = true,
     val error: String? = null,
 ) {
+    fun openStatement(year: Int) = copy(
+        statement = StatementSheetState(year, currentDashboard?.yearStatement?.takeIf { it.year == year }),
+    )
+
     val currentDashboard: AnalyticsDashboardState?
         get() = dashboard?.takeIf {
             it.query.scope == scope && it.query.range == range &&
@@ -171,28 +181,24 @@ class AnalyticsViewModel(
 
     fun loadStatementTable(year: Int) {
         statementTableJob?.cancel()
-        val current = _uiState.value.currentDashboard?.yearStatement
-        if (current?.year == year) {
-            _uiState.value = _uiState.value.copy(statementTable = current, loadingStatement = false, statementError = null)
-            return
-        }
-        val scope = _uiState.value.scope
-        _uiState.value = _uiState.value.copy(statementTable = null, loadingStatement = true, statementError = null)
+        val state = _uiState.value.openStatement(year)
+        _uiState.value = state
+        if (state.statement?.loading != true) return
+        val scope = state.scope
         statementTableJob = viewModelScope.launch {
             val result = analytics.statementTable(scope, year)
             ensureActive()
-            if (_uiState.value.scope != scope) return@launch
-            result.onSuccess { table ->
-                _uiState.value = _uiState.value.copy(statementTable = table, loadingStatement = false)
-            }.onFailure { error ->
-                _uiState.value = _uiState.value.copy(loadingStatement = false, statementError = error.message ?: "加载失败")
-            }
+            if (_uiState.value.scope != scope || _uiState.value.statement?.year != year) return@launch
+            _uiState.value = _uiState.value.copy(statement = result.fold(
+                onSuccess = { StatementSheetState(year, table = it) },
+                onFailure = { StatementSheetState(year, error = it.message ?: "加载失败") },
+            ))
         }
     }
 
     fun dismissStatementTable() {
         statementTableJob?.cancel()
-        _uiState.value = _uiState.value.copy(statementTable = null, loadingStatement = false, statementError = null)
+        _uiState.value = _uiState.value.copy(statement = null)
     }
 
     fun retry() {

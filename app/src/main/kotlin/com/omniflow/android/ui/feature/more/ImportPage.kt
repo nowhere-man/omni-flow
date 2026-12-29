@@ -134,6 +134,7 @@ fun ImportPage(
         }
     }
 
+    val skipCurrent = { viewModel.skipCurrentQueuedImport(state.importBatchIndex) }
     val currentStep = when {
         state.importPreview?.phase == ImportPreviewPhase.READY -> ImportStep.PREVIEW
         state.importMessage != null && state.importPreview == null -> ImportStep.DONE
@@ -172,6 +173,7 @@ fun ImportPage(
                     }
                 } else {
                     IconButton(
+                        enabled = !state.importLocked,
                         onClick = { selectionMode = true },
                         modifier = Modifier.size(48.dp),
                     ) {
@@ -193,6 +195,7 @@ fun ImportPage(
 
                     Box {
                         IconButton(
+                            enabled = !state.importLocked,
                             onClick = { showPreviewMenu = true },
                             modifier = Modifier.size(48.dp),
                         ) {
@@ -216,7 +219,7 @@ fun ImportPage(
                                 title = "更多操作",
                                 onDismiss = { showPreviewMenu = false },
                             ) {
-                                val enabled = !state.isImporting && !state.isResuggestingAi
+                                val enabled = !state.importLocked && !state.isResuggestingAi
                                 FilledTonalButton(
                                     modifier = Modifier.fillMaxWidth(),
                                     enabled = enabled,
@@ -226,11 +229,12 @@ fun ImportPage(
                                     FilledTonalButton(
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = enabled,
-                                        onClick = { showPreviewMenu = false; viewModel.skipCurrentQueuedImport() },
+                                        onClick = { showPreviewMenu = false; skipCurrent() },
                                     ) { Text("跳过当前文件") }
                                 }
                                 TextButton(
                                     modifier = Modifier.fillMaxWidth(),
+                                    enabled = !state.importLocked,
                                     onClick = { showPreviewMenu = false; showAbandonDialog = true },
                                 ) { Text("放弃本次导入", color = MaterialTheme.colorScheme.error) }
                             }
@@ -248,9 +252,13 @@ fun ImportPage(
                         currentIndex = state.importBatchIndex,
                         totalFiles = state.importBatchTotal,
                         fileName = state.importFileName,
-                        onSkipCurrent = viewModel::skipCurrentQueuedImport,
+                        canSkip = !state.importLocked,
+                        onSkipCurrent = skipCurrent,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
+                }
+                state.error?.let { error ->
+                    Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 state.importPreview?.let { preview ->
                     ImportPreviewSection(
@@ -277,7 +285,8 @@ fun ImportPage(
                         currentIndex = state.importBatchIndex,
                         totalFiles = state.importBatchTotal,
                         fileName = state.importFileName,
-                        onSkipCurrent = viewModel::skipCurrentQueuedImport,
+                        canSkip = !state.importLocked,
+                        onSkipCurrent = skipCurrent,
                     )
                 }
 
@@ -363,7 +372,7 @@ fun ImportPage(
                                                     )
                                                     if (state.importQueueRemaining > 0) {
                                                         TextButton(
-                                                            onClick = viewModel::skipCurrentQueuedImport,
+                                                            onClick = skipCurrent,
                                                             shape = OmniShapeTokens.button,
                                                         ) {
                                                             Text("继续下一个")
@@ -511,7 +520,7 @@ fun ImportPage(
         }
     }
 
-    if (showAbandonDialog) {
+    if (showAbandonDialog && !state.importLocked) {
         OmniConfirmSheet(
             title = "放弃本次导入？",
             message = "当前预览中已修改的分类、账户和跳过记录不会被保存。",

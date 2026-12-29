@@ -2,6 +2,7 @@ package com.omniflow.core.data.facade
 
 import com.omniflow.core.domain.model.billReason
 import com.omniflow.core.domain.model.applyDecision
+import com.omniflow.core.domain.model.withMatch
 import com.omniflow.core.domain.model.TransactionImport
 import com.omniflow.core.domain.model.orderKey
 import com.omniflow.core.domain.model.relatedSource
@@ -111,6 +112,7 @@ class SqlDelightImportWorkflow(
                     ledgerId = request.ledgerId,
                     format = format,
                     transactions = rawItems,
+                    rules = rules.activeRules(request.ledgerId),
                     ownerRoleId = request.ownerRoleId,
                 ),
                 activeCategories, activeAccounts,
@@ -125,6 +127,7 @@ class SqlDelightImportWorkflow(
             currentCoroutineContext().ensureActive()
             sessions.create(
                 sessionId, request.ledgerId, format, state.items, ownerRoleId = request.ownerRoleId,
+                dedupe = dedupe,
                 accountOwners = activeAccounts.associate { it.id to it.ownerRole },
             )
             state
@@ -219,7 +222,8 @@ class SqlDelightImportWorkflow(
         updateAccountBalances: Boolean,
     ): ImportCommitResult {
         val session = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
-        val items = session.itemsIn(dateRange).filterNot(ImportPreviewItem::isSkipped)
+        val inRange = session.itemsIn(dateRange)
+        val items = inRange.filterNot(ImportPreviewItem::isSkipped)
         require(
             items.none {
                 it.requiresTypeSelection ||
@@ -260,7 +264,11 @@ class SqlDelightImportWorkflow(
         }
         commits.commit(transactions, memories, updateAccountBalances = updateAccountBalances)
         sessions.delete(sessionId)
-        return ImportCommitResult(importedCount = items.size, skippedCount = session.items.size - items.size)
+        return ImportCommitResult(
+            importedCount = items.size,
+            skippedCount = inRange.size - items.size,
+            outsideRangeCount = session.items.size - inRange.size,
+        )
     }
 
     private fun progressState(
@@ -284,20 +292,21 @@ class SqlDelightImportWorkflow(
         activeAccounts: List<Account>,
     ): ImportPreviewState {
         val categoryTypes = activeCategories.associate { it.id to it.type }
-        val activeRules = rules.activeRules(initial.ledgerId)
         val keys = initial.items.map { memoryKey(it.raw) }
         val memories = categoryMemory.lookup(initial.ledgerId, keys.toSet())
-        val resolved = initial.items.map { matchAccount(it.raw, activeAccounts) }
         val soleOwner = activeAccounts.map { it.ownerRole }.distinct().singleOrNull()
         val fallback = activeAccounts.firstOrNull { it.type == AccountType.CASH } ?: activeAccounts.firstOrNull()
-        val duplicates = dedupe.check(
-            initial.ledgerId, initial.items.map { it.raw },
-            resolved.map { initial.ownerRoleId ?: it?.ownerRole ?: soleOwner },
-        )
-        val enrichedItems = mutableListOf<ImportPreviewItem>()
-        for ((index, item) in initial.items.withIndex()) {
+        val resolved = initial.items.map { item ->
+            val account = matchAccount(item.raw, activeAccounts)
+            item.copy(
+                accountId = account?.id ?: fallback?.id,
+                matchOwnerRole = initial.ownerRoleId ?: account?.ownerRole ?: soleOwner,
+            )
+        }
+        val duplicates = dedupe.check(initial.ledgerId, resolved)
+        val enrichedItems = resolved.mapIndexed { index, item ->
             val match = duplicates[index]
-            val matchedRule = activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
+            val matchedRule = item.matchedRule
             val ruleCategory = matchedRule?.takeIf { it.actionType == RuleActionType.SET_CATEGORY }?.actionValue
             val memoryCategory = if (matchedRule == null) {
                 memories[keys[index]]
@@ -307,8 +316,7 @@ class SqlDelightImportWorkflow(
             val selectedCategory = (ruleCategory ?: match.categoryId ?: memoryCategory)
                 ?.takeIf { candidate -> categoryTypes[candidate] == item.type && item.type != null }
                 ?: ImportCategoryDefaults.defaultCategoryId(item.raw, item.type, activeCategories)
-            enrichedItems += item.copy(
-                accountId = resolved[index]?.id ?: fallback?.id,
+            item.withMatch(match).copy(
                 categoryId = selectedCategory,
                 categoryOrigin = when {
                     selectedCategory == null -> ImportCategoryOrigin.NONE
@@ -317,8 +325,7 @@ class SqlDelightImportWorkflow(
                     selectedCategory == memoryCategory -> ImportCategoryOrigin.MEMORY
                     else -> ImportCategoryOrigin.NONE
                 },
-                match = match,
-            ).applyDecision(matchedRule)
+            )
         }
         return initial.copy(items = enrichedItems)
     }
