@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.asset
 
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import androidx.compose.foundation.layout.heightIn
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -68,7 +71,7 @@ internal fun AssetHeroCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -184,40 +187,18 @@ internal fun AssetDistributionCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (effectiveTab == DistributionTab.BY_TYPE) "资产分布" else "成员资产分布",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-
-                if (showMemberTab) {
-                    Surface(
-                        shape = OmniShapeTokens.mediumSmall,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(modifier = Modifier.padding(2.dp)) {
-                            DistributionTab.entries.forEach { tab ->
-                                val selected = effectiveTab == tab
-                                Surface(
-                                    onClick = { activeTab = tab },
-                                    shape = OmniShapeTokens.small,
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                ) {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                        }
+            Text(
+                text = if (effectiveTab == DistributionTab.BY_TYPE) "资产分布" else "成员资产分布",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (showMemberTab) {
+                OmniChoiceRow(Modifier.fillMaxWidth()) {
+                    DistributionTab.entries.forEachIndexed { index, tab ->
+                        OmniChoice(index, DistributionTab.entries.size, effectiveTab == tab, onClick = {
+                            activeTab = tab
+                            if (tab == DistributionTab.BY_MEMBER) selectedBreakdownKey?.let(onSelectBreakdownKey)
+                        }) { Text(tab.label, style = MaterialTheme.typography.labelMedium) }
                     }
                 }
             }
@@ -309,6 +290,7 @@ private fun TypeBreakdownContent(
                     .clip(OmniShapeTokens.mediumSmall)
                     .background(rowBg)
                     .clickable { onSelectKey(item.key) }
+                    .heightIn(min = 48.dp)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -379,6 +361,7 @@ private fun MemberBreakdownContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp))
                         RoleBadge(roleId = member.roleId, roleName = member.roleName)
                         Text(
                             text = "净资产 ${AccountAggregator.formatAmount(member.netAssets, hideAmount)}",
@@ -521,6 +504,7 @@ private fun AssetAccountBalanceRow(
                 ) {
                     Text(
                         text = account.name,
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

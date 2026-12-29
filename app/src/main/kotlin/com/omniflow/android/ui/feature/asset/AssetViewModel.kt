@@ -42,7 +42,6 @@ data class AssetUiState(
     val roles: List<AccountRole> = AccountRole.DefaultRoles,
     val selectedRoleId: RoleId? = null,
     val selectedBreakdownKey: String? = null,
-    val hideAmount: Boolean = false,
     val latestSnapshotPeriod: String? = null,
     val netWorthDeltaFromLastSnapshot: Money? = null,
     val error: String? = null,
@@ -108,6 +107,7 @@ class AssetViewModel(
                         _state.update {
                             it.copy(
                                 overview = overview,
+                                selectedBreakdownKey = it.selectedBreakdownKey?.takeIf { key -> overview.breakdown.any { entry -> entry.key == key } },
                                 roles = roles,
                                 selectedRoleId = effectiveRoleId,
                                 latestSnapshotPeriod = baselineLabel,
@@ -135,9 +135,6 @@ class AssetViewModel(
         }
     }
 
-    fun toggleHideAmount() {
-        _state.update { it.copy(hideAmount = !it.hideAmount) }
-    }
 }
 
 class AssetViewModelFactory(

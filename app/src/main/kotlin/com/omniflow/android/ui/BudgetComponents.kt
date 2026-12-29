@@ -1,6 +1,6 @@
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +32,7 @@ import com.omniflow.core.domain.model.BudgetProgress
 @Composable
 internal fun CategoryBudgetBarCard(
     progress: BudgetProgress,
+    shape: Shape,
     onClick: () -> Unit,
 ) {
     val badgeColors = categoryBadgeColors(progress.iconKey)
@@ -46,7 +47,7 @@ internal fun CategoryBudgetBarCard(
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = OmniShapeTokens.medium,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(

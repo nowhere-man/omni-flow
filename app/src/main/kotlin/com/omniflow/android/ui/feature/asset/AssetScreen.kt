@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.asset
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,23 +43,27 @@ import com.omniflow.core.domain.model.AccountId
 @Composable
 internal fun AssetScreen(
     viewModel: AssetViewModel,
+    hideAmount: Boolean,
+    onToggleAmount: () -> Unit,
     onBack: () -> Unit,
     onPage: (MorePage) -> Unit,
     onOpenAccount: (AccountId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsState()
-    val overview = state.overview
+    val overview = remember(state.overview, state.selectedBreakdownKey) {
+        state.overview.filterAccounts(state.selectedBreakdownKey)
+    }
     var excludedExpanded by remember { mutableStateOf(false) }
 
     OmniSubPageScaffold(
         title = "家庭资产",
         onBack = onBack,
         actions = {
-            IconButton(onClick = viewModel::toggleHideAmount) {
+            IconButton(onClick = onToggleAmount) {
                 Icon(
-                    imageVector = if (state.hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                    contentDescription = if (state.hideAmount) "显示金额" else "隐藏金额",
+                    imageVector = if (hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                    contentDescription = if (hideAmount) "显示金额" else "隐藏金额",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -94,9 +99,9 @@ internal fun AssetScreen(
             } else {
                 item(key = "asset_hero") {
                     AssetHeroCard(
-                        overview = overview,
+                        overview = state.overview,
                         selectedRoleName = state.selectedRoleId?.let(state::roleNameFor),
-                        hideAmount = state.hideAmount,
+                        hideAmount = hideAmount,
                         deltaLabel = state.latestSnapshotPeriod,
                         netWorthDelta = state.netWorthDeltaFromLastSnapshot,
                     )
@@ -109,7 +114,7 @@ internal fun AssetScreen(
                             roleBreakdowns = overview.roleBreakdowns,
                             showMemberTab = state.selectedRoleId == null && overview.roleBreakdowns.size > 1,
                             selectedBreakdownKey = state.selectedBreakdownKey,
-                            hideAmount = state.hideAmount,
+                            hideAmount = hideAmount,
                             onSelectBreakdownKey = viewModel::toggleBreakdownSelection,
                             onSelectRole = viewModel::selectRole,
                         )
@@ -121,7 +126,7 @@ internal fun AssetScreen(
                         AssetAccountSectionHeader(
                             title = "资产",
                             subtitle = "${overview.liquidAccounts.size} 个账户",
-                            subtotalText = AccountAggregator.formatAmount(overview.liquidTotal, state.hideAmount),
+                            subtotalText = AccountAggregator.formatAmount(overview.liquidTotal, hideAmount),
                             subtotalColor = incomeColor(),
                         )
                     }
@@ -129,7 +134,7 @@ internal fun AssetScreen(
                         AssetAccountBalanceGroup(
                             accounts = overview.liquidAccounts,
                             roleNameFor = state::roleNameFor,
-                            hideAmount = state.hideAmount,
+                            hideAmount = hideAmount,
                             onOpenAccount = onOpenAccount,
                         )
                     }
@@ -138,14 +143,14 @@ internal fun AssetScreen(
                 if (overview.investmentAccounts.isNotEmpty()) {
                     item(key = "invest_header") {
                         val pl = overview.investmentProfitLoss
-                        val plSuffix = if (pl.minor != 0L && !state.hideAmount) {
+                        val plSuffix = if (pl.minor != 0L && !hideAmount) {
                             val sign = if (pl.minor > 0) "+" else ""
                             " · 盈亏 $sign${AccountAggregator.formatAmount(pl, false)}"
                         } else ""
                         AssetAccountSectionHeader(
                             title = "理财与投资",
                             subtitle = "${overview.investmentAccounts.size} 个账户$plSuffix",
-                            subtotalText = AccountAggregator.formatAmount(overview.investmentTotal, state.hideAmount),
+                            subtotalText = AccountAggregator.formatAmount(overview.investmentTotal, hideAmount),
                             subtotalColor = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -153,7 +158,7 @@ internal fun AssetScreen(
                         AssetAccountBalanceGroup(
                             accounts = overview.investmentAccounts,
                             roleNameFor = state::roleNameFor,
-                            hideAmount = state.hideAmount,
+                            hideAmount = hideAmount,
                             onOpenAccount = onOpenAccount,
                         )
                     }
@@ -164,7 +169,7 @@ internal fun AssetScreen(
                         AssetAccountSectionHeader(
                             title = "负债",
                             subtotalText = if (overview.creditCardDebt.minor > 0) {
-                                "欠款 ${AccountAggregator.formatAmount(overview.creditCardDebt, state.hideAmount)}"
+                                "欠款 ${AccountAggregator.formatAmount(overview.creditCardDebt, hideAmount)}"
                             } else {
                                 "无欠款"
                             },
@@ -175,7 +180,7 @@ internal fun AssetScreen(
                         AssetAccountBalanceGroup(
                             accounts = overview.creditCards,
                             roleNameFor = state::roleNameFor,
-                            hideAmount = state.hideAmount,
+                            hideAmount = hideAmount,
                             onOpenAccount = onOpenAccount,
                             creditView = true,
                         )
@@ -188,7 +193,8 @@ internal fun AssetScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { excludedExpanded = !excludedExpanded }
+                                    .heightIn(min = 48.dp)
+                            .clickable { excludedExpanded = !excludedExpanded }
                                     .padding(horizontal = 4.dp, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -210,7 +216,7 @@ internal fun AssetScreen(
                                 AssetAccountBalanceGroup(
                                     accounts = overview.excludedAccounts,
                                     roleNameFor = state::roleNameFor,
-                                    hideAmount = state.hideAmount,
+                                    hideAmount = hideAmount,
                                     onOpenAccount = onOpenAccount,
                                 )
                             }

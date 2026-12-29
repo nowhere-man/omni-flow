@@ -81,7 +81,7 @@ object AccountAggregator {
         }.sortedByDescending { it.balance.minor }
         val investmentAccounts = included.filter { it.type == AccountType.INVESTMENT }
             .sortedByDescending { it.balance.minor }
-        val creditCards = included.filter { it.hasCredit }
+        val creditCards = included.filter { it.hasCredit || it.debt > Money.Zero }
             .sortedWith(compareByDescending<Account> { it.debt.minor }.thenByDescending { it.creditLimit.minor })
 
         val liquidTotal = Money(liquidAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
@@ -229,6 +229,24 @@ data class AssetOverview(
     val breakdown: List<AssetBreakdownItem>,
     val roleBreakdowns: List<RoleAssetBreakdown>,
 ) {
+    fun filterAccounts(key: String?): AssetOverview {
+        val selected = breakdown.firstOrNull { it.key == key } ?: return this
+        val liquid = liquidAccounts.filter { it.type.name == key && it.balance > Money.Zero }
+        val investments = investmentAccounts.filter { it.type.name == key && it.balance > Money.Zero }
+        val debts = creditCards.filter { selected.isLiability && it.debt > Money.Zero }
+        return copy(
+            liquidAccounts = liquid,
+            liquidTotal = Money(liquid.sumOf { it.balance.minor }),
+            investmentAccounts = investments,
+            investmentTotal = Money(investments.sumOf { it.balance.minor }),
+            investmentProfitLoss = Money(investments.sumOf { it.profitLoss.minor }),
+            creditCards = debts,
+            creditCardDebt = Money(debts.sumOf { it.debt.minor }),
+            totalCreditLimit = Money(debts.sumOf { it.creditLimit.minor }),
+            excludedAccounts = emptyList(),
+        )
+    }
+
     val hasActiveAccounts: Boolean
         get() = liquidAccounts.isNotEmpty() || investmentAccounts.isNotEmpty() || creditCards.isNotEmpty()
     val availableCreditBuffer: Money

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
 import com.omniflow.core.domain.model.transactionDateTimeText
 import com.omniflow.core.domain.model.hourMinuteText
 import com.omniflow.core.domain.model.TransactionListItem
@@ -8,8 +9,6 @@ import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.selected
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.expenseColor as tokenExpenseColor
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
@@ -168,16 +166,12 @@ internal fun AmountText(
         TransactionType.INCOME -> "+"
         null -> ""
     }
-    BasicText(
+    AutoSizeAmount(
         "$sign${amount.asPlainAmount()}",
         modifier = modifier,
-        style = (style ?: OmniTypographyTokens.amountPrimary).copy(
-            color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else amountColor(type),
-            textAlign = TextAlign.End,
-        ),
-        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = (style ?: OmniTypographyTokens.amountPrimary).fontSize),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+        style = style ?: OmniTypographyTokens.amountPrimary,
+        color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else amountColor(type),
+        textAlign = TextAlign.End,
     )
 }
 

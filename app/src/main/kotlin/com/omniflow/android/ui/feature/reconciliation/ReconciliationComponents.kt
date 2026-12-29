@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.core.domain.model.Money
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -70,7 +72,7 @@ internal fun MonthlyReconciliationCard(
 
     Surface(
         shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -136,83 +138,17 @@ internal fun MonthlyReconciliationCard(
                         val prefix = if (snapshot.netSavings.minor > 0) "+" else ""
                         "$prefix${AccountAggregator.formatAmount(snapshot.netSavings, false)}"
                     }
-                    Text(
+                    AutoSizeAmount(
                         text = netSavingsStr,
                         style = OmniTypographyTokens.amountHero,
                         color = if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .clip(OmniShapeTokens.small)
-                            .clickable(onClick = onEditIncome)
-                            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = "收入",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "录入收入",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
-                        Text(
-                            text = AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = incomeColor(),
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "支出",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = expenseColor(),
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "净资产",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = AccountAggregator.formatAmount(snapshot.netAssets, hideAmount),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OmniMetric("收入", AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount), Modifier.weight(1f), incomeColor(), onEditIncome)
+                    OmniMetric("支出", AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount), Modifier.weight(1f), expenseColor())
+                    OmniMetric("净资产", AccountAggregator.formatAmount(snapshot.netAssets, hideAmount), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
                 }
             }
 
@@ -284,21 +220,21 @@ internal fun PeriodAssetCompositionCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "资产",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
+                AutoSizeAmount(
                     text = AccountAggregator.formatAmount(snapshot.depositAssets, hideAmount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
 
             Column(
+                modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -307,10 +243,9 @@ internal fun PeriodAssetCompositionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
+                AutoSizeAmount(
                     text = AccountAggregator.formatAmount(snapshot.investmentValue, hideAmount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary,
                 )
                 if (snapshot.totalProfitLoss.minor != 0L && !hideAmount) {
@@ -324,6 +259,7 @@ internal fun PeriodAssetCompositionCard(
             }
 
             Column(
+                modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -332,10 +268,9 @@ internal fun PeriodAssetCompositionCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
+                AutoSizeAmount(
                     text = AccountAggregator.formatAmount(snapshot.totalLiabilities, hideAmount),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = if (snapshot.totalLiabilities.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
                 )
             }
@@ -484,7 +419,7 @@ internal fun AnnualSummaryCard(
 ) {
     Surface(
         shape = OmniShapeTokens.card,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -513,112 +448,17 @@ internal fun AnnualSummaryCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "总收入",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(report.totalAnnualIncome, hideAmount),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = incomeColor(),
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "总支出",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(report.totalAnnualExpense, hideAmount),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = expenseColor(),
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "净资产",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(report.yearEndNetAssets, hideAmount),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OmniMetric("总收入", AccountAggregator.formatAmount(report.totalAnnualIncome, hideAmount), Modifier.weight(1f), incomeColor())
+                OmniMetric("总支出", AccountAggregator.formatAmount(report.totalAnnualExpense, hideAmount), Modifier.weight(1f), expenseColor())
+                OmniMetric("净资产", AccountAggregator.formatAmount(report.yearEndNetAssets, hideAmount), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
             }
 
             if (report.recordedMonthsCount > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "月均收入",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = AccountAggregator.formatAmount(report.averageMonthlyIncome, hideAmount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "月均支出",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = AccountAggregator.formatAmount(report.averageMonthlyExpense, hideAmount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "月均净存",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        val avgSav = report.averageMonthlySavings
-                        Text(
-                            text = AccountAggregator.formatAmount(avgSav, hideAmount),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (avgSav.minor >= 0L) incomeColor() else expenseColor(),
-                        )
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OmniMetric("月均收入", AccountAggregator.formatAmount(report.averageMonthlyIncome, hideAmount), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
+                    OmniMetric("月均支出", AccountAggregator.formatAmount(report.averageMonthlyExpense, hideAmount), Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
+                    OmniMetric("月均净存", AccountAggregator.formatAmount(report.averageMonthlySavings, hideAmount), Modifier.weight(1f), if (report.averageMonthlySavings >= Money.Zero) incomeColor() else expenseColor())
                 }
             }
 
@@ -665,7 +505,7 @@ internal fun AnnualSummaryCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     val incRate = report.annualIncomeGrowthPercent
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "收入涨幅",
                             style = MaterialTheme.typography.labelSmall,
@@ -688,6 +528,7 @@ internal fun AnnualSummaryCard(
 
                     val expRate = report.annualExpenseGrowthPercent
                     Column(
+                        modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -714,6 +555,7 @@ internal fun AnnualSummaryCard(
                     val netRate = report.annualGrowthRatePercent
                     val growth = report.annualNetWorthGrowth
                     Column(
+                        modifier = Modifier.weight(1f),
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {

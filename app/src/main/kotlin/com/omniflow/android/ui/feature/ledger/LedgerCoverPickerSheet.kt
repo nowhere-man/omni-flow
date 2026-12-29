@@ -1,6 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
@@ -58,45 +58,47 @@ fun LedgerCoverPickerSheet(
             if (onSelectAll != null) add(null)
             addAll(ledgers)
         }
-        val columns = if (LocalConfiguration.current.screenWidthDp < 420) 2 else 3
-        val rows = entries.chunked(columns)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 388.dp) 2 else 3
+            val rows = entries.chunked(columns)
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            rows.forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    rowItems.forEach { ledger ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (ledger == null && onSelectAll != null) {
-                                AllLedgersCoverCard(
-                                    selected = isAllSelected,
-                                    onClick = {
-                                        onSelectAll()
-                                        onDismiss()
-                                    },
-                                )
-                            } else if (ledger != null) {
-                                val selected = !isAllSelected && ledger.id == selectedLedgerId
-                                SelectableLedgerCoverCard(
-                                    ledger = ledger,
-                                    selected = selected,
-                                    onClick = {
-                                        onSelectLedger(ledger)
-                                        onDismiss()
-                                    },
-                                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                rows.forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        rowItems.forEach { ledger ->
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (ledger == null && onSelectAll != null) {
+                                    AllLedgersCoverCard(
+                                        selected = isAllSelected,
+                                        onClick = {
+                                            onSelectAll()
+                                            onDismiss()
+                                        },
+                                    )
+                                } else if (ledger != null) {
+                                    val selected = !isAllSelected && ledger.id == selectedLedgerId
+                                    SelectableLedgerCoverCard(
+                                        ledger = ledger,
+                                        selected = selected,
+                                        onClick = {
+                                            onSelectLedger(ledger)
+                                            onDismiss()
+                                        },
+                                    )
+                                }
                             }
                         }
-                    }
-                    repeat(columns - rowItems.size) {
-                        Spacer(Modifier.weight(1f))
+                        repeat(columns - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }

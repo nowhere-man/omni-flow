@@ -1,5 +1,14 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.width
 import com.omniflow.android.ui.designsystem.components.OmniChoice
@@ -10,8 +19,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,11 +35,10 @@ internal fun AnalyticsCard(
     spacing: Dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ElevatedCard(
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = OmniShapeTokens.card,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.5.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -69,5 +75,14 @@ internal fun AnalyticsTypeHeader(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun ExpandListButton(expanded: Boolean, label: String, onClick: () -> Unit) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = spring(), label = "expand")
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(if (expanded) "收起" else label, style = MaterialTheme.typography.labelMedium)
+        Icon(Icons.Default.ExpandMore, null, Modifier.rotate(rotation))
     }
 }

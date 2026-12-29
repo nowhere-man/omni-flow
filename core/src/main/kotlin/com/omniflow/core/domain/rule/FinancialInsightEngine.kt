@@ -36,6 +36,7 @@ object FinancialInsightEngine {
                         type = InsightType.ANOMALY_INCREASE,
                         title = "超支异动预警",
                         message = "本期支出较上期增加 ${Money(totalDiff).asFormattedRmb()}，其中 ${topIncrease.categoryName} 增加了 ${topIncrease.diffAmount.asFormattedRmb()}，是主要增加来源。",
+                        categoryId = topIncrease.categoryId,
                         highlightCategory = topIncrease.categoryName,
                         highlightAmount = topIncrease.diffAmount,
                     )
@@ -60,6 +61,7 @@ object FinancialInsightEngine {
                     type = InsightType.SAVINGS_ACHIEVEMENT,
                     title = "省钱成就达成",
                     message = msg,
+                    categoryId = topSaved?.categoryId,
                     highlightCategory = topSaved?.categoryName,
                     highlightAmount = topSaved?.absoluteDiffAmount,
                 )
@@ -76,6 +78,7 @@ object FinancialInsightEngine {
                     type = InsightType.LARGE_EXPENSE_ALERT,
                     title = "极端大额预警",
                     message = "注意：${top1.categoryDisplayName} 发生了一笔 ${top1.amount.asFormattedRmb()} 的大额开支，占到本期总支出的 ${ratioStr}%。",
+                    transactionId = top1.transactionId,
                     highlightCategory = top1.categoryDisplayName,
                     highlightAmount = top1.amount,
                 )
@@ -92,6 +95,7 @@ object FinancialInsightEngine {
                     type = InsightType.CONCENTRATED_CATEGORY,
                     title = "单一分类主导",
                     message = "本期消费高度集中在 ${dominant.primaryCategoryName}，占总支出的 ${ratioStr}%，请关注分类构成是否合理。",
+                    categoryId = dominant.primaryCategoryId,
                     highlightCategory = dominant.primaryCategoryName,
                     highlightAmount = dominant.amount,
                 )

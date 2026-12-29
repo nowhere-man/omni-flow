@@ -1,6 +1,8 @@
 package com.omniflow.android.ui.feature.analytics
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +17,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +47,7 @@ fun TopExpensesCard(
     modifier: Modifier = Modifier,
     onTransactionClick: ((String) -> Unit)? = null,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(rankingItems) { mutableStateOf(false) }
 
     val displayedItems = remember(rankingItems, expanded) {
         if (expanded) rankingItems else rankingItems.take(3)
@@ -75,8 +75,8 @@ fun TopExpensesCard(
             }
         } else {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
             ) {
                 displayedItems.forEachIndexed { index, item ->
                     val rank = index + 1
@@ -99,11 +99,11 @@ fun TopExpensesCard(
                     ListItem(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(OmniShapeTokens.small)
+                            .clip(segmentedItemShape(index, displayedItems.lastIndex))
                             .clickable {
                                 onTransactionClick?.invoke(item.transactionId)
                             },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                         leadingContent = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -165,17 +165,7 @@ fun TopExpensesCard(
 
             // Expand / Collapse action
             if (rankingItems.size > 3) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(
-                            text = if (expanded) "收起" else "查看全部 (${rankingItems.size}笔)",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
+                ExpandListButton(expanded, "查看全部 (${rankingItems.size}笔)") { expanded = !expanded }
             }
         }
     }

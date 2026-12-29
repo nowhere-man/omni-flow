@@ -2,12 +2,13 @@
 
 package com.omniflow.android.ui
 
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.material3.FilterChip
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +38,6 @@ import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Category
-import com.omniflow.core.domain.model.Money
 
 /**
  * 分类详情独立页：概览 + 二级分类列表 + 最近明细 + 查看全部。
@@ -129,14 +129,9 @@ internal fun CategoryDetailScreen(
 
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SummaryTile("支出", state.summary.expenseTotal, expenseColor(), Modifier.weight(1f))
-                            SummaryTile("收入", state.summary.incomeTotal, incomeColor(), Modifier.weight(1f))
-                            SummaryTile(
-                                "结余",
-                                state.summary.netIncome,
-                                if (state.summary.netIncome.minor >= 0) incomeColor() else expenseColor(),
-                                Modifier.weight(1f),
-                            )
+                            OmniMetric("支出", AccountAggregator.formatAmount(state.summary.expenseTotal, false), Modifier.weight(1f), expenseColor())
+                            OmniMetric("收入", AccountAggregator.formatAmount(state.summary.incomeTotal, false), Modifier.weight(1f), incomeColor())
+                            OmniMetric("结余", AccountAggregator.formatAmount(state.summary.netIncome, false), Modifier.weight(1f), if (state.summary.netIncome.minor >= 0) incomeColor() else expenseColor())
                         }
                     }
 
@@ -201,22 +196,6 @@ private fun CategoryDetailHeader(category: Category?, subcategories: List<Catego
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun SummaryTile(label: String, amount: Money, color: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-    Surface(modifier = modifier, shape = OmniShapeTokens.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                amount.asRmb(),
-                style = OmniTypographyTokens.amountPrimary,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

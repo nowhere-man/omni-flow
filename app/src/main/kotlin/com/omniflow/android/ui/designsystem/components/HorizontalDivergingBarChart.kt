@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.foundation.layout.heightIn
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,13 +61,13 @@ fun HorizontalDivergingBarChart(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(modifier = Modifier.width(92.dp))
+            Spacer(modifier = Modifier.weight(0.8f))
             Row(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "◀ 少花",
+                    text = "少花",
                     style = MaterialTheme.typography.labelSmall,
                     color = decreaseColor,
                 )
@@ -77,35 +77,26 @@ fun HorizontalDivergingBarChart(
                     color = MaterialTheme.colorScheme.outline,
                 )
                 Text(
-                    text = "多花 ▶",
+                    text = "多花",
                     style = MaterialTheme.typography.labelSmall,
                     color = increaseColor,
                 )
             }
-            Spacer(modifier = Modifier.width(92.dp))
+            Spacer(modifier = Modifier.weight(0.8f))
         }
 
         items.forEach { item ->
-            val isClickable = onItemClick != null
-            val rowMod = if (isClickable) {
-                Modifier
-                    .fillMaxWidth()
-                    .clip(OmniShapeTokens.small)
-                    .clickable { onItemClick?.invoke(item) }
-                    .padding(vertical = 4.dp, horizontal = 4.dp)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp, horizontal = 4.dp)
-            }
-
+            val rowMod = Modifier.fillMaxWidth()
+                .clip(OmniShapeTokens.small)
+                .then(if (onItemClick != null) Modifier.clickable { onItemClick(item) } else Modifier)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 4.dp)
             Row(
                 modifier = rowMod,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Category identity (92dp)
                 Row(
-                    modifier = Modifier.width(92.dp),
+                    modifier = Modifier.weight(0.8f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -153,7 +144,7 @@ fun HorizontalDivergingBarChart(
                             if (!item.isIncrease && item.diffAmount != 0L) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(fraction = ratio.coerceAtLeast(0.04f))
+                                        .fillMaxWidth(fraction = ratio)
                                         .height(12.dp)
                                         .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp))
                                         .background(barColor),
@@ -171,7 +162,7 @@ fun HorizontalDivergingBarChart(
                             if (item.isIncrease && item.diffAmount != 0L) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(fraction = ratio.coerceAtLeast(0.04f))
+                                        .fillMaxWidth(fraction = ratio)
                                         .height(12.dp)
                                         .clip(RoundedCornerShape(topEnd = 6.dp, bottomEnd = 6.dp))
                                         .background(barColor),
@@ -181,18 +172,16 @@ fun HorizontalDivergingBarChart(
                     }
                 }
 
-                // Diff Amount (92dp)
-                Text(
+                AutoSizeAmount(
                     text = item.formattedDiff,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace,
-                    ),
-                    color = if (item.isIncrease) increaseColor else decreaseColor,
-                    modifier = Modifier.width(92.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = when {
+                        item.diffAmount == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                        item.isIncrease -> increaseColor
+                        else -> decreaseColor
+                    },
+                    modifier = Modifier.weight(0.8f),
                     textAlign = TextAlign.End,
-                    maxLines = 1,
-                    softWrap = false,
                 )
             }
         }

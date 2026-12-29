@@ -1,5 +1,11 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import androidx.compose.material3.FilledTonalButton
+import com.omniflow.android.ui.designsystem.components.OmniMetric
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,14 +41,16 @@ import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 @Composable
 internal fun ExpandableMonthLedgerCard(
     snapshot: PeriodReconciliationSnapshot,
+    shape: Shape,
     hideAmount: Boolean,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(snapshot.period) { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, animationSpec = spring(), label = "month")
 
     Surface(
-        shape = OmniShapeTokens.medium,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -93,41 +100,20 @@ internal fun ExpandableMonthLedgerCard(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = Icons.Default.ExpandMore,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(20.dp).rotate(rotation),
                     )
                 }
             }
 
             if (snapshot.isRecorded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "收入 ${AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = incomeColor(),
-                    )
-                    Text(
-                        text = "支出 ${AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = expenseColor(),
-                    )
-                    val netSavingsText = if (hideAmount) {
-                        "净存 ••••••"
-                    } else {
-                        val sign = if (snapshot.netSavings.minor > 0) "+" else ""
-                        "净存 $sign${AccountAggregator.formatAmount(snapshot.netSavings, false)}"
-                    }
-                    Text(
-                        text = netSavingsText,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor(),
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OmniMetric("收入", AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount), Modifier.weight(1f), incomeColor())
+                    OmniMetric("支出", AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount), Modifier.weight(1f), expenseColor())
+                    OmniMetric("净存", AccountAggregator.formatAmount(snapshot.netSavings, hideAmount), Modifier.weight(1f),
+                        if (snapshot.netSavings.minor >= 0) incomeColor() else expenseColor())
                 }
             }
 
@@ -150,16 +136,9 @@ internal fun ExpandableMonthLedgerCard(
                             }
                     }
 
-                    Text(
-                        text = if (snapshot.isRecorded) "进入该月对账明细 →" else "补录该月对账 →",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .clickable(onClick = onSelect)
-                            .padding(vertical = 2.dp),
-                    )
+                    FilledTonalButton(onClick = onSelect, modifier = Modifier.align(Alignment.End)) {
+                        Text(if (snapshot.isRecorded) "进入该月对账明细" else "补录该月对账")
+                    }
                 }
             }
         }

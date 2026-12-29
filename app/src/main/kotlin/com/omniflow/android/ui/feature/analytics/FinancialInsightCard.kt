@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Surface
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +19,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,14 +29,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.designsystem.tokens.expenseColor
-import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.FinancialInsight
 import com.omniflow.core.domain.model.InsightType
 
 @Composable
 fun FinancialInsightCard(
     insight: FinancialInsight,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val isAlert = insight.type in listOf(
@@ -47,8 +46,8 @@ fun FinancialInsightCard(
     val isAchievement = insight.type == InsightType.SAVINGS_ACHIEVEMENT
 
     val containerColor = when {
-        isAlert -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
-        isAchievement -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        isAlert -> MaterialTheme.colorScheme.errorContainer
+        isAchievement -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
 
@@ -62,16 +61,16 @@ fun FinancialInsightCard(
     }
 
     val iconTint: Color = when {
-        isAlert -> expenseColor()
-        isAchievement -> incomeColor()
+        isAlert -> MaterialTheme.colorScheme.onErrorContainer
+        isAchievement -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.primary
     }
 
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
+    Surface(
+        modifier = modifier.fillMaxWidth().clip(OmniShapeTokens.card)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         shape = OmniShapeTokens.card,
-        colors = CardDefaults.elevatedCardColors(containerColor = containerColor),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.5.dp),
+        color = containerColor,
     ) {
         Column(
             modifier = Modifier
@@ -100,14 +99,14 @@ fun FinancialInsightCard(
                 Text(
                     text = insight.title,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isAlert || isAchievement) iconTint else MaterialTheme.colorScheme.onSurface,
                 )
             }
 
             Text(
                 text = insight.message,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isAlert || isAchievement) iconTint else MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
             )
         }

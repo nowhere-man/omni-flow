@@ -1,5 +1,9 @@
 package com.omniflow.android.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.Icons
@@ -18,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +82,7 @@ internal fun BudgetPage(
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
             ) {
                 state.error?.let { err ->
                     item {
@@ -115,12 +117,13 @@ internal fun BudgetPage(
                             text = "分类预算",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(top = 8.dp, start = 4.dp),
+                            modifier = Modifier.padding(top = 14.dp, bottom = 10.dp, start = 4.dp),
                         )
                     }
 
-                    items(perCategory, key = { it.budget.id }) { progress ->
+                    itemsIndexed(perCategory, key = { _, entry -> entry.budget.id }) { index, progress ->
                         CategoryBudgetBarCard(
+                            shape = segmentedItemShape(index, perCategory.lastIndex),
                             progress = progress,
                             onClick = { editing = progress },
                         )
@@ -128,7 +131,7 @@ internal fun BudgetPage(
                 }
 
                 item(key = "dashed_add_category_budget") {
-                    OmniDashedAddCard(label = "新增分类预算", onClick = { creating = NewBudget.CATEGORY })
+                    OmniDashedAddCard(modifier = Modifier.padding(top = 14.dp), label = "新增分类预算", onClick = { creating = NewBudget.CATEGORY })
                 }
             }
         }
@@ -291,50 +294,22 @@ private fun BudgetHeroRingCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BudgetMetricCell(
+                OmniMetric(
                     label = "本月已用",
                     value = progress.spent.asRmb(),
                     modifier = Modifier.weight(1f),
                 )
-                BudgetMetricCell(
+                OmniMetric(
                     label = "月度预算",
                     value = progress.budget.amount.asRmb(),
                     modifier = Modifier.weight(1f),
                 )
-                BudgetMetricCell(
+                OmniMetric(
                     label = "剩余天数",
                     value = "${dailyAllowance.remainingDays} 天",
                     modifier = Modifier.weight(1f),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BudgetMetricCell(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.clip(OmniShapeTokens.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

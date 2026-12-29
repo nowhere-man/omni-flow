@@ -71,6 +71,8 @@ internal fun MoreScreen(
     state: MoreUiState,
     viewModel: OmniFlowViewModel,
     page: MorePage,
+    hideAmount: Boolean,
+    onToggleAmount: () -> Unit,
     onPage: (MorePage) -> Unit,
     onBack: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -106,6 +108,8 @@ internal fun MoreScreen(
             MorePage.ACCOUNTS -> AccountListScreen(accountViewModel, onOpenAccount = onOpenAccount, onBack = onBack)
             MorePage.ASSETS -> AssetScreen(
                 viewModel = assetViewModel,
+                hideAmount = hideAmount,
+                onToggleAmount = onToggleAmount,
                 onBack = onBack,
                 onPage = onPage,
                 onOpenAccount = onOpenAccount,

@@ -2,6 +2,7 @@
 
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.RecentTransactions
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.material3.LoadingIndicator
@@ -41,14 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
-import com.omniflow.android.ui.label
 import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -59,6 +58,8 @@ import com.omniflow.core.domain.model.Money
 internal fun AccountDetailScreen(
     accountId: AccountId,
     viewModel: AccountViewModel,
+    hideAmount: Boolean,
+    onToggleAmount: () -> Unit,
     onBack: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     onSeeAll: (AccountId) -> Unit,
@@ -70,7 +71,6 @@ internal fun AccountDetailScreen(
     }
 
     val state by viewModel.detailState.collectAsState()
-    var hideAmount by remember { mutableStateOf(false) }
     var showCalibrateDialog by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
 
@@ -80,7 +80,7 @@ internal fun AccountDetailScreen(
         title = account?.name ?: "账户详情",
         onBack = onBack,
         actions = {
-            IconButton(onClick = { hideAmount = !hideAmount }) {
+            IconButton(onClick = onToggleAmount) {
                 Icon(
                     imageVector = if (hideAmount) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                     contentDescription = if (hideAmount) "显示金额" else "隐藏金额",
@@ -145,7 +145,7 @@ internal fun AccountDetailScreen(
             } else {
                 val recent = state.transactions
                 item {
-                    RecentTransactions(recent, onOpenTransaction)
+                    RecentTransactions(recent, onOpenTransaction, masked = hideAmount)
                 }
 
                 if (state.totalCount > recent.size) {
@@ -381,37 +381,8 @@ private fun AccountTransactionSummaryRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SummaryTile("支出", expenseTotal, expenseColor(), hideAmount, Modifier.weight(1f))
-        SummaryTile("收入", incomeTotal, incomeColor(), hideAmount, Modifier.weight(1f))
-        SummaryTile(
-            "结余",
-            netIncome,
-            if (netIncome.minor >= 0) incomeColor() else expenseColor(),
-            hideAmount,
-            Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun SummaryTile(
-    label: String,
-    amount: Money,
-    color: androidx.compose.ui.graphics.Color,
-    hideAmount: Boolean,
-    modifier: Modifier,
-) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                AccountAggregator.formatAmount(amount, hideAmount),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = color,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        OmniMetric("支出", AccountAggregator.formatAmount(expenseTotal, hideAmount), Modifier.weight(1f), expenseColor())
+        OmniMetric("收入", AccountAggregator.formatAmount(incomeTotal, hideAmount), Modifier.weight(1f), incomeColor())
+        OmniMetric("结余", AccountAggregator.formatAmount(netIncome, hideAmount), Modifier.weight(1f), if (netIncome.minor >= 0) incomeColor() else expenseColor())
     }
 }

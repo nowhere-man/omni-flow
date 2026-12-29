@@ -16,6 +16,25 @@ class AccountAggregatesTest {
         assertEquals(Money(300), Account.creditDebtOrNull(limit, Money(200)))
     }
 
+    @Test
+    fun breakdownSelectionFiltersOnlyMatchingAmountsAndPreservesOverview() {
+        val dual = createTestAccount("dual", "测试甲", AccountType.BANK, Money(600), Money(500), Money(125))
+        val cash = createTestAccount("cash", "测试乙", AccountType.CASH, Money(75))
+        val excluded = cash.copy(id = "excluded", includeInTotalAssets = false)
+        val original = AccountAggregator.buildAssetOverview(listOf(dual, cash, excluded), null)
+        val bank = original.filterAccounts(AccountType.BANK.name)
+        assertEquals(listOf(dual), bank.liquidAccounts)
+        assertEquals(Money(600), bank.liquidTotal)
+        assertTrue(bank.creditCards.isEmpty() && bank.excludedAccounts.isEmpty())
+        val liability = original.filterAccounts(original.breakdown.single { it.isLiability }.key)
+        assertEquals(listOf(dual), liability.creditCards)
+        assertEquals(Money(375), liability.creditCardDebt)
+        assertTrue(liability.liquidAccounts.isEmpty())
+        assertEquals(original.summary, liability.summary)
+        assertEquals(original.breakdown, bank.breakdown)
+        assertEquals(original, original.filterAccounts(null))
+    }
+
     private fun createTestAccount(
         id: String,
         name: String,

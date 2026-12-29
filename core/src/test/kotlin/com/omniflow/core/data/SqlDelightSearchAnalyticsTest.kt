@@ -194,6 +194,10 @@ class SqlDelightSearchAnalyticsTest {
 
         assertEquals(Money(200), dashboard.previousSummary.expenseTotal)
         assertEquals(listOf(start, secondDay, thirdDay), dashboard.trend.points.map { it.start })
+        assertEquals(DateRange(start, secondDay), dashboard.trend.pointRange(0))
+        assertEquals(DateRange(thirdDay, end), dashboard.trend.pointRange(2))
+        val partial = dashboard.trend.copy(range = DateRange(Instant.fromEpochMilliseconds(start.toEpochMilliseconds() + 3600000), end))
+        assertEquals(DateRange(partial.range.startInclusive, secondDay), partial.pointRange(0))
         assertEquals(listOf(Money(300), Money.Zero, Money.Zero), dashboard.trend.points.map { it.expense })
         assertEquals(listOf(Money.Zero, Money.Zero, Money(500)), dashboard.trend.points.map { it.income })
     }

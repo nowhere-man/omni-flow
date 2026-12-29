@@ -25,7 +25,12 @@ data class ChartData(
     val range: DateRange,
     val granularity: TimeGranularity,
     val points: List<ChartPoint>,
-)
+) {
+    fun pointRange(index: Int): DateRange = DateRange(
+        startInclusive = maxOf(range.startInclusive, points[index].start),
+        endExclusive = minOf(range.endExclusive, points.getOrNull(index + 1)?.start ?: range.endExclusive),
+    )
+}
 
 data class TransactionRankingItem(
     val transactionId: TransactionId,
@@ -139,6 +144,8 @@ data class FinancialInsight(
     val message: String,
     val highlightCategory: String? = null,
     val highlightAmount: Money? = null,
+    val categoryId: CategoryId? = null,
+    val transactionId: TransactionId? = null,
 )
 
 data class StatementMonth(

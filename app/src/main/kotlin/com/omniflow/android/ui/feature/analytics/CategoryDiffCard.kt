@@ -1,5 +1,9 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -36,16 +40,17 @@ fun CategoryDiffCard(
     val isMoreExpense = totalExpenseDiff.minor > 0L
     val isZeroPrev = previousSummary.expenseTotal.minor == 0L
 
-    val top4Diffs = remember(categoryDiffs) {
-        categoryDiffs.take(4)
+    var expanded by remember(categoryDiffs) { mutableStateOf(false) }
+    val visibleDiffs = remember(categoryDiffs, expanded) {
+        if (expanded) categoryDiffs else categoryDiffs.take(4)
     }
 
-    val maxAbsDiff = remember(top4Diffs) {
-        top4Diffs.maxOfOrNull { abs(it.diffAmount.minor) } ?: 1L
+    val maxAbsDiff = remember(visibleDiffs) {
+        visibleDiffs.maxOfOrNull { abs(it.diffAmount.minor) } ?: 1L
     }
 
-    val chartItems = remember(top4Diffs) {
-        top4Diffs.map { item ->
+    val chartItems = remember(visibleDiffs) {
+        visibleDiffs.map { item ->
             val prefix = if (item.isIncrease) "+" else if (item.isDecrease) "-" else ""
             DivergingBarRowData(
                 id = item.categoryId,
@@ -76,7 +81,7 @@ fun CategoryDiffCard(
             )
         }
 
-        if (isZeroPrev && top4Diffs.isEmpty()) {
+        if (isZeroPrev && visibleDiffs.isEmpty()) {
             // Graceful fallback when no previous period data
             Box(
                 modifier = Modifier
@@ -101,11 +106,16 @@ fun CategoryDiffCard(
             Text(
                 text = heroText,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isMoreExpense) expenseColor() else incomeColor(),
+                color = when {
+                    isMoreExpense -> expenseColor()
+                    totalExpenseDiff == Money.Zero -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> incomeColor()
+                },
             )
 
             // Diverging Bars
             HorizontalDivergingBarChart(
+                modifier = Modifier.animateContentSize(),
                 items = chartItems,
                 maxAbsDiff = maxAbsDiff,
                 increaseColor = expenseColor(),
@@ -117,6 +127,9 @@ fun CategoryDiffCard(
                     onCategoryClick?.invoke(item.id)
                 },
             )
+            if (categoryDiffs.size > 4) {
+                ExpandListButton(expanded, "查看全部") { expanded = !expanded }
+            }
         }
     }
 }

@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.clickable
@@ -12,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -93,7 +99,7 @@ internal fun ReconciliationScreen(
                 .fillMaxSize()
                 .padding(horizontal = OmniSpacingTokens.pageHorizontal),
             contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (state.viewMode == ReconciliationViewMode.MONTHLY) 12.dp else OmniSpacingTokens.intraGroupSpacing),
         ) {
             item(key = "view_mode_tabs") {
                 val modes = ReconciliationViewMode.entries
@@ -141,11 +147,12 @@ internal fun ReconciliationScreen(
 
                             Row(
                                 modifier = Modifier
-                                    .clickable {
+                                    .then(
                                         if (state.viewMode == ReconciliationViewMode.MONTHLY) {
-                                            showPeriodPicker = true
-                                        }
-                                    }
+                                            Modifier.clickable { showPeriodPicker = true }
+                                        } else Modifier,
+                                    )
+                                    .heightIn(min = 48.dp)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -203,6 +210,9 @@ internal fun ReconciliationScreen(
                 }
             }
 
+            state.error?.let { error ->
+                item("error") { Text(error, color = MaterialTheme.colorScheme.error) }
+            }
             if (state.viewMode == ReconciliationViewMode.MONTHLY) {
                 val snapshot = state.periodSnapshot
                 val assetAccounts = state.scopedAccounts
@@ -295,9 +305,17 @@ internal fun ReconciliationScreen(
                     }
                 }
             } else {
+                if (state.annualReport == null && state.error == null) {
+                    item("annual_loading") {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            LoadingIndicator()
+                        }
+                    }
+                }
                 state.annualReport?.let { report ->
                     item(key = "annual_summary") {
                         AnnualSummaryCard(
+                            modifier = Modifier.padding(vertical = 10.dp),
                             report = report,
                             roles = state.roles,
                             selectedRoleId = state.selectedRoleId,
@@ -356,8 +374,9 @@ internal fun ReconciliationScreen(
                             )
                         }
                     } else {
-                        items(displayedMonths, key = { it.period }) { snap ->
+                        itemsIndexed(displayedMonths, key = { _, month -> month.period }) { index, snap ->
                             ExpandableMonthLedgerCard(
+                                shape = segmentedItemShape(index, displayedMonths.lastIndex),
                                 snapshot = snap,
                                 hideAmount = state.hideAmount,
                                 onSelect = {

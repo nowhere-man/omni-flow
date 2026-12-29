@@ -1,5 +1,20 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.designsystem.components.chartColumnWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.android.ui.designsystem.components.OmniMetric
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,21 +36,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
 import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * 年度多系列趋势图：固定横轴 1月–12月，同时展示净资产、收入、支出三条趋势线。
@@ -46,153 +57,104 @@ internal fun NetWorthLadderChart(
     hideAmount: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val netColor = MaterialTheme.colorScheme.primary
-    val incColor = incomeColor()
-    val expColor = expenseColor()
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-
-    // 固定 1..12 月槽位
-    val slots: List<PeriodReconciliationSnapshot?> = (1..12).map { month ->
-        val suffix = "-${month.toString().padStart(2, '0')}"
-        monthlySnapshots.firstOrNull { it.period.endsWith(suffix) && it.isRecorded }
+    val slots = remember(monthlySnapshots) {
+        (1..12).map { month ->
+            monthlySnapshots.firstOrNull { it.isRecorded && it.period.substringAfterLast('-').toIntOrNull() == month }
+        }
     }
-
-    val recordedValues = slots.filterNotNull().flatMap { snap ->
-        listOf(snap.netAssets.minor, snap.effectiveIncome.minor, snap.derivedExpense.minor)
+    if (slots.none { it != null }) return
+    var showNet by remember { mutableStateOf(true) }
+    var selected by remember(slots) { mutableStateOf<Int?>(null) }
+    val surface = MaterialTheme.colorScheme.surfaceContainerLow
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val series = if (showNet) {
+        listOf(MaterialTheme.colorScheme.primary to slots.map { it?.netAssets })
+    } else {
+        listOf(incomeColor() to slots.map { it?.effectiveIncome }, expenseColor() to slots.map { it?.derivedExpense })
     }
-
-    val rawMin = recordedValues.minOrNull()?.coerceAtMost(0L) ?: 0L
-    val rawMax = recordedValues.maxOrNull()?.coerceAtLeast(100_00L) ?: 100_00L
-    val pad = ((rawMax - rawMin).coerceAtLeast(100_00L) * 0.12).toLong()
-    val minVal = if (rawMin == 0L) 0L else rawMin - pad
-    val maxVal = rawMax + pad
-    val midVal = (minVal + maxVal) / 2L
-    val range = (maxVal - minVal).coerceAtLeast(1L).toFloat()
-
-    Surface(
-        shape = OmniShapeTokens.card,
-        color = surfaceColor,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "趋势",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LegendDot("净资产", netColor)
-                    LegendDot("收入", incColor)
-                    LegendDot("支出", expColor)
+    val values = series.flatMap { it.second.filterNotNull() }
+    val min = minOf(0L, values.minOf { it.minor })
+    val max = maxOf(0L, values.maxOf { it.minor })
+    val range = (max.toDouble() - min).coerceAtLeast(1.0)
+    Surface(shape = OmniShapeTokens.card, color = surface, modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("趋势", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                OmniChoiceRow(Modifier.width(164.dp)) {
+                    OmniChoice(0, 2, showNet, { showNet = true }) { Text("净资产") }
+                    OmniChoice(1, 2, !showNet, { showNet = false }) { Text("收支") }
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Column(
-                    modifier = Modifier.height(170.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = if (hideAmount) "••" else formatCompactRmb(maxVal),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = if (hideAmount) "••" else formatCompactRmb(midVal),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = if (hideAmount) "••" else formatCompactRmb(minVal),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            if (!showNet) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LegendDot("收入", incomeColor())
+                    LegendDot("支出", expenseColor())
                 }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(170.dp),
-                ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(170.dp),
-                    ) {
-                        val w = size.width
-                        val h = size.height
-                        val padX = 8.dp.toPx()
-                        val padTop = 10.dp.toPx()
-                        val padBottom = 10.dp.toPx()
-                        val chartH = (h - padTop - padBottom).coerceAtLeast(1f)
-                        val stepX = (w - padX * 2) / 11f
-
-                        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
-                        listOf(padTop, padTop + chartH / 2f, h - padBottom).forEach { yLine ->
-                            drawLine(
-                                color = gridColor,
-                                start = Offset(padX, yLine),
-                                end = Offset(w - padX, yLine),
-                                strokeWidth = 1.dp.toPx(),
-                                pathEffect = dashEffect,
-                            )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.height(152.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    val ticks = listOf(max, max / 2 + min / 2, min).distinct()
+                    if (ticks.size == 1) Spacer(Modifier.weight(1f))
+                    ticks.forEach { tick ->
+                        Text(if (hideAmount) "••" else formatCompactRmb(tick), style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val columnWidth = chartColumnWidth(maxWidth, slots.size)
+                    Box(Modifier.horizontalScroll(rememberScrollState())) {
+                        val width = columnWidth * slots.size
+                        Canvas(Modifier.width(width).height(152.dp)) {
+                            val step = size.width / slots.size
+                            val padding = 10.dp.toPx()
+                            val height = size.height - padding * 2
+                            fun x(index: Int) = step * (index + 0.5f)
+                            listOf(0f, 0.5f, 1f).forEach { fraction ->
+                                val y = padding + height * fraction
+                                drawLine(grid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                            }
+                            selected?.let { index ->
+                                drawLine(grid, Offset(x(index), 0f), Offset(x(index), size.height), 2.dp.toPx())
+                            }
+                            series.forEach { (color, amounts) ->
+                                val points = amounts.mapIndexedNotNull { index, amount ->
+                                    amount?.let {
+                                        val ratio = ((it.minor.toDouble() - min) / range).toFloat()
+                                        Offset(x(index), padding + height * (1f - ratio))
+                                    }
+                                }
+                                drawTrendSeries(points, color, surface)
+                            }
                         }
-
-                        fun pointFor(monthIdx: Int, minor: Long): Offset {
-                            val x = padX + monthIdx * stepX
-                            val normalized = (minor - minVal).toFloat() / range
-                            val y = h - padBottom - (normalized * chartH)
-                            return Offset(x, y)
+                        Row {
+                            slots.forEachIndexed { index, snapshot ->
+                                Box(
+                                    modifier = Modifier.width(columnWidth).height(184.dp)
+                                        .clickable(enabled = snapshot != null) {
+                                            selected = index.takeUnless { it == selected }
+                                        },
+                                    contentAlignment = Alignment.BottomCenter,
+                                ) {
+                                    Text(
+                                        "${index + 1}月",
+                                        softWrap = false,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
-
-                        val netCoords = slots.mapIndexedNotNull { idx, snap ->
-                            snap?.let { pointFor(idx, it.netAssets.minor) }
-                        }
-                        val incCoords = slots.mapIndexedNotNull { idx, snap ->
-                            snap?.let { pointFor(idx, it.effectiveIncome.minor) }
-                        }
-                        val expCoords = slots.mapIndexedNotNull { idx, snap ->
-                            snap?.let { pointFor(idx, it.derivedExpense.minor) }
-                        }
-
-                        drawTrendSeries(expCoords, expColor, surfaceColor)
-                        drawTrendSeries(incCoords, incColor, surfaceColor)
-                        drawTrendSeries(netCoords, netColor, surfaceColor)
                     }
                 }
             }
-
-            // 固定 1月 - 12月 横轴
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 36.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                (1..12).forEach { m ->
-                    Text(
-                        text = "${m}月",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+            selected?.let { index ->
+                val snapshot = slots[index] ?: return@let
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (showNet) {
+                        OmniMetric("${index + 1}月净资产", AccountAggregator.formatAmount(snapshot.netAssets, hideAmount), Modifier.weight(1f))
+                    } else {
+                        OmniMetric("${index + 1}月收入", AccountAggregator.formatAmount(snapshot.effectiveIncome, hideAmount), Modifier.weight(1f), incomeColor())
+                        OmniMetric("${index + 1}月支出", AccountAggregator.formatAmount(snapshot.derivedExpense, hideAmount), Modifier.weight(1f), expenseColor())
+                    }
                 }
             }
         }
@@ -263,6 +225,6 @@ private fun formatCompactRmb(minor: Long): String {
     return sign + when {
         absYuan >= 10_000.0 -> String.format(Locale.US, "%.1f万", absYuan / 10_000.0)
         absYuan >= 1_000.0 -> String.format(Locale.US, "%.1fk", absYuan / 1_000.0)
-        else -> absYuan.roundToInt().toString()
+        else -> java.math.BigDecimal.valueOf(minor, 2).abs().stripTrailingZeros().toPlainString()
     }
 }

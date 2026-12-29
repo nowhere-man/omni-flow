@@ -155,9 +155,8 @@ class AnalyticsViewModel(
         observeAnalytics()
     }
 
-    fun selectMonth(month: Int) {
-        val year = _uiState.value.dashboard?.yearStatement?.year
-            ?: _uiState.value.range.startInclusive.toLocalDateTime(AppTimeZone).year
+    fun selectMonth(year: Int, month: Int) {
+        dismissStatementTable()
         anchorDate = LocalDate(year, month, 1)
         _uiState.value = _uiState.value.copy(
             rangeMode = AnalyticsRangeMode.MONTH,
@@ -185,6 +184,7 @@ class AnalyticsViewModel(
     }
 
     fun dismissStatementTable() {
+        statementTableJob?.cancel()
         _uiState.value = _uiState.value.copy(statementTable = null)
     }
 
@@ -216,7 +216,9 @@ class AnalyticsViewModel(
                 ),
             ).collect { result ->
                 _uiState.value = _uiState.value.copy(
-                    dashboard = result.getOrNull(),
+                    dashboard = result.getOrNull() ?: current.dashboard?.takeIf {
+                        it.query.scope == current.scope && it.query.range == current.range
+                    },
                     isLoading = false,
                     error = result.exceptionOrNull()?.message,
                 )

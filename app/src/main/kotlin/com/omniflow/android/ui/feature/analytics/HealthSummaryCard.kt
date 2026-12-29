@@ -1,24 +1,19 @@
 package com.omniflow.android.ui.feature.analytics
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.foundation.clickable
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.asRmb
@@ -39,7 +34,7 @@ fun HealthSummaryCard(
     val rate = healthSummary.savingsRatePercentage
 
     val rateLabel = if (rate != null) {
-        val formatted = String.format(Locale.US, "%.1f", rate)
+        val formatted = String.format(Locale.US, "%.1f", kotlin.math.abs(rate))
         if (rate >= 0.0) "结余率 $formatted%" else "超支 $formatted%"
     } else {
         "结余率 --"
@@ -52,13 +47,13 @@ fun HealthSummaryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(
                     text = "净结余",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
+                AutoSizeAmount(
                     text = healthSummary.netSavings.asRmb(),
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontWeight = FontWeight.Bold,
@@ -89,97 +84,12 @@ fun HealthSummaryCard(
         }
 
         // Sub-indicators: Total Income | Total Expense | Daily Average
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Total Income
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(OmniShapeTokens.small)
-                    .clickable(enabled = onSummaryClick != null) {
-                        onSummaryClick?.invoke(TransactionType.INCOME)
-                    }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "总收入",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = healthSummary.income.asRmb(),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = incomeColor(),
-                )
-            }
-
-            VerticalDivider(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            // Total Expense
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(OmniShapeTokens.small)
-                    .clickable(enabled = onSummaryClick != null) {
-                        onSummaryClick?.invoke(TransactionType.EXPENSE)
-                    }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "总支出",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = healthSummary.expense.asRmb(),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-
-            VerticalDivider(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .padding(horizontal = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            )
-
-            // Daily Average
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "日均支出",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = healthSummary.dailyAverageExpense.asRmb(),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            OmniMetric("总收入", healthSummary.income.asRmb(), Modifier.weight(1f), incomeColor(),
+                onClick = onSummaryClick?.let { { it(TransactionType.INCOME) } })
+            OmniMetric("总支出", healthSummary.expense.asRmb(), Modifier.weight(1f), expenseColor(),
+                onClick = onSummaryClick?.let { { it(TransactionType.EXPENSE) } })
+            OmniMetric("日均支出", healthSummary.dailyAverageExpense.asRmb(), Modifier.weight(1f))
         }
     }
 }

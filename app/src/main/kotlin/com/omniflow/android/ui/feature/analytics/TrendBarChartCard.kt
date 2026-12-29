@@ -29,7 +29,6 @@ import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.ChartData
-import com.omniflow.core.domain.model.ChartPoint
 import com.omniflow.core.domain.model.TimeGranularity
 import kotlinx.datetime.toLocalDateTime
 
@@ -39,7 +38,7 @@ fun TrendBarChartCard(
     rangeMode: AnalyticsRangeMode,
     modifier: Modifier = Modifier,
     onViewStatementTable: (() -> Unit)? = null,
-    onPointClick: ((ChartPoint) -> Unit)? = null,
+    onPointClick: (Int) -> Unit,
 ) {
     var selectedPointId by remember(trendData, rangeMode) { mutableStateOf<String?>(null) }
 
@@ -109,12 +108,7 @@ fun TrendBarChartCard(
             onPointSelect = { point ->
                 selectedPointId = point?.id
             },
-            onTooltipClick = { barPoint ->
-                val index = barPoint.id.toIntOrNull()
-                if (index != null && index in trendData.points.indices) {
-                    onPointClick?.invoke(trendData.points[index])
-                }
-            },
+            onTooltipClick = { onPointClick(it.id.toInt()) },
         )
     }
 }

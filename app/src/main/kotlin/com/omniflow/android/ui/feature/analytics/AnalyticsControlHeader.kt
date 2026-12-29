@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.material3.Surface
 import androidx.compose.animation.AnimatedVisibility
 import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
@@ -16,8 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Today
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -71,15 +70,10 @@ fun AnalyticsControlHeader(
         )
 
         // Main Header Container: Segmented buttons + Stepper
-        ElevatedCard(
+        Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = OmniShapeTokens.card,
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-            elevation = CardDefaults.elevatedCardElevation(
-                defaultElevation = 0.5.dp,
-            ),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Column(
                 modifier = Modifier

@@ -2,6 +2,13 @@
 
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.readableContentWidth
-import com.omniflow.core.domain.model.ChartPoint
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.TransactionDetailQuery
@@ -37,7 +43,7 @@ fun AnalyticsScreen(
     onSummaryClick: (TransactionDetailQuery) -> Unit,
     onViewStatementTable: (Int) -> Unit,
     onDismissStatementTable: () -> Unit,
-    onPointClick: ((ChartPoint) -> Unit)? = null,
+    onStatementMonth: (Int, Int) -> Unit,
     onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -82,10 +88,12 @@ fun AnalyticsScreen(
             .fillMaxHeight()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {
         // 1. A1: Control Header (Ledger Scope Pill + Compact Date Range Controller)
-        item {
+        stickyHeader(key = "controls") {
             AnalyticsControlHeader(
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface),
                 scope = state.scope,
                 ledgers = state.ledgers,
                 rangeMode = state.rangeMode,
@@ -98,16 +106,26 @@ fun AnalyticsScreen(
             )
         }
 
-        if (dashboard != null) {
+        if (state.isLoading) {
+            item("progress") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        }
+        state.error?.let { error ->
+            item("error") {
+                TextButton(onClick = onRetry) { Text(error, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        if (dashboard != null && dashboard.query.scope == state.scope && dashboard.query.range == state.range) {
             // 2. A2: Hero Insight Card
-            item {
+            item("FinancialInsightCard") {
                 FinancialInsightCard(
                     insight = dashboard.insight,
+                    onClick = dashboard.insight.transactionId?.let { id -> { onTransactionClick(id) } }
+                        ?: dashboard.insight.categoryId?.let { id -> { onCategoryClick(id) } },
                 )
             }
 
             // 3. A3: Health Summary Card
-            item {
+            item("HealthSummaryCard") {
                 HealthSummaryCard(
                     healthSummary = dashboard.healthSummary,
                     onSummaryClick = { type ->
@@ -117,19 +135,21 @@ fun AnalyticsScreen(
             }
 
             // 4. A4: Trend Bar Chart Card (Adaptive Side-by-side with Tooltip)
-            item {
+            item("TrendBarChartCard") {
                 TrendBarChartCard(
                     trendData = dashboard.trend,
                     rangeMode = state.rangeMode,
                     onViewStatementTable = {
                         onViewStatementTable(dashboard.yearStatement.year)
                     },
-                    onPointClick = onPointClick,
+                    onPointClick = { index ->
+                        onSummaryClick(TransactionDetailQuery(dashboard.query.scope, dashboard.trend.pointRange(index)))
+                    },
                 )
             }
 
             // 5. A5: Category Expense Diff Card (Horizontal Diverging Bars)
-            item {
+            item("CategoryDiffCard") {
                 CategoryDiffCard(
                     categoryDiffs = dashboard.categoryDiffs,
                     currentSummary = dashboard.summary,
@@ -139,7 +159,7 @@ fun AnalyticsScreen(
             }
 
             // 6. A6: Category Share Card (Donut + ListItem Breakdown)
-            item {
+            item("CategoryShareCard") {
                 CategoryShareCard(
                     categoryBreakdowns = dashboard.categoryBreakdowns,
                     selectedType = state.categoryShareType,
@@ -149,7 +169,7 @@ fun AnalyticsScreen(
             }
 
             // 7. A7: Top Expenses Ranking Card
-            item {
+            item("TopExpensesCard") {
                 TopExpensesCard(
                     rankingItems = dashboard.ranking,
                     selectedType = state.rankingType,
@@ -165,6 +185,7 @@ fun AnalyticsScreen(
         StatementTableSheet(
             table = table,
             onYearChange = onViewStatementTable,
+            onMonthClick = { month -> onStatementMonth(table.year, month) },
             onDismiss = onDismissStatementTable,
         )
     }

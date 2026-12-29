@@ -202,6 +202,7 @@ fun OmniFlowApp(
         pageCount = { MainDestination.entries.size },
     )
     val destination = MainDestination.entries[pagerState.targetPage]
+    var hideAssetAmounts by rememberSaveable { mutableStateOf(false) }
     var showTransactionEditor by rememberSaveable { mutableStateOf(false) }
     val editorSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -392,6 +393,7 @@ fun OmniFlowApp(
                     onSummaryClick = openRangeDetail,
                     onViewStatementTable = analyticsViewModel::loadStatementTable,
                     onDismissStatementTable = analyticsViewModel::dismissStatementTable,
+                    onStatementMonth = analyticsViewModel::selectMonth,
                     onRetry = analyticsViewModel::retry,
                     modifier = Modifier.padding(padding),
                 )
@@ -439,6 +441,8 @@ fun OmniFlowApp(
                     onOpenAccount = { navigationState.navigate(OmniRoute.AccountDetail(it)) },
                     onOpenCategory = { navigationState.navigate(OmniRoute.CategoryDetail(it)) },
                     accountViewModel = accountViewModel,
+                    hideAmount = hideAssetAmounts,
+                    onToggleAmount = { hideAssetAmounts = !hideAssetAmounts },
                     ledgerViewModel = ledgerViewModel,
                     modifier = Modifier.padding(padding),
                 )
@@ -452,6 +456,8 @@ fun OmniFlowApp(
                 is OmniRoute.AccountDetail -> AccountDetailScreen(
                     accountId = key.id,
                     viewModel = accountViewModel,
+                    hideAmount = hideAssetAmounts,
+                    onToggleAmount = { hideAssetAmounts = !hideAssetAmounts },
                     onBack = { navigationState.goBack() },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
                     onSeeAll = {
