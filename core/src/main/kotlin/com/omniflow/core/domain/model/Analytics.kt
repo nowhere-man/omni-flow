@@ -160,7 +160,10 @@ data class StatementTable(
     val year: Int,
     val months: List<StatementMonth>,
     val total: TransactionSummary,
-)
+) {
+    fun monthDetail(scope: LedgerScope, month: Int, type: TransactionType?): TransactionDetailQuery =
+        TransactionDetailQuery(scope, DateRange.ofMonth(year, month), type)
+}
 
 data class AnalyticsDashboardState(
     val query: AnalyticsQuery,

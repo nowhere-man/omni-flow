@@ -5,25 +5,77 @@ import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.data.usecase.SqlDelightSearchTransactionsUseCase
 import com.omniflow.core.domain.model.AnalyticsQuery
 import com.omniflow.core.domain.model.AppTimeZone
+import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TimeGranularity
 import com.omniflow.core.domain.model.TransactionSearchQuery
+import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.categoryTargets
+import com.omniflow.core.domain.model.searchCategories
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
-import kotlin.math.abs
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class SqlDelightSearchAnalyticsTest {
+    @Test
+    fun categoryPickerKeepsPathsAndDirectionsWhenChangingScope() {
+        val parent = Category("a", "one", null, "示例", null, TransactionType.INCOME)
+        val other = parent.copy(id = "b", ledgerId = "two")
+        val child = other.copy(id = "c", parentId = "b", name = "明细")
+        val expense = other.copy(id = "d", type = TransactionType.EXPENSE)
+        val available = listOf(parent, other, child, expense).searchCategories()
+        assertEquals(listOf(parent, expense, child.copy(parentId = parent.id)), available)
+
+        val query = TransactionSearchQuery(scope = LedgerScope.Single("two"), tagNames = setOf("标签"))
+            .withCategory(other, child)
+        assertEquals("c", query.secondaryCategoryId)
+        val all = query.withScope(LedgerScope.All)
+        assertEquals(query.copy(scope = LedgerScope.All, primaryCategoryId = null, secondaryCategoryId = null), all)
+        assertEquals(all, all.withType(TransactionType.INCOME).withType(null))
+        assertEquals(
+            TransactionSearchQuery(type = TransactionType.EXPENSE, tagNames = setOf("标签")),
+            all.withType(TransactionType.EXPENSE),
+        )
+    }
+
+    @Test
+    fun pickerMatchesExactPathAcrossLedgersAndBatchTargetsStaySeparate() = runBlocking {
+        val db = createJvmDatabase()
+        db.accountQueries.insertAccount("account", "样例", "CASH", "banknote", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        for (ledger in listOf("one", "two")) {
+            db.ledgerQueries.insertLedger(ledger, ledger, null, 1, 1)
+            for (type in TransactionType.entries) {
+                val id = "$ledger-$type"
+                db.categoryQueries.insertCategory(id, ledger, null, "示例", "folder", type.name, 1, 1)
+                db.categoryQueries.insertCategory("$id-child", ledger, id, "分类", null, type.name, 2, 1)
+                db.categoryQueries.insertCategory("$id-other", ledger, id, "分类二", null, type.name, 3, 1)
+                insert(db, id, "$id-child", 100, type.name, 1000, "", false, ledger)
+                insert(db, "$id-extra", "$id-other", 100, type.name, 2000, "", false, ledger)
+            }
+        }
+        val search = SqlDelightSearchTransactionsUseCase(db)
+        val query = TransactionSearchQuery(primaryCategoryText = "示例", secondaryCategoryText = "分类")
+        val all = search(query).getOrThrow().items.map { it.transaction }
+        assertEquals(8, all.size)
+        val targets = all.categoryTargets()
+        assertEquals(setOf("one", "two"), targets.keys)
+        for (type in TransactionType.entries) {
+            assertEquals(setOf("one-$type", "one-$type-extra"), targets.getValue("one").getValue(type).toSet())
+            val picked = search(query.copy(categoryType = type)).getOrThrow()
+            assertEquals(setOf("one-$type", "two-$type"), picked.items.map { it.transaction.id }.toSet())
+        }
+    }
+
     @Test
     fun searchAndAnalyticsUseDocumentedFiltersAndExclusions() = runBlocking {
         val database = createJvmDatabase()

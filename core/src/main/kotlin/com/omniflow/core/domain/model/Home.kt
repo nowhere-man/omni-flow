@@ -8,7 +8,16 @@ import kotlinx.datetime.toLocalDateTime
 data class HomeQuery(
     val scope: LedgerScope,
     val month: DateRange,
-)
+) {
+    fun withPreferences(preferences: AppPreferences, today: LocalDate): HomeQuery {
+        val range = if (month.startLocalDate().dayOfMonth == preferences.monthStartDay) {
+            month
+        } else {
+            DateRange.ofBillingMonth(today, preferences.monthStartDay)
+        }
+        return HomeQuery(preferences.homeLedgerScope, range)
+    }
+}
 
 data class TransactionDetailQuery(
     val scope: LedgerScope,
@@ -88,6 +97,11 @@ fun Money.calendarAmountText(): String {
     val absoluteMinor = kotlin.math.abs(minor)
     val prefix = if (minor < 0) "-" else ""
     if (absoluteMinor <= 100_000) return "$prefix${absoluteMinor / 100}"
+    if (absoluteMinor >= 10_000_000_000L) {
+        val tenths = absoluteMinor / 1_000_000_000
+        return "$prefix${tenths / 10}.${tenths % 10}亿"
+    }
+    if (absoluteMinor >= 1_000_000_000) return "$prefix${absoluteMinor / 1_000_000}万"
     val tenths = absoluteMinor / 10_000
     return "$prefix${tenths / 10}.${tenths % 10}k"
 }
@@ -129,3 +143,8 @@ data class TransactionDetailState(
     val summary: TransactionSummary,
     val items: List<TransactionListItem>,
 )
+
+fun List<TransactionListItem>.categoryTargets(): Map<LedgerId, Map<TransactionType, List<TransactionId>>> =
+    groupBy(TransactionListItem::ledgerId).mapValues { (_, items) ->
+        items.groupBy(TransactionListItem::type, TransactionListItem::id)
+    }

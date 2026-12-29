@@ -37,7 +37,7 @@ class SqlDelightSearchTransactionsUseCase(
                 start_inclusive = range.startInclusive.toEpochMilliseconds(),
                 end_exclusive = range.endExclusive.toEpochMilliseconds(),
                 ledger_filter = query.scope.ledgerIdOrNull(),
-                type_filter = query.type?.name,
+                type_filter = (query.type ?: query.categoryType)?.name,
                 account_filter = query.accountId,
                 min_amount = minAmount,
                 max_amount = maxAmount,
@@ -60,10 +60,13 @@ class SqlDelightSearchTransactionsUseCase(
         val transaction = item.transaction
         if (query.tagId != null && item.tags.none { it.id == query.tagId }) return false
         if (query.tagNames.isNotEmpty() && item.tags.none { tag -> query.tagNames.contains(tag.name) }) return false
-        if (!contains(transaction.primaryCategoryName, query.primaryCategoryText)) return false
+        fun matchesCategory(name: String, filter: String): Boolean =
+            if (query.categoryType == null) contains(name, filter) else name == filter
+
+        if (!matchesCategory(transaction.primaryCategoryName, query.primaryCategoryText)) return false
         if (query.secondaryCategoryText.isNotBlank() && (
                 transaction.categoryId == item.primaryCategoryId ||
-                    !contains(transaction.categoryName, query.secondaryCategoryText)
+                    !matchesCategory(transaction.categoryName, query.secondaryCategoryText)
             )) return false
         if (query.tagText.isNotBlank() && item.tags.none { contains(it.name, query.tagText) }) return false
         if (!contains(transaction.note.orEmpty(), query.noteText)) return false

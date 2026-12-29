@@ -23,6 +23,7 @@ data class TransactionSearchQuery(
     val tagText: String = "",
     val noteText: String = "",
     val type: TransactionType? = null,
+    val categoryType: TransactionType? = null,
     val primaryCategoryId: CategoryId? = null,
     val secondaryCategoryId: CategoryId? = null,
     val tagId: TagId? = null,
@@ -31,6 +32,24 @@ data class TransactionSearchQuery(
     val amount: AmountFilter = AmountFilter(),
     val dateRange: DateRange? = null,
 ) {
+    fun withScope(scope: LedgerScope): TransactionSearchQuery {
+        if (scope == this.scope) return this
+        return copy(scope = scope, primaryCategoryId = null, secondaryCategoryId = null, tagId = null)
+    }
+
+    fun withType(type: TransactionType?): TransactionSearchQuery {
+        val query = copy(type = type)
+        return if (type != null && categoryType != null && categoryType != type) query.withCategory(null) else query
+    }
+
+    fun withCategory(primary: Category?, secondary: Category? = null): TransactionSearchQuery = copy(
+        primaryCategoryText = primary?.name.orEmpty(),
+        secondaryCategoryText = secondary?.name.orEmpty(),
+        primaryCategoryId = primary?.id.takeIf { scope is LedgerScope.Single },
+        secondaryCategoryId = secondary?.id.takeIf { scope is LedgerScope.Single },
+        categoryType = primary?.type,
+    )
+
     val hasFilters: Boolean
         get() = scope is LedgerScope.Single || keyword.isNotBlank() || primaryCategoryText.isNotBlank() ||
             secondaryCategoryText.isNotBlank() || tagText.isNotBlank() || noteText.isNotBlank() ||
@@ -55,3 +74,16 @@ data class SearchResult(
     val items: List<SearchTransactionItem>,
     val summary: TransactionSummary,
 )
+
+/** 全账本按分类路径合并，同名一级分类下各账本的子项都可选。 */
+fun List<Category>.searchCategories(): List<Category> {
+    val parents = filter { it.parentId == null }
+    val unique = parents.distinctBy { it.type to it.name }
+    val ids = unique.associate { (it.type to it.name) to it.id }
+    val parentIds = parents.associate { it.id to ids.getValue(it.type to it.name) }
+    val children = mapNotNull { child ->
+        val id = parentIds[child.parentId] ?: return@mapNotNull null
+        child.copy(parentId = id)
+    }
+    return unique + children.distinctBy { it.parentId to it.name }
+}
