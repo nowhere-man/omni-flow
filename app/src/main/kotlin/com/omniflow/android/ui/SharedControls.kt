@@ -1,9 +1,11 @@
 package com.omniflow.android.ui
 
+import androidx.compose.foundation.layout.heightIn
+import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -39,10 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import com.omniflow.android.ui.designsystem.tokens.OmniColorTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +72,7 @@ internal fun LedgerScopePill(
     Box(modifier) {
         Surface(
             onClick = { showPicker = true },
+            modifier = Modifier.heightIn(min = 48.dp),
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
@@ -82,7 +82,7 @@ internal fun LedgerScopePill(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Default.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -155,13 +155,6 @@ internal fun RangeStepper(
     }
 }
 
-/**
- * 三张汇总卡：总支出 / 总收入 / 总结余。首页和统计页共用，
- * 统计页原来那张「收支汇总」卡是同一份信息的第二种排版，删掉换成这里。
- *
- * 金额只保留整数、不带货币符号：一行三张卡各占三分之一屏宽，
- * `¥` 和 `.00` 会先把五位数以上的金额挤成省略号。
- */
 @Composable
 internal fun SummaryCardRow(
     expense: Money,
@@ -175,17 +168,28 @@ internal fun SummaryCardRow(
     val texts = listOf(expense, income, net).map(Money::asWholeAmount)
     // 字号按最长的那个数算，三张卡共用：各算各的会让并排的三个数字大小不一
     val style = OmniTypographyTokens.amountCard(texts.maxOf(String::length))
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SummaryCard("总支出", texts[0], style, expenseColor(), onExpense, Modifier.weight(1f))
-        SummaryCard("总收入", texts[1], style, incomeColor(), onIncome, Modifier.weight(1f))
-        SummaryCard(
-            "总结余",
-            texts[2],
-            style,
-            if (net.minor >= 0) incomeColor() else expenseColor(),
-            onNet,
-            Modifier.weight(1f),
-        )
+    Surface(modifier.fillMaxWidth(), shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SummaryCard("总支出", texts[0], style, expenseColor(), onExpense, Modifier.weight(1f))
+                SummaryCard("总收入", texts[1], style, incomeColor(), onIncome, Modifier.weight(1f))
+                SummaryCard(
+                    "总结余",
+                    texts[2],
+                    style,
+                    if (net.minor >= 0) incomeColor() else expenseColor(),
+                    onNet,
+                    Modifier.weight(1f),
+                )
+            }
+            OmniSegmentBar(
+                segments = listOf(
+                    OmniBarSegment("expense", expense.minor.toFloat(), expenseColor()),
+                    OmniBarSegment("income", income.minor.toFloat(), incomeColor()),
+                ),
+                height = 8.dp,
+            )
+        }
     }
 }
 
@@ -201,7 +205,7 @@ private fun SummaryCard(
     Surface(
         modifier = modifier,
         shape = OmniShapeTokens.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         onClick = onClick ?: {},
         enabled = onClick != null,
     ) {
@@ -238,22 +242,11 @@ internal fun ImportSourceIcon(format: ImportFormat, modifier: Modifier = Modifie
         ImportFormat.BOC -> R.drawable.brand_boc
         ImportFormat.CMB -> R.drawable.brand_cmb
     }
-    val shape = OmniShapeTokens.small
-    if (drawable != null) {
-        Image(
-            painter = painterResource(drawable),
-            contentDescription = null,
-            modifier = modifier.clip(shape),
-        )
-        return
-    }
-    val (background, content) = when (format) {
-        ImportFormat.MEITUAN -> OmniColorTokens.ImportMeituanContainer to OmniColorTokens.ImportMeituanContent
-        else -> OmniColorTokens.ImportDefaultContainer to OmniColorTokens.ImportDefaultContent
-    }
-    Box(modifier.clip(shape).background(background), contentAlignment = Alignment.Center) {
-        Text(format.label.take(1), color = content, style = OmniTypographyTokens.titleRow, fontWeight = FontWeight.Bold)
-    }
+    Image(
+        painter = painterResource(drawable),
+        contentDescription = null,
+        modifier = modifier.clip(OmniShapeTokens.small),
+    )
 }
 
 internal val ImportFormat.label: String
@@ -324,29 +317,6 @@ internal fun OmniTextField(
         ),
         modifier = modifier.fillMaxWidth(),
     )
-}
-
-@Composable
-internal fun ExportDateButton(
-    label: String,
-    date: kotlinx.datetime.LocalDate,
-    modifier: Modifier = Modifier,
-    onDate: (kotlinx.datetime.LocalDate) -> Unit,
-) {
-    var showDialog by remember { mutableStateOf(false) }
-    OutlinedButton(
-        onClick = { showDialog = true },
-        modifier = modifier,
-        shape = OmniShapeTokens.outlinedButton,
-    ) { Text("$label ${date.monthNumber}/${date.dayOfMonth}") }
-
-    if (showDialog) {
-        com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog(
-            initialDate = date,
-            onDateSelected = onDate,
-            onDismissRequest = { showDialog = false },
-        )
-    }
 }
 
 internal fun exportRange(first: kotlinx.datetime.LocalDate, second: kotlinx.datetime.LocalDate): com.omniflow.core.domain.model.DateRange =

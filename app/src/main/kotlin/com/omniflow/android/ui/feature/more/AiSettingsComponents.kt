@@ -1,7 +1,10 @@
 package com.omniflow.android.ui.feature.more
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Color
+import android.net.Uri
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +22,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.AiCategoryAdapter
@@ -62,9 +63,7 @@ internal fun AiProviderCard(
     Surface(
         onClick = onSelect,
         modifier = modifier.fillMaxWidth(),
-        shape = OmniShapeTokens.medium,
-        color = if (selected) aiColors.container.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        color = if (selected) aiColors.container else Color.Transparent,
     ) {
         Row(
             modifier = Modifier
@@ -79,16 +78,17 @@ internal fun AiProviderCard(
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(22.dp),
             )
-            Text(
-                text = provider.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(provider.name, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(provider.model, Uri.parse(provider.baseUrl).host).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Default.Edit,
                     contentDescription = "编辑",
@@ -96,7 +96,7 @@ internal fun AiProviderCard(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Default.DeleteOutline,
                     contentDescription = "移除",
@@ -127,7 +127,7 @@ internal fun AiProviderEditSheet(
     var testMessage by remember { mutableStateOf<String?>(null) }
 
     val draft = AiProviderProfile(
-        id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+        id = remember(initial) { initial?.id ?: java.util.UUID.randomUUID().toString() },
         name = name.trim(),
         baseUrl = baseUrl.trim(),
         apiKey = apiKey,
@@ -138,8 +138,8 @@ internal fun AiProviderEditSheet(
     OmniSheetScaffold(
         title = if (initial == null) "新增模型配置" else "编辑模型配置",
         onDismiss = onDismiss,
-        cancelText = "取消",
-        onCancel = onDismiss,
+        onSave = { onSave(draft) },
+        saveEnabled = canSave,
     ) {
         Column(
             modifier = Modifier
@@ -157,6 +157,7 @@ internal fun AiProviderEditSheet(
 
             OmniTextField(
                 value = baseUrl,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                 onValueChange = { baseUrl = it; testMessage = null },
                 label = "Base URL",
                 placeholder = "https://api.example.com/v1",
@@ -165,6 +166,7 @@ internal fun AiProviderEditSheet(
 
             OmniTextField(
                 value = apiKey,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 onValueChange = { apiKey = it; testMessage = null },
                 label = "API Key",
                 placeholder = "sk-...",
@@ -174,6 +176,7 @@ internal fun AiProviderEditSheet(
 
             OmniTextField(
                 value = model,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
                 onValueChange = { model = it; testMessage = null },
                 label = "Model",
                 placeholder = "输入模型名称",
@@ -216,20 +219,9 @@ internal fun AiProviderEditSheet(
                     shape = OmniShapeTokens.button,
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp),
+                        .height(48.dp),
                 ) {
                     Text(if (testing) "测试中…" else "测试连接")
-                }
-
-                Button(
-                    onClick = { onSave(draft) },
-                    enabled = canSave,
-                    shape = OmniShapeTokens.button,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp),
-                ) {
-                    Text("保存")
                 }
             }
         }

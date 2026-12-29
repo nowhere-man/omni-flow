@@ -1,5 +1,17 @@
 package com.omniflow.android.ui.feature.home
 
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.plus
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +32,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,7 +60,13 @@ internal fun CalendarMonth(
     weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
 ) {
     val totals = remember(summaries) { summaries.associateBy(CalendarDaySummary::date) }
-    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val today by produceState(Clock.System.now().toLocalDateTime(AppTimeZone).date) {
+        while (true) {
+            val now = Clock.System.now()
+            value = now.toLocalDateTime(AppTimeZone).date
+            delay((value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(AppTimeZone) - now).inWholeMilliseconds + 1)
+        }
+    }
     val first = JavaLocalDate.of(month.year, month.monthNumber, 1)
     val leading = when (weekStartDay) {
         WeekStartDay.MONDAY -> first.dayOfWeek.value - 1
@@ -112,16 +128,17 @@ private fun CalendarCell(
     }
     Column(
         modifier = modifier
-            .height(CalendarCellHeight)
-            .clip(RoundedCornerShape(6.dp))
-            .clearAndSetSemantics { contentDescription = cellDescription }
-            .clickable { onDateSelected(date) }
+            .heightIn(min = CalendarCellHeight)
+            .clip(OmniShapeTokens.small)
+            .background(if (summary != null) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+            .clickable(enabled = summary != null) { onDateSelected(date) }
+            .semantics { contentDescription = cellDescription }
             .padding(vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
+                .sizeIn(minWidth = 26.dp, minHeight = 26.dp)
                 .background(
                     if (isToday) MaterialTheme.colorScheme.primary else Color.Transparent,
                     CircleShape,
@@ -147,12 +164,12 @@ private fun CalendarCell(
 
 @Composable
 private fun CalendarAmount(text: String, color: Color) {
-    Text(
+    BasicText(
         text,
-        color = color,
+        autoSize = TextAutoSize.StepBased(7.sp, 10.sp),
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Clip,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall.copy(color = color, fontSize = 10.sp, lineHeight = 12.sp),
     )
 }

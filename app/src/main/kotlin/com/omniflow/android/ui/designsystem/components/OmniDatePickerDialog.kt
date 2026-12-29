@@ -1,5 +1,11 @@
 package com.omniflow.android.ui.designsystem.components
 
+import com.omniflow.core.domain.model.AppTimeZone
+import com.omniflow.core.domain.model.DateRange
+import androidx.compose.ui.Modifier
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +33,8 @@ fun OmniDatePickerDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
+                shape = OmniShapeTokens.textButton,
+                enabled = datePickerState.selectedDateMillis != null,
                 onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         onDateSelected(millis.toLocalDateFromUtcMillis())
@@ -38,7 +46,7 @@ fun OmniDatePickerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(onClick = onDismissRequest, shape = OmniShapeTokens.textButton) {
                 Text(dismissText)
             }
         },
@@ -61,4 +69,39 @@ private fun Long.toLocalDateFromUtcMillis(): LocalDate {
         .atZone(java.time.ZoneOffset.UTC)
         .toLocalDate()
     return LocalDate(javaDate.year, javaDate.monthValue, javaDate.dayOfMonth)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OmniDateRangeDialog(
+    range: DateRange?,
+    onSelected: (DateRange) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = range?.startLocalDate(AppTimeZone)?.toUtcEpochMillis(),
+        initialSelectedEndDateMillis = range?.endLocalDateInclusive(AppTimeZone)?.toUtcEpochMillis(),
+    )
+    val start = state.selectedStartDateMillis?.toLocalDateFromUtcMillis()
+    val end = state.selectedEndDateMillis?.toLocalDateFromUtcMillis()
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = start != null && end != null && end >= start,
+                onClick = {
+                    if (start != null && end != null && end >= start) {
+                        onSelected(DateRange.ofClosedDates(start, end, AppTimeZone))
+                        onDismiss()
+                    }
+                },
+                shape = OmniShapeTokens.textButton,
+            ) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shape = OmniShapeTokens.textButton) { Text("取消") }
+        },
+    ) {
+        DateRangePicker(state = state, modifier = Modifier.weight(1f))
+    }
 }

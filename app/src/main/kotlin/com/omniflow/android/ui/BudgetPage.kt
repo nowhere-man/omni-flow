@@ -1,10 +1,13 @@
 package com.omniflow.android.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.Icons
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,15 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +47,8 @@ import com.omniflow.core.domain.model.calculateDailyAllowance
 import kotlinx.datetime.Clock
 import kotlinx.datetime.toLocalDateTime
 
+internal enum class NewBudget { OVERALL, CATEGORY }
+
 @Composable
 internal fun BudgetPage(
     state: MoreUiState,
@@ -55,7 +57,7 @@ internal fun BudgetPage(
     modifier: Modifier = Modifier,
 ) {
     var editing by remember { mutableStateOf<BudgetProgress?>(null) }
-    var creating by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf<NewBudget?>(null) }
     var confirmDelete by remember { mutableStateOf<BudgetProgress?>(null) }
 
     val overall = state.budgets.firstOrNull { it.budget.isOverall }
@@ -96,7 +98,7 @@ internal fun BudgetPage(
                             status = "未设置总预算",
                             value = "",
                             actionLabel = "设置总预算",
-                            onAction = { creating = true },
+                            onAction = { creating = NewBudget.OVERALL },
                             modifier = Modifier.padding(top = 16.dp),
                         )
                     } else {
@@ -125,49 +127,42 @@ internal fun BudgetPage(
                     }
                 }
 
-                if (overall != null) {
-                    item(key = "dashed_add_category_budget") {
-                        OmniDashedAddCard(label = "新增分类预算", onClick = { creating = true })
-                    }
+                item(key = "dashed_add_category_budget") {
+                    OmniDashedAddCard(label = "新增分类预算", onClick = { creating = NewBudget.CATEGORY })
                 }
             }
         }
     }
 
-    if (creating || editing != null) {
+    if (creating != null || editing != null) {
         BudgetEditSheet(
             editing = editing,
             categories = state.categories.filter { it.parentId == null && it.type == TransactionType.EXPENSE },
             usedCategoryIds = state.budgets.mapNotNullTo(mutableSetOf()) { it.budget.categoryId },
-            hasOverall = overall != null,
-            onDismiss = { creating = false; editing = null },
+            creatingCategory = creating == NewBudget.CATEGORY,
+            onDismiss = { creating = null; editing = null },
             onDelete = editing?.let { target ->
                 {
-                    editing = null
                     confirmDelete = target
                 }
             },
         ) { categoryId, amount ->
             viewModel.saveBudget(editing?.budget?.id, categoryId, amount)
-            creating = false
+            creating = null
             editing = null
         }
     }
 
     confirmDelete?.let { progress ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("删除「${progress.name}」预算？") },
-            text = { Text("只删除预算设置，已记录的交易不受影响。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    viewModel.deleteBudget(progress.budget.id)
-                }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
+        OmniConfirmSheet(
+            title = "删除「${progress.name}」预算？",
+            message = "只删除预算设置，已记录的交易不受影响。",
+            onDismiss = { confirmDelete = null },
+            onConfirm = {
+                confirmDelete = null
+                editing = null
+                viewModel.deleteBudget(progress.budget.id)
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("取消") } },
         )
     }
 }
@@ -224,6 +219,7 @@ private fun BudgetHeroRingCard(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                Icon(Icons.Default.Edit, "编辑预算", Modifier.size(18.dp))
                 Surface(
                     shape = CircleShape,
                     color = ringColor.copy(alpha = 0.15f),
@@ -261,7 +257,7 @@ private fun BudgetHeroRingCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = progress.remaining.asRmb(),
+                        text = progress.remaining.asRmb().removePrefix("-"),
                         style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = if (progress.isOverspent) expenseColor() else MaterialTheme.colorScheme.onSurface,
@@ -291,11 +287,8 @@ private fun BudgetHeroRingCard(
 
             // 三列轻分割指标：已用 / 预算 / 本月剩余天数
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(OmniShapeTokens.medium)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f))
-                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BudgetMetricCell(
@@ -303,22 +296,10 @@ private fun BudgetHeroRingCard(
                     value = progress.spent.asRmb(),
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(24.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                )
                 BudgetMetricCell(
                     label = "月度预算",
                     value = progress.budget.amount.asRmb(),
                     modifier = Modifier.weight(1f),
-                )
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(24.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 )
                 BudgetMetricCell(
                     label = "剩余天数",
@@ -337,7 +318,8 @@ private fun BudgetMetricCell(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.clip(OmniShapeTokens.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

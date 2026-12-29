@@ -2,6 +2,11 @@
 
 package com.omniflow.android.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material3.FilterChip
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,7 +38,6 @@ import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.hourMinuteText
 
 /**
  * 分类详情独立页：概览 + 二级分类列表 + 最近明细 + 查看全部。
@@ -65,7 +67,8 @@ internal fun CategoryDetailScreen(
             )
         }
     val subcategories = moreState.categories.filter { it.parentId == state.entityId }
-    val recent = state.items
+    var selectedChild by remember(state.entityId) { mutableStateOf<String?>(null) }
+    val recent = state.items.filter { selectedChild == null || it.categoryId == selectedChild }
 
     OmniSubPageScaffold(
         title = category?.name ?: "分类详情",
@@ -113,16 +116,11 @@ internal fun CategoryDetailScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     subcategories.forEach { child ->
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        ) {
-                                            Text(
-                                                text = child.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            )
-                                        }
+                                        FilterChip(
+                                            selected = selectedChild == child.id,
+                                            onClick = { selectedChild = if (selectedChild == child.id) null else child.id },
+                                            label = { Text(child.name) },
+                                        )
                                     }
                                 }
                             }
@@ -131,7 +129,7 @@ internal fun CategoryDetailScreen(
 
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SummaryTile("支出", state.summary.expenseTotal, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                            SummaryTile("支出", state.summary.expenseTotal, expenseColor(), Modifier.weight(1f))
                             SummaryTile("收入", state.summary.incomeTotal, incomeColor(), Modifier.weight(1f))
                             SummaryTile(
                                 "结余",
@@ -160,22 +158,7 @@ internal fun CategoryDetailScreen(
                         }
                         else -> {
                             item {
-                                Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                    Column(Modifier.padding(horizontal = 12.dp)) {
-                                        recent.forEachIndexed { index, item ->
-                                            TransactionRow(
-                                                iconKey = item.categoryIconKey,
-                                                title = item.categoryDisplayName,
-                                                subtitle = item.note,
-                                                amount = item.amount,
-                                                type = item.type,
-                                                timeText = item.occurredAt.hourMinuteText(),
-                                                onClick = { onOpenTransaction(item.id) },
-                                            )
-                                            if (index != recent.lastIndex) HorizontalDivider()
-                                        }
-                                    }
-                                }
+                                RecentTransactions(recent, onOpenTransaction)
                             }
                             if (state.count > recent.size) {
                                 item {

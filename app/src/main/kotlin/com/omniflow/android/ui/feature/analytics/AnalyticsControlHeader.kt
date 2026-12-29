@@ -1,5 +1,7 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.animation.AnimatedVisibility
+import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
@@ -32,14 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
-import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.displayLabel
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.Ledger
 import com.omniflow.core.domain.model.LedgerScope
 import kotlinx.datetime.Clock
-import kotlinx.datetime.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,10 +54,7 @@ fun AnalyticsControlHeader(
     onCustomRangeSelected: (DateRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showStartPicker by remember { mutableStateOf(false) }
-    var showEndPicker by remember { mutableStateOf(false) }
-    var customStartDate by remember { mutableStateOf<LocalDate?>(null) }
-
+    var showRangePicker by remember { mutableStateOf(false) }
     val now = Clock.System.now()
     val showReset = rangeMode != AnalyticsRangeMode.CUSTOM &&
         (now < range.startInclusive || now >= range.endExclusive)
@@ -91,7 +87,6 @@ fun AnalyticsControlHeader(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // M3 SingleChoiceSegmentedButtonRow
                 val modes = AnalyticsRangeMode.entries
                 OmniChoiceRow(Modifier.fillMaxWidth()) {
                     modes.forEachIndexed { index, mode ->
@@ -122,8 +117,8 @@ fun AnalyticsControlHeader(
                             horizontalArrangement = Arrangement.Center,
                         ) {
                             FilledTonalButton(
-                                onClick = { showStartPicker = true },
-                                modifier = Modifier.height(40.dp),
+                                onClick = { showRangePicker = true },
+                                modifier = Modifier.height(48.dp),
                             ) {
                                 Text(
                                     text = range.displayLabel(rangeMode),
@@ -134,7 +129,7 @@ fun AnalyticsControlHeader(
                     } else {
                         IconButton(
                             onClick = { onShiftRange(-1) },
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ArrowBackIosNew,
@@ -151,10 +146,10 @@ fun AnalyticsControlHeader(
                                 text = range.displayLabel(rangeMode),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             )
-                            if (showReset) {
+                            AnimatedVisibility(visible = showReset) {
                                 IconButton(
                                     onClick = onResetRange,
-                                    modifier = Modifier.size(40.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Today,
@@ -168,7 +163,7 @@ fun AnalyticsControlHeader(
 
                         IconButton(
                             onClick = { onShiftRange(1) },
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
@@ -182,33 +177,8 @@ fun AnalyticsControlHeader(
         }
     }
 
-    if (showStartPicker) {
-        val initialStart = range.startLocalDate(AppTimeZone)
-        OmniDatePickerDialog(
-            initialDate = initialStart,
-            title = { Text("选择开始日期", modifier = Modifier.padding(16.dp)) },
-            onDateSelected = { start ->
-                customStartDate = start
-                showStartPicker = false
-                showEndPicker = true
-            },
-            onDismissRequest = { showStartPicker = false },
-        )
-    }
-
-    if (showEndPicker) {
-        val startDate = customStartDate ?: range.startLocalDate(AppTimeZone)
-        val initialEnd = range.endLocalDateInclusive(AppTimeZone)
-        OmniDatePickerDialog(
-            initialDate = initialEnd,
-            title = { Text("选择结束日期", modifier = Modifier.padding(16.dp)) },
-            onDateSelected = { end ->
-                showEndPicker = false
-                val newRange = DateRange.ofClosedDates(startDate, end, AppTimeZone)
-                onCustomRangeSelected(newRange)
-            },
-            onDismissRequest = { showEndPicker = false },
-        )
+    if (showRangePicker) {
+        OmniDateRangeDialog(range, onCustomRangeSelected, { showRangePicker = false })
     }
 }
 

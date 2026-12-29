@@ -1,10 +1,11 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import androidx.compose.animation.core.animateDpAsState
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +73,7 @@ fun PagedCategoryGrid(
     val perPage = columns * rowsPerPage
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
-    var width by remember { mutableIntStateOf(0) }
+    val hapticEnabled = LocalOmniHapticEnabled.current
     var ordered by remember { mutableStateOf(categories) }
     val currentCategories by rememberUpdatedState(categories)
     val currentOnReordered by rememberUpdatedState(onReordered)
@@ -92,6 +91,7 @@ fun PagedCategoryGrid(
     val pagerState = rememberPagerState(pageCount = { pageCount })
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = constraints.maxWidth
         val dotsHeight = if (pageCount > 1) 16.dp else 0.dp
         val cellHeight = ((maxHeight - dotsHeight) / rowsPerPage).coerceIn(MinCategoryCell, MaxCategoryCell)
         val cellHeightPx = with(density) { cellHeight.toPx() }
@@ -106,7 +106,7 @@ fun PagedCategoryGrid(
             ) { page ->
                 val pageItems = ordered.drop(page * perPage).take(perPage)
                 val pageRows = ceil(pageItems.size / columns.toFloat()).toInt().coerceAtLeast(1)
-                Box(Modifier.fillMaxSize().onSizeChanged { width = it.width }) {
+                Box(Modifier.fillMaxSize()) {
                     if (width > 0) {
                         val cellWidthPx = width.toFloat() / columns
                         val cellWidth = with(density) { cellWidthPx.toDp() }
@@ -138,6 +138,7 @@ fun PagedCategoryGrid(
                                         .graphicsLayer {
                                             scaleX = scale
                                             scaleY = scale
+                                            shape = OmniShapeTokens.medium
                                             shadowElevation = if (dragging) 4.dp.toPx() else 0f
                                         }
                                         .pointerInput(category.id, width, page) {
@@ -146,7 +147,7 @@ fun PagedCategoryGrid(
                                                     draggedId = category.id
                                                     dragOffset = Offset.Zero
                                                     changed = false
-                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDragCancel = {
                                                     ordered = currentCategories
@@ -189,7 +190,7 @@ fun PagedCategoryGrid(
                                                             (oldBase.y - newBase.y).toFloat(),
                                                         )
                                                         changed = true
-                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     }
                                                 },
                                             )
@@ -208,10 +209,11 @@ fun PagedCategoryGrid(
                 ) {
                     repeat(pageCount) { page ->
                         val active = pagerState.currentPage == page
+                        val dotWidth by animateDpAsState(if (active) 18.dp else 6.dp, spring(), label = "page")
                         Box(
                             Modifier
                                 .padding(horizontal = 3.dp)
-                                .size(if (active) 7.dp else 5.dp)
+                                .width(dotWidth).height(6.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (active) {
@@ -239,8 +241,7 @@ fun CategoryTile(
     Surface(
         modifier = modifier,
         shape = OmniShapeTokens.medium,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent,
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
         tonalElevation = if (dragging) 8.dp else 0.dp,
         onClick = onClick,
     ) {
@@ -258,14 +259,14 @@ fun CategoryTile(
                 Surface(
                     modifier = Modifier.size(36.dp),
                     shape = CircleShape,
-                    color = if (selected) MaterialTheme.colorScheme.surface else badgeColors.container,
+                    color = badgeColors.container,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = getCategoryIcon(category.iconKey),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = if (selected) MaterialTheme.colorScheme.primary else badgeColors.content,
+                            tint = badgeColors.content,
                         )
                     }
                 }

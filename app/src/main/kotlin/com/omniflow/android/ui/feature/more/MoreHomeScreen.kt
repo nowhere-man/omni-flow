@@ -59,7 +59,7 @@ fun MoreHomeScreen(
     val context = LocalContext.current
     var showProfileSheet by remember { mutableStateOf(false) }
     var avatarVersion by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val avatarBitmap = remember(avatarVersion) { loadAvatarBitmap(context) }
+    val avatarBitmap = rememberAvatar(avatarVersion)
     val versionName = remember(context) { resolveVersionName(context) }
 
     LazyColumn(

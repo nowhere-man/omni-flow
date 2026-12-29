@@ -1,7 +1,7 @@
 package com.omniflow.android.ui.feature.more
 
+import androidx.compose.ui.graphics.Shape
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -96,6 +96,7 @@ private fun SummaryMetricColumn(
 @Composable
 internal fun ExportPreviewRowItem(
     row: CsvExportPreviewRow,
+    shape: Shape,
     modifier: Modifier = Modifier,
 ) {
     val isIncome = row.type == TransactionType.INCOME
@@ -106,7 +107,7 @@ internal fun ExportPreviewRowItem(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = OmniShapeTokens.medium,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(

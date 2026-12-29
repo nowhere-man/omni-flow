@@ -1,5 +1,7 @@
 package com.omniflow.android.ui
 
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,7 +36,7 @@ internal fun BudgetEditSheet(
     editing: BudgetProgress?,
     categories: List<Category>,
     usedCategoryIds: Set<String>,
-    hasOverall: Boolean,
+    creatingCategory: Boolean,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onSave: (categoryId: String?, amount: Money) -> Unit,
@@ -46,10 +48,10 @@ internal fun BudgetEditSheet(
     val selectable = categories.filterNot { it.id in usedCategoryIds && it.id != categoryId }
 
     OmniSheetScaffold(
-        title = if (editing == null) "新增预算" else "编辑「${editing.name}」预算",
+        title = if (creatingCategory) "新增分类预算" else if (editing == null) "设置总预算" else "编辑「${editing.name}」预算",
         onDismiss = onDismiss,
         saveText = "保存",
-        saveEnabled = amountText.isNotBlank(),
+        saveEnabled = amountText.isNotBlank() && (!creatingCategory || categoryId != null),
         onSave = {
             val amount = amountText.toMoneyOrNull()
             if (amount == null || amount.minor <= 0) {
@@ -66,7 +68,7 @@ internal fun BudgetEditSheet(
                 .padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (editing == null) {
+            if (creatingCategory) {
                 Text("预算范围", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier
@@ -74,12 +76,6 @@ internal fun BudgetEditSheet(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
-                        selected = categoryId == null,
-                        onClick = { categoryId = null },
-                        label = { Text("账本总预算") },
-                        shape = OmniShapeTokens.mediumSmall,
-                    )
                     selectable.forEach { category ->
                         FilterChip(
                             selected = categoryId == category.id,
@@ -89,19 +85,14 @@ internal fun BudgetEditSheet(
                         )
                     }
                 }
-                if (hasOverall && categoryId == null) {
-                    Text(
-                        text = "总预算已存在，保存会覆盖原来的额度。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                if (selectable.isEmpty()) Text("暂无可用分类")
             }
 
             OmniTextField(
                 value = amountText,
                 onValueChange = { amountText = it; error = null },
                 label = "每月额度",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 isError = error != null,
                 supportingText = error,
             )

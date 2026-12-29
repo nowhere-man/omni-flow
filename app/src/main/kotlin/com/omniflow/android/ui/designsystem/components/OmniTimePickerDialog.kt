@@ -1,16 +1,23 @@
 package com.omniflow.android.ui.designsystem.components
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import kotlinx.datetime.LocalTime
 
 /**
@@ -33,10 +40,18 @@ fun OmniTimePickerDialog(
         is24Hour = is24Hour,
     )
 
-    AlertDialog(
+    var keyboard by remember { mutableStateOf(false) }
+    TimePickerDialog(
+        title = { Text("选择时间") },
+        modeToggleButton = {
+            IconButton(onClick = { keyboard = !keyboard }) {
+                if (keyboard) Icon(Icons.Default.Schedule, "表盘") else Icon(Icons.Default.Keyboard, "键盘")
+            }
+        },
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
+                shape = OmniShapeTokens.textButton,
                 onClick = {
                     onTimeSelected(LocalTime(timePickerState.hour, timePickerState.minute))
                     onDismissRequest()
@@ -46,17 +61,11 @@ fun OmniTimePickerDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismissRequest) {
+            TextButton(onClick = onDismissRequest, shape = OmniShapeTokens.textButton) {
                 Text(dismissText)
             }
         },
-        text = {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                TimePicker(state = timePickerState)
-            }
-        },
-    )
+    ) {
+        if (keyboard) TimeInput(state = timePickerState) else TimePicker(state = timePickerState)
+    }
 }

@@ -2,14 +2,27 @@
 
 package com.omniflow.android.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
+import com.omniflow.core.domain.model.AppTimeZone
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,7 +40,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +56,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -59,9 +70,8 @@ import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
-import com.omniflow.core.domain.model.hourMinuteText
 
-private val FieldHeight = 44.dp
+private val FieldHeight = 48.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -94,34 +104,66 @@ internal fun SearchScreen(
         }
     }
 
-    Box(modifier.readableContentWidth().fillMaxHeight()) {
-        Column(Modifier.fillMaxHeight()) {
-            Column(
-                Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Spacer(Modifier.height(8.dp))
-                KeywordField(state.query.keyword, onKeyword, onSearch = {
-                    focusManager.clearFocus()
-                    onSearch()
-                })
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun search() {
+        focusManager.clearFocus()
+        filtersExpanded = false
+        onSearch()
+        scope.launch { listState.scrollToItem(0) }
+    }
+    LaunchedEffect(state.error) {
+        if (state.error != null) filtersExpanded = true
+    }
+    val query = state.query
+    val filters = buildList<Pair<String, () -> Unit>> {
+        (query.scope as? LedgerScope.Single)?.let { ledger ->
+            state.ledgers.find { it.id == ledger.ledgerId }?.let { add(it.name to { onScope(LedgerScope.All) }) }
+        }
+        query.type?.let { add(it.label to { onType(null) }) }
+        state.accounts.find { it.id == query.accountId }?.let { add(it.name to { onAccount(null) }) }
+        if (query.primaryCategoryText.isNotBlank()) {
+            add(query.secondaryCategoryText.ifBlank { query.primaryCategoryText } to { onCategorySelected(null, null) })
+        }
+        query.tagNames.forEach { tag -> add("#$tag" to { onTagToggle(tag) }) }
+        if (query.noteText.isNotBlank()) add(query.noteText to { onNoteText("") })
+        if (state.minimumAmountText.isNotBlank() || state.maximumAmountText.isNotBlank()) {
+            add("¥${state.minimumAmountText} – ${state.maximumAmountText}" to { onAmount("", "") })
+        }
+        query.dateRange?.let { add(it.detailLabel() to { onDateRange(null) }) }
+    }
+    Box(modifier.readableContentWidth().fillMaxHeight().imePadding()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = if (selectionState.isActive) 172.dp else 16.dp),
+        ) {
+            item { KeywordField(query.keyword, onKeyword, ::search) }
+            stickyHeader {
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { filtersExpanded = !filtersExpanded },
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        if (filtersExpanded) "收起筛选" else "展开筛选",
-                        style = OmniTypographyTokens.caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Icon(
-                        if (filtersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    FilledTonalButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                        Text(if (filtersExpanded) "收起筛选" else "筛选 (${filters.size})")
+                        Icon(if (filtersExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                    }
+                    if (!filtersExpanded) {
+                        filters.forEach { (label, clear) ->
+                            InputChip(
+                                selected = true,
+                                onClick = { clear(); search() },
+                                label = { Text(label, maxLines = 1) },
+                                trailingIcon = { Icon(Icons.Default.Close, "清除", Modifier.size(16.dp)) },
+                            )
+                        }
+                    }
                 }
-                if (filtersExpanded) {
+            }
+            if (filtersExpanded) {
+                item {
                     SearchFilterPanel(
                         state = state,
                         onScope = onScope,
@@ -134,114 +176,51 @@ internal fun SearchScreen(
                         onDateRange = onDateRange,
                     )
                 }
-                // 两个动作永远露在外面：收起筛选之后也要能改关键词再搜一次
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(
-                        onClick = onClear,
+                        onClick = { onClear(); filtersExpanded = true },
                         enabled = hasInput || state.result != null,
                         modifier = Modifier.weight(1f).height(FieldHeight),
-                        shape = OmniShapeTokens.outlinedButton,
                     ) { Text("清除") }
-                    Button(
-                        onClick = { focusManager.clearFocus(); onSearch() },
-                        enabled = hasInput,
-                        modifier = Modifier.weight(1f).height(FieldHeight),
-                        shape = OmniShapeTokens.filledButton,
-                    ) { Text("搜索") }
-                }
-            }
-            LazyColumn(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item { Spacer(Modifier.height(2.dp)) }
-                state.error?.let { error ->
-                    item { Text(error, color = MaterialTheme.colorScheme.error, style = OmniTypographyTokens.caption) }
-                }
-                if (state.isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            LoadingIndicator()
-                        }
+                    Button(onClick = ::search, enabled = hasInput, modifier = Modifier.weight(1f).height(FieldHeight)) {
+                        Text("搜索")
                     }
                 }
-                if (!state.isLoading && state.error == null && state.result == null) {
-                    item {
-                        OmniEmptyState(
-                            message = "开始搜索",
-                            icon = Icons.Default.Search,
+            }
+            state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+            if (state.isLoading) {
+                item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() } }
+            } else if (state.error == null && state.result == null) {
+                item { OmniEmptyState(message = "开始搜索", icon = Icons.Default.Search) }
+            }
+            state.result?.let { result ->
+                item { SearchSummary(result.items.size, result.summary.incomeTotal, result.summary.expenseTotal) }
+                if (result.items.isEmpty()) item { OmniEmptyState(message = "没有符合条件的交易") }
+                val groups = result.items.groupBy { it.transaction.occurredAt.toLocalDateTime(AppTimeZone).date }
+                groups.forEach { (date, entries) ->
+                    item { Text(date.toString(), Modifier.padding(vertical = 8.dp), style = OmniTypographyTokens.caption) }
+                    itemsIndexed(entries, key = { _, entry -> entry.transaction.id }) { index, entry ->
+                        val transaction = entry.transaction
+                        TransactionItem(
+                            transaction, onEditTransaction,
+                            selection = selectionState,
+                            modifier = Modifier.padding(bottom = OmniSpacingTokens.intraGroupSpacing),
+                            shape = segmentedItemShape(index, entries.lastIndex),
+                            subtitle = listOfNotNull(
+                                transaction.note?.takeIf(String::isNotBlank),
+                                entry.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#${it.name}" },
+                                transaction.accountName,
+                            ).joinToString(" · "),
                         )
                     }
                 }
-                state.result?.let { result ->
-                    item { SearchSummary(result.items.size, result.summary.incomeTotal, result.summary.expenseTotal) }
-                    if (result.items.isEmpty()) {
-                        item {
-                            OmniEmptyState(
-                                message = "没有符合条件的交易",
-                            )
-                        }
-                    }
-                    items(result.items, key = { it.transaction.id }) { item ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (selectionState.isActive) {
-                                            selectionState.toggle(item.transaction.id)
-                                        } else {
-                                            onEditTransaction(item.transaction.id)
-                                        }
-                                    },
-                                    onLongClick = {
-                                        selectionState.startSelection(item.transaction.id)
-                                    },
-                                ),
-                            shape = OmniShapeTokens.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (selectionState.isActive) {
-                                    Checkbox(
-                                        checked = selectionState.isSelected(item.transaction.id),
-                                        onCheckedChange = { selectionState.toggle(item.transaction.id) },
-                                        modifier = Modifier.padding(start = 12.dp),
-                                    )
-                                }
-                                Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    TransactionRow(
-                                        iconKey = item.transaction.categoryIconKey,
-                                        title = item.transaction.categoryDisplayName,
-                                        subtitle = listOfNotNull(
-                                            item.transaction.note?.takeIf(String::isNotBlank),
-                                            item.tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#${it.name}" },
-                                            item.transaction.accountName,
-                                        ).joinToString(" · "),
-                                        amount = item.transaction.amount,
-                                        type = item.transaction.type,
-                                        timeText = item.transaction.occurredAt.hourMinuteText(),
-                                        dimmed = item.transaction.isExcluded,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(88.dp)) }
             }
         }
-
         BatchActionBar(
             selection = selectionState,
+            transactions = { state.result?.items.orEmpty().map { it.transaction } },
             accounts = state.accounts,
             categories = state.categories,
             ledgers = state.ledgers,
@@ -279,7 +258,7 @@ private fun KeywordField(value: String, onValue: (String) -> Unit, onSearch: () 
             if (value.isNotEmpty()) {
                 IconButton(
                     onClick = { onValue("") },
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         Icons.Default.Close,
@@ -307,7 +286,7 @@ private fun SearchSummary(count: Int, income: Money, expense: Money) {
             Text("${count.grouped()} 笔", Modifier.weight(1f), style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("收 ${income.asPlainAmount()}", style = OmniTypographyTokens.caption, color = incomeColor())
             Spacer(Modifier.size(12.dp))
-            Text("支 ${expense.asPlainAmount()}", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurface)
+            Text("支 ${expense.asPlainAmount()}", style = OmniTypographyTokens.caption, color = expenseColor())
         }
     }
 }

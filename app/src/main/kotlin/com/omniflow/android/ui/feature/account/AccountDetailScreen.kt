@@ -2,6 +2,7 @@
 
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.RecentTransactions
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.TransactionRow
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
@@ -55,7 +54,6 @@ import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.hourMinuteText
 
 @Composable
 internal fun AccountDetailScreen(
@@ -147,28 +145,7 @@ internal fun AccountDetailScreen(
             } else {
                 val recent = state.transactions
                 item {
-                    Surface(
-                        shape = OmniShapeTokens.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp)) {
-                            recent.forEachIndexed { index, tx ->
-                                TransactionRow(
-                                    iconKey = tx.categoryIconKey,
-                                    title = tx.primaryCategoryName,
-                                    subtitle = tx.note,
-                                    amount = tx.amount,
-                                    type = tx.type,
-                                    timeText = tx.occurredAt.hourMinuteText(),
-                                    onClick = { onOpenTransaction(tx.id) },
-                                )
-                                if (index < recent.lastIndex) {
-                                    HorizontalDivider()
-                                }
-                            }
-                        }
-                    }
+                    RecentTransactions(recent, onOpenTransaction)
                 }
 
                 if (state.totalCount > recent.size) {

@@ -2,6 +2,10 @@
 
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.feature.editor.TransactionEditorContent
+import com.omniflow.android.ui.feature.batch.BatchSelectionState
+import androidx.compose.foundation.background
+import com.omniflow.core.domain.model.groupByDay
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -105,7 +109,6 @@ import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
 import com.omniflow.android.ui.feature.home.CalendarMonth
 import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
-import com.omniflow.android.ui.feature.home.TransactionItems
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.Category
 import androidx.compose.foundation.layout.widthIn
@@ -181,6 +184,12 @@ fun OmniFlowApp(
     ),
 ) {
     val homeState by viewModel.homeUiState.collectAsStateWithLifecycle()
+    val homeSelection = rememberBatchSelectionState(homeState.home.takeUnless { homeState.isLoading }) { result ->
+        buildSet {
+            result.groups.forEach { group -> group.items.mapTo(this) { it.id } }
+        }
+    }
+
     val analyticsState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
     val searchState by viewModel.searchUiState.collectAsStateWithLifecycle()
     val transactionState by viewModel.transactionUiState.collectAsStateWithLifecycle()
@@ -321,7 +330,7 @@ fun OmniFlowApp(
             },
             floatingActionButton = {
                 // 记账按钮只在首页出现：统计、搜索、更多这三页没有「在这里新增一笔」的语境
-                if (atRoot && !useNavigationRail && !showTransactionEditor && destination == MainDestination.HOME) {
+                if (atRoot && !useNavigationRail && !homeSelection.isActive && !showTransactionEditor && destination == MainDestination.HOME) {
                     FloatingActionButton(
                         onClick = {
                             viewModel.startNewTransaction()
@@ -345,6 +354,7 @@ fun OmniFlowApp(
             when (key) {
                 OmniRoute.Home -> HomeScreen(
                     state = homeState,
+                    selectionState = homeSelection,
                     accounts = moreState.accounts,
                     categories = moreState.categories,
                     onPreviousMonth = viewModel::previousMonth,
@@ -355,6 +365,10 @@ fun OmniFlowApp(
                     onToggleDisplayMode = viewModel::toggleDisplayMode,
                     onEdit = { transactionId ->
                         navigationState.navigate(OmniRoute.TransactionDetail(transactionId))
+                    },
+                    onSwipeEdit = { id ->
+                        viewModel.editTransaction(id)
+                        showTransactionEditor = true
                     },
                     onManageLedgers = {
                         navigationState.navigate(OmniRoute.More)
@@ -537,11 +551,13 @@ fun OmniFlowApp(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 dragHandle = null,
             ) {
-                TransactionEditorScreen(
+                TransactionEditorContent(
+                    onDismiss = ::handleBack,
+                    onExcluded = viewModel::setTransactionExcluded,
                     state = transactionState,
                     onType = viewModel::setTransactionType,
                     onLedger = viewModel::setTransactionLedger,
-                    onAccount = viewModel::setTransactionAccount,
+                    onAccount = { viewModel.setTransactionAccount(it.id) },
                     onCategory = viewModel::setTransactionCategory,
                     onReorderPrimary = viewModel::reorderTransactionPrimaryCategories,
                     onCreateSecondary = viewModel::createTransactionSecondaryCategory,
@@ -636,6 +652,7 @@ private fun PrimaryNavigationRail(
 @Composable
 private fun HomeScreen(
     state: HomeUiState,
+    selectionState: BatchSelectionState,
     accounts: List<Account>,
     categories: List<Category>,
     onPreviousMonth: () -> Unit,
@@ -645,18 +662,13 @@ private fun HomeScreen(
     onMonthSelected: (LocalDate) -> Unit,
     onToggleDisplayMode: () -> Unit,
     onEdit: (String) -> Unit,
+    onSwipeEdit: (String) -> Unit,
     onManageLedgers: () -> Unit,
     batchCallbacks: BatchCallbacks,
     weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     modifier: Modifier = Modifier,
 ) {
     val home = state.home
-    val selectionState = rememberBatchSelectionState(home.takeUnless { state.isLoading }) { result ->
-        buildSet {
-            result.groups.forEach { group -> group.items.mapTo(this) { it.id } }
-        }
-    }
-
     Box(modifier.fillMaxSize()) {
         when {
             state.isLoading && home == null -> LoadingState()
@@ -690,7 +702,7 @@ private fun HomeScreen(
                     )
                 }
                 item {
-                    Surface(shape = OmniShapeTokens.medium, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                         CalendarMonth(
                             month = home.month.startInclusive.toLocalDateTime(AppTimeZone).date,
                             summaries = home.calendar,
@@ -730,16 +742,17 @@ private fun HomeScreen(
                     }
                 } else {
                     items(home.groups, key = { it.date.toString() }) { group ->
-                        TransactionDayGroupItem(group, state.displayMode, selectionState, onEdit)
+                        TransactionDayGroupItem(group, state.displayMode, selectionState, onEdit, onSwipeEdit = onSwipeEdit)
                     }
                 }
                 // 给右下角的悬浮记账按钮让位，避免压住最后一条明细
-                item { Spacer(Modifier.height(88.dp)) }
+                item { Spacer(Modifier.height(if (selectionState.isActive) 180.dp else 88.dp)) }
             }
         }
 
         BatchActionBar(
             selection = selectionState,
+            transactions = { home?.groups.orEmpty().flatMap { it.items } },
             accounts = accounts,
             categories = categories,
             ledgers = state.ledgers,
@@ -804,9 +817,9 @@ private fun DateDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, OmniShapeTokens.medium).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                             if (state.type != TransactionType.INCOME) {
-                                SummaryAmount("支出", state.summary.expenseTotal, MaterialTheme.colorScheme.onSurface)
+                                SummaryAmount("支出", state.summary.expenseTotal, expenseColor())
                             }
                             if (state.type != TransactionType.EXPENSE) {
                                 SummaryAmount("收入", state.summary.incomeTotal, incomeColor())
@@ -820,7 +833,9 @@ private fun DateDetailSheet(
                             )
                         }
                     } else {
-                        item { TransactionItems(state.items, displayMode, onEdit) }
+                        items(state.items.groupByDay(), key = { it.date.toString() }) { group ->
+                            TransactionDayGroupItem(group, displayMode, null, onEdit)
+                        }
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }

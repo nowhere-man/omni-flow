@@ -1,6 +1,11 @@
 package com.omniflow.android.ui.feature.analytics
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.formatPercent
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextOverflow
+import com.omniflow.core.domain.model.categoryShares
+import com.omniflow.core.domain.model.CategoryShareItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,17 +43,19 @@ import com.omniflow.android.ui.designsystem.tokens.chartColors
 import com.omniflow.core.domain.model.CategoryBreakdownItem
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
-import java.util.Locale
 
-private data class DisplayCategoryRow(
-    val categoryId: String,
-    val displayName: String,
-    val iconKey: String?,
-    val amount: Money,
-    val ratio: Float,
-    val percentageText: String,
-    val color: Color,
-)
+internal fun List<CategoryShareItem>.donutSlices(palette: List<Color>): List<DonutSliceData> {
+    val visible = if (size <= 8) size else 7
+    return buildList {
+        this@donutSlices.take(visible).forEachIndexed { index, row ->
+            add(DonutSliceData(row.categoryId, row.amount.minor.toDouble(), palette[index % palette.size], row.categoryName))
+        }
+        if (visible < this@donutSlices.size) {
+            val remaining = this@donutSlices.drop(visible).sumOf { it.amount.minor }
+            add(DonutSliceData("other", remaining.toDouble(), palette[visible % palette.size], "其他"))
+        }
+    }
+}
 
 @Composable
 fun CategoryShareCard(
@@ -59,74 +66,18 @@ fun CategoryShareCard(
     onCategoryClick: ((String) -> Unit)? = null,
 ) {
     var includeSecondary by remember { mutableStateOf(false) }
-    var selectedSliceId by remember { mutableStateOf<String?>(null) }
+    var selectedSliceId by remember(categoryBreakdowns, includeSecondary, selectedType) { mutableStateOf<String?>(null) }
     val palette = chartColors()
 
     val totalAmount = remember(categoryBreakdowns) {
         categoryBreakdowns.fold(Money.Zero) { acc, item -> acc + item.amount }
     }
 
-    val displayRows = remember(categoryBreakdowns, includeSecondary, palette) {
-        if (!includeSecondary) {
-            categoryBreakdowns.mapIndexed { index, item ->
-                DisplayCategoryRow(
-                    categoryId = item.primaryCategoryId,
-                    displayName = item.primaryCategoryName,
-                    iconKey = item.iconKey,
-                    amount = item.amount,
-                    ratio = item.shareRatio.toFloat(),
-                    percentageText = String.format(Locale.US, "%.1f%%", item.shareRatio * 100),
-                    color = palette[index % palette.size],
-                )
-            }
-        } else {
-            val list = mutableListOf<DisplayCategoryRow>()
-            var colorIdx = 0
-            categoryBreakdowns.forEach { primary ->
-                if (primary.secondaryCategories.isEmpty()) {
-                    list.add(
-                        DisplayCategoryRow(
-                            categoryId = primary.primaryCategoryId,
-                            displayName = primary.primaryCategoryName,
-                            iconKey = primary.iconKey,
-                            amount = primary.amount,
-                            ratio = primary.shareRatio.toFloat(),
-                            percentageText = String.format(Locale.US, "%.1f%%", primary.shareRatio * 100),
-                            color = palette[colorIdx % palette.size],
-                        ),
-                    )
-                    colorIdx++
-                } else {
-                    primary.secondaryCategories.forEach { sec ->
-                        list.add(
-                            DisplayCategoryRow(
-                                categoryId = sec.categoryId,
-                                displayName = "${primary.primaryCategoryName} - ${sec.categoryName}",
-                                iconKey = sec.iconKey ?: primary.iconKey,
-                                amount = sec.amount,
-                                ratio = sec.shareRatio.toFloat(),
-                                percentageText = String.format(Locale.US, "%.1f%%", sec.shareRatio * 100),
-                                color = palette[colorIdx % palette.size],
-                            ),
-                        )
-                        colorIdx++
-                    }
-                }
-            }
-            list.sortedByDescending { it.amount }
-        }
+    val displayRows = remember(categoryBreakdowns, includeSecondary) {
+        categoryBreakdowns.categoryShares(includeSecondary)
     }
-
-    val donutSlices = remember(displayRows) {
-        displayRows.take(8).map { row ->
-            DonutSliceData(
-                id = row.categoryId,
-                value = row.amount.minor.toDouble(),
-                color = row.color,
-                label = row.displayName,
-            )
-        }
-    }
+    val donutSlices = remember(displayRows, palette) { displayRows.donutSlices(palette) }
+    val selected = donutSlices.find { it.id == selectedSliceId }
 
     AnalyticsCard(modifier, spacing = 16.dp) {
         AnalyticsTypeHeader(
@@ -164,16 +115,18 @@ fun CategoryShareCard(
                         selectedSliceId = if (selectedSliceId == slice.id) null else slice.id
                     },
                     centerContent = {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = totalAmount.asRmb(),
+                                text = (selected?.let { Money(it.value.toLong()) } ?: totalAmount).asRmb(),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontFeatureSettings = "tnum",
                                 ),
                             )
                             Text(
-                                text = "共 ${displayRows.size} 个分类",
+                                text = selected?.let { "${it.label} ${formatPercent(it.value / totalAmount.minor * 100)}" }
+                                    ?: "共 ${displayRows.size} 个分类",
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -204,14 +157,15 @@ fun CategoryShareCard(
             // List Items
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                displayRows.forEach { item ->
-                    val isSelected = item.categoryId == selectedSliceId
+                displayRows.forEachIndexed { index, item ->
+                    val slice = donutSlices.getOrElse(index) { donutSlices.last() }
+                    val isSelected = slice.id == selectedSliceId
                     ListItem(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(OmniShapeTokens.small)
+                            .clip(segmentedItemShape(index, displayRows.lastIndex))
                             .clickable {
                                 onCategoryClick?.invoke(item.categoryId)
                             },
@@ -219,7 +173,7 @@ fun CategoryShareCard(
                             containerColor = if (isSelected) {
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
                             } else {
-                                Color.Transparent
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             },
                         ),
                         leadingContent = {
@@ -227,19 +181,20 @@ fun CategoryShareCard(
                         },
                         headlineContent = {
                             Text(
-                                text = item.displayName,
+                                text = item.categoryName,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 maxLines = 1,
                             )
                         },
                         supportingContent = {
                             LinearProgressIndicator(
-                                progress = { item.ratio.coerceIn(0f, 1f) },
+                                progress = { item.shareRatio.toFloat().coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
                                     .clip(RoundedCornerShape(3.dp)),
-                                color = item.color,
+                                color = slice.color,
                                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 strokeCap = StrokeCap.Round,
                             )
@@ -254,7 +209,7 @@ fun CategoryShareCard(
                                     ),
                                 )
                                 Text(
-                                    text = item.percentageText,
+                                    text = formatPercent(item.shareRatio * 100),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontFeatureSettings = "tnum",

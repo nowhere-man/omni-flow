@@ -1,5 +1,16 @@
 package com.omniflow.android.ui.feature.editor
 
+import com.omniflow.android.ui.amountColor
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Button
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
@@ -35,6 +46,8 @@ import kotlinx.datetime.Instant
 @Composable
 fun TransactionEditorContent(
     state: TransactionEditorUiState,
+    onDismiss: () -> Unit,
+    onExcluded: (Boolean) -> Unit,
     onType: (TransactionType) -> Unit,
     onLedger: (String?) -> Unit,
     onAccount: (Account) -> Unit,
@@ -68,22 +81,28 @@ fun TransactionEditorContent(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LedgerScopePill(
-                label = state.ledgers.firstOrNull { it.id == state.ledgerId }?.name ?: "选择账本",
-                ledgers = state.ledgers,
-                onAll = null,
-                onSelected = { onLedger(it.id) },
-                selectedLedgerId = state.ledgerId,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                LedgerScopePill(
+                    modifier = Modifier.weight(1f),
+                    label = state.ledgers.firstOrNull { it.id == state.ledgerId }?.name ?: "选择账本",
+                    ledgers = state.ledgers,
+                    onAll = null,
+                    onSelected = { onLedger(it.id) },
+                    selectedLedgerId = state.ledgerId,
+                )
+                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "关闭") }
+            }
 
             // M3 SingleChoiceSegmentedButtonRow：支出 / 收入
             OmniChoiceRow(Modifier.fillMaxWidth()) {
                 val options = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
                 options.forEachIndexed { index, type ->
                     OmniChoice(
+                        accent = amountColor(type),
                         selected = state.type == type,
                         onClick = { onType(type) },
                         index = index, count = options.size,
@@ -101,7 +120,6 @@ fun TransactionEditorContent(
 
             if (primaryCategories.isEmpty()) {
                 Text("选择账本后加载分类", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
             } else {
                 PagedCategoryGrid(
                     categories = primaryCategories,
@@ -110,7 +128,7 @@ fun TransactionEditorContent(
                     onReordered = onReorderPrimary,
                     resetSignal = state.error,
                     rowsPerPage = categoryRows,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
 
@@ -118,6 +136,8 @@ fun TransactionEditorContent(
                 state = state,
                 onAccount = onAccount,
                 onTag = onTag,
+                onDate = onDate,
+                onExcluded = onExcluded,
             )
 
             TransactionEntryPanel(
@@ -134,22 +154,31 @@ fun TransactionEditorContent(
             Spacer(Modifier.height(4.dp))
         }
 
-        if (!noteFocused) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 1.dp,
-            ) {
-                EditorKeypad(
-                    isSaving = state.isSaving,
-                    onKey = onAmountKey,
-                    onSaveAgain = onSaveAgain,
-                    onDone = onDone,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                )
+        AnimatedContent(targetState = noteFocused, label = "editorInput") { typing ->
+            if (typing) {
+                Button(
+                    onClick = onDone,
+                    enabled = !state.isSaving,
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp),
+                ) { Text("完成") }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 1.dp,
+                ) {
+                    EditorKeypad(
+                        isSaving = state.isSaving,
+                        expression = state.amountInput.any { it in "+-*/" },
+                        onKey = onAmountKey,
+                        onSaveAgain = onSaveAgain,
+                        onDone = onDone,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }

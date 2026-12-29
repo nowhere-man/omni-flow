@@ -1,5 +1,10 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,7 @@ import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 @Composable
 fun EditorKeypad(
     isSaving: Boolean,
+    expression: Boolean,
     onKey: (String) -> Unit,
     onSaveAgain: () -> Unit,
     onDone: () -> Unit,
@@ -68,34 +74,43 @@ fun EditorKeypad(
                     val keyDescription = when (key) {
                         "+" -> "加"
                         "-" -> "减"
+                        "完成" -> if (expression) "计算" else key
                         "退格" -> "退格删除"
                         "." -> "小数点"
                         else -> key
                     }
 
                     Surface(
-                        onClick = {
-                            if (hapticEnabled) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            when (key) {
-                                "保存再记" -> onSaveAgain()
-                                "完成" -> onDone()
-                                else -> onKey(key)
-                            }
-                        },
-                        enabled = !isSaving,
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
+                            .clip(OmniShapeTokens.mediumSmall)
+                            .combinedClickable(
+                                onClick = {
+                                    if (hapticEnabled) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    when (key) {
+                                        "保存再记" -> onSaveAgain()
+                                        "完成" -> if (expression) onKey("=") else onDone()
+                                        else -> onKey(key)
+                                    }
+                                },
+                                enabled = !isSaving,
+                                onLongClick = if (key == "退格") ({ onKey("C") }) else null,
+                                onLongClickLabel = if (key == "退格") "清空" else null,
+                            )
                             .semantics { contentDescription = keyDescription },
                         shape = OmniShapeTokens.mediumSmall,
                         color = containerColor,
                         contentColor = contentColor,
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = if (isDone && isSaving) "保存中" else key,
+                            if (key == "退格") {
+                                Icon(Icons.AutoMirrored.Filled.Backspace, null)
+                            } else Text(
+                                text = if (isDone && isSaving) "保存中" else if (isDone && expression) "=" else key,
+                                maxLines = 1,
                                 style = when (key) {
                                     "保存再记", "退格" -> MaterialTheme.typography.titleSmall
                                     "完成" -> MaterialTheme.typography.titleMedium

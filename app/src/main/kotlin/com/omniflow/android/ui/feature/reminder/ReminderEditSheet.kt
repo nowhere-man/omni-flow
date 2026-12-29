@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reminder
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniChoice
 import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ internal fun ReminderEditSheet(
     onSave: (ReminderType, String, Money?, ReminderSchedule, Boolean) -> Unit,
 ) {
     var type by remember(reminder) { mutableStateOf(reminder?.type ?: ReminderType.REPAYMENT) }
+    var confirmDelete by remember(reminder) { mutableStateOf(false) }
     var name by remember(reminder) { mutableStateOf(reminder?.name.orEmpty()) }
     var amountText by remember(reminder) { mutableStateOf(reminder?.amount?.toDecimal().orEmpty()) }
     var kind by remember(reminder) {
@@ -221,7 +223,7 @@ internal fun ReminderEditSheet(
 
             if (reminder != null && onDelete != null) {
                 TextButton(
-                    onClick = { onDelete(reminder.id) },
+                    onClick = { confirmDelete = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text("删除提醒", color = MaterialTheme.colorScheme.error)
@@ -230,5 +232,12 @@ internal fun ReminderEditSheet(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+    if (confirmDelete && reminder != null && onDelete != null) {
+        OmniConfirmSheet(
+            title = "删除提醒「${reminder.name}」？",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete(reminder.id) },
+        )
     }
 }

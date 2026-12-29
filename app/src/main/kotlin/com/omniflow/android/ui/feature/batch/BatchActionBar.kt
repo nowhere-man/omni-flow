@@ -1,24 +1,37 @@
 package com.omniflow.android.ui.feature.batch
 
+import com.omniflow.core.domain.model.TransactionListItem
+import com.omniflow.android.ui.feature.account.AccountPickerSheet
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.compose.BackHandler
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,99 +57,91 @@ internal class BatchCallbacks(
 @Composable
 internal fun BatchActionBar(
     selection: BatchSelectionState,
+    transactions: () -> List<TransactionListItem>,
     accounts: List<Account>,
     categories: List<Category>,
     ledgers: List<Ledger>,
     callbacks: BatchCallbacks,
     modifier: Modifier = Modifier,
 ) {
-    if (!selection.isActive) return
+    BackHandler(enabled = selection.isActive) { selection.clear() }
     val dismiss = { selection.dialog = null }
     val selectedCount = selection.count
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = OmniShapeTokens.medium,
-        shadowElevation = 8.dp,
-        tonalElevation = 3.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    AnimatedVisibility(
+        visible = selection.isActive,
+        modifier = modifier.fillMaxWidth().background(
+            Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)),
+        ),
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
     ) {
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = OmniShapeTokens.extraLarge,
+            shadowElevation = 8.dp,
+            tonalElevation = 3.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "已选 $selectedCount 笔",
-                    style = OmniTypographyTokens.bodyRow,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = selection::toggleAll,
-                    shape = OmniShapeTokens.textButton,
-                ) {
-                    Text(if (selection.isAllSelected) "取消全选" else "全选")
-                }
-                IconButton(onClick = selection::clear, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "退出多选",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
-                    onClick = { selection.dialog = BatchDialog.CATEGORY },
-                    enabled = selectedCount > 0,
-                    modifier = Modifier.height(36.dp),
-                    shape = OmniShapeTokens.outlinedButton,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("改分类", style = OmniTypographyTokens.caption)
+                    Text(
+                        text = "已选 $selectedCount 笔",
+                        style = OmniTypographyTokens.bodyRow,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = selection::toggleAll,
+                        shape = OmniShapeTokens.textButton,
+                    ) {
+                        Text(if (selection.isAllSelected) "取消全选" else "全选")
+                    }
+                    IconButton(onClick = selection::clear, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "退出多选",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = { selection.dialog = BatchDialog.ACCOUNT },
-                    enabled = selectedCount > 0,
-                    modifier = Modifier.height(36.dp),
-                    shape = OmniShapeTokens.outlinedButton,
-                ) {
-                    Text("改账户", style = OmniTypographyTokens.caption)
-                }
-
-                OutlinedButton(
-                    onClick = { selection.dialog = BatchDialog.LEDGER },
-                    enabled = selectedCount > 0,
-                    modifier = Modifier.height(36.dp),
-                    shape = OmniShapeTokens.outlinedButton,
-                ) {
-                    Text("改账本", style = OmniTypographyTokens.caption)
-                }
-
-                Button(
-                    onClick = { selection.dialog = BatchDialog.DELETE },
-                    enabled = selectedCount > 0,
-                    modifier = Modifier.height(36.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = OmniShapeTokens.filledButton,
-                ) {
-                    Text("批量删除", style = OmniTypographyTokens.caption)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    BatchDialog.entries.forEach { action ->
+                        val (icon, label) = when (action) {
+                            BatchDialog.CATEGORY -> Icons.Default.Category to "改分类"
+                            BatchDialog.ACCOUNT -> Icons.Default.AccountBalanceWallet to "改账户"
+                            BatchDialog.LEDGER -> Icons.AutoMirrored.Filled.MenuBook to "改账本"
+                            BatchDialog.DELETE -> Icons.Default.DeleteOutline to "删除"
+                        }
+                        val colors = MaterialTheme.colorScheme
+                        FilledTonalButton(
+                            onClick = { selection.dialog = action },
+                            enabled = selectedCount > 0,
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                            contentPadding = PaddingValues(vertical = 6.dp),
+                            colors = if (action == BatchDialog.DELETE) ButtonDefaults.filledTonalButtonColors(
+                                containerColor = colors.errorContainer,
+                                contentColor = colors.onErrorContainer,
+                            ) else ButtonDefaults.filledTonalButtonColors(),
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(icon, null, Modifier.size(20.dp))
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -148,9 +153,11 @@ internal fun BatchActionBar(
             onConfirm = { callbacks.delete(selection.takeSelected()) },
             onDismiss = dismiss,
         )
-        BatchDialog.ACCOUNT -> BatchAccountPickerDialog(
+        BatchDialog.ACCOUNT -> AccountPickerSheet(
+            title = "批量修改账户",
+            selectedAccountId = null,
             accounts = accounts,
-            onSelect = { callbacks.changeAccount(selection.takeSelected(), it) },
+            onSelectAccount = { callbacks.changeAccount(selection.takeSelected(), it.id) },
             onDismiss = dismiss,
         )
         BatchDialog.LEDGER -> BatchLedgerPickerDialog(
@@ -158,14 +165,21 @@ internal fun BatchActionBar(
             onSelect = { callbacks.changeLedger(selection.takeSelected(), it) },
             onDismiss = dismiss,
         )
-        BatchDialog.CATEGORY -> CategoryPickerSheet(
-            title = "批量修改分类",
-            categories = categories,
-            selectedCategoryId = null,
-            initialType = TransactionType.EXPENSE,
-            onSelected = { id, _ -> callbacks.changeCategory(selection.takeSelected(), id) },
-            onDismiss = dismiss,
-        )
+        BatchDialog.CATEGORY -> {
+            val selected = transactions().filter { selection.isSelected(it.id) }
+            val expenses = selected.count { it.type == TransactionType.EXPENSE }
+            val incomes = selected.size - expenses
+            CategoryPickerSheet(
+                title = "批量修改分类",
+                categories = categories,
+                selectedCategoryId = null,
+                initialType = if (expenses == 0) TransactionType.INCOME else TransactionType.EXPENSE,
+                expenseLabel = "支出 ($expenses)",
+                incomeLabel = "收入 ($incomes)",
+                onSelected = { id, _ -> callbacks.changeCategory(selection.takeSelected(), id) },
+                onDismiss = dismiss,
+            )
+        }
         null -> Unit
     }
 }

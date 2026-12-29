@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.designsystem.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -56,17 +59,21 @@ fun DonutChart(
     ) {
         val total = slices.sumOf { it.value }
 
+        val strokes = slices.map { slice ->
+            animateFloatAsState(if (slice.id == selectedId) 1.15f else 1f, spring(), label = "stroke")
+        }
+        val click = rememberUpdatedState(onSliceClick)
         Canvas(
             modifier = Modifier
                 .size(chartSize)
                 .pointerInput(slices, total) {
-                    if (onSliceClick != null && total > 0.0) {
+                    if (click.value != null && total > 0.0) {
                         detectTapGestures { tapOffset ->
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val dx = tapOffset.x - center.x
                             val dy = tapOffset.y - center.y
                             val dist = kotlin.math.hypot(dx, dy)
-                            val outerRadius = size.width / 2f
+                            val outerRadius = size.width / 2f - strokeWidthPx * 0.075f
                             val innerRadius = outerRadius - strokeWidthPx
 
                             if (dist in innerRadius..outerRadius) {
@@ -78,7 +85,7 @@ fun DonutChart(
                                 for (slice in slices) {
                                     val sliceSweep = (slice.value / total * availableDegrees).toFloat()
                                     if (angle in currentAngle..(currentAngle + sliceSweep)) {
-                                        onSliceClick(slice)
+                                        click.value?.invoke(slice)
                                         break
                                     }
                                     currentAngle += sliceSweep + gapDegrees
@@ -89,7 +96,7 @@ fun DonutChart(
                 },
         ) {
             val canvasSize = size.minDimension
-            val radius = (canvasSize - strokeWidthPx) / 2f
+            val radius = (canvasSize - strokeWidthPx * 1.15f) / 2f
             val arcSize = Size(radius * 2f, radius * 2f)
             val topLeft = Offset((size.width - arcSize.width) / 2f, (size.height - arcSize.height) / 2f)
 
@@ -108,19 +115,18 @@ fun DonutChart(
                 val availableDegrees = (360f - totalGaps).coerceAtLeast(0f)
                 var startAngle = -90f
 
-                slices.forEach { slice ->
+                slices.forEachIndexed { index, slice ->
                     val sweep = (slice.value / total * availableDegrees).toFloat()
-                    val isSelected = slice.id == selectedId
-                    val currentStroke = if (isSelected) strokeWidthPx * 1.15f else strokeWidthPx
+                    val currentStroke = strokeWidthPx * strokes[index].value
 
                     drawArc(
                         color = slice.color,
                         startAngle = startAngle,
-                        sweepAngle = sweep.coerceAtLeast(0.5f),
+                        sweepAngle = sweep,
                         useCenter = false,
                         topLeft = topLeft,
                         size = arcSize,
-                        style = Stroke(width = currentStroke, cap = StrokeCap.Round),
+                        style = Stroke(width = currentStroke, cap = StrokeCap.Butt),
                     )
                     startAngle += sweep + gapDegrees
                 }

@@ -1,8 +1,11 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +75,7 @@ fun TransactionEntryPanel(
 ) {
     val dateTime = state.occurredAt.toLocalDateTime(AppTimeZone)
     val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
-    val dateLabel = if (dateTime.date == today) "今天" else "${dateTime.monthNumber}月${dateTime.dayOfMonth}日"
+    val dateLabel = if (dateTime.date == today) "今天" else dateTime.date.toString()
     val amountColor = amountColor(state.type)
     var showDatePicker by remember { mutableStateOf(false) }
     var creatingSecondary by remember(primary?.id) { mutableStateOf(false) }
@@ -100,7 +103,7 @@ fun TransactionEntryPanel(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = OmniShapeTokens.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -165,7 +168,9 @@ fun TransactionEntryPanel(
                                                 secondaryEverFocused = true
                                                 onNoteFocusChanged(true)
                                             } else if (secondaryEverFocused) {
-                                                commitSecondary()
+                                                creatingSecondary = false
+                                                newSecondaryName = ""
+                                                onNoteFocusChanged(false)
                                             }
                                         },
                                     singleLine = true,
@@ -191,7 +196,7 @@ fun TransactionEntryPanel(
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clickable { onSecondary(primary.id) },
+                                modifier = Modifier.clickable { onSecondary(primary.id) }.padding(vertical = 15.dp),
                             )
                         } else {
                             Text(
@@ -204,7 +209,7 @@ fun TransactionEntryPanel(
                                     newSecondaryName = ""
                                     creatingSecondary = true
                                     onNoteFocusChanged(true)
-                                },
+                                }.padding(vertical = 15.dp),
                             )
                         }
                     }
@@ -218,10 +223,12 @@ fun TransactionEntryPanel(
                 }
 
                 Spacer(Modifier.width(8.dp))
-                Text(
+                BasicText(
+                    modifier = Modifier.fillMaxWidth(0.48f),
+                    autoSize = TextAutoSize.StepBased(10.sp, 30.sp),
                     text = "¥${state.amountInput.ifBlank { "0" }}",
-                    style = OmniTypographyTokens.amountHero,
-                    color = amountColor,
+                    style = OmniTypographyTokens.amountHero.copy(color = amountColor, textAlign = TextAlign.End),
+                    overflow = TextOverflow.Ellipsis,
                     maxLines = 1,
                 )
             }
@@ -243,21 +250,13 @@ fun TransactionEntryPanel(
                         val isSelected = category.id == selectedSecondary?.id
                         Surface(
                             onClick = { onSecondary(if (isSelected) primary.id else category.id) },
-                            shape = OmniShapeTokens.small,
+                            shape = OmniShapeTokens.full,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surface
                             },
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-                                },
-                            ),
-                            modifier = Modifier.height(28.dp),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -317,9 +316,9 @@ fun TransactionEntryPanel(
 
                 Surface(
                     onClick = { showDatePicker = true },
-                    modifier = Modifier.height(28.dp),
+                    modifier = Modifier.height(48.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                    shape = OmniShapeTokens.small,
+                    shape = OmniShapeTokens.full,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp),

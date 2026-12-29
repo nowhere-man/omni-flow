@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.tag
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -22,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -325,16 +325,11 @@ private fun TagEditSheet(
     }
 
     if (confirmDelete && tag != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("删除标签「${tag.name}」？") },
-            text = { Text("已经绑定此标签的交易不会被删除，仅移除该标签。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete(tag.id) }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        OmniConfirmSheet(
+            title = "删除标签「${tag.name}」？",
+            message = "已经绑定此标签的交易不会被删除，仅移除该标签。",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete(tag.id) },
         )
     }
 }

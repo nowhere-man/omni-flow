@@ -150,3 +150,25 @@ fun OmniSheetScaffold(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun OmniConfirmSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    message: String? = null,
+    confirmText: String = "删除",
+    cancelText: String = "取消",
+) {
+    OmniSheetScaffold(
+        title = title,
+        onDismiss = onDismiss,
+        onSave = onConfirm,
+        saveText = confirmText,
+        cancelText = cancelText,
+        saveIsDestructive = true,
+    ) {
+        if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium)
+    }
+}

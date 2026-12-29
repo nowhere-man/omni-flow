@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -332,17 +333,11 @@ internal fun AccountSheet(
     }
 
     if (confirmDelete && account != null && onDelete != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            shape = OmniShapeTokens.dialog,
-            title = { Text("删除账户“${account.name}”？") },
-            text = { Text("有流水时请先迁移。删除账户会同时删除该账户的对账记录，保留月度收入和备注。此操作无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete(account.id) }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        OmniConfirmSheet(
+            title = "删除账户“${account.name}”？",
+            message = "有流水时请先迁移。删除账户会同时删除该账户的对账记录，保留月度收入和备注。此操作无法撤销。",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete(account.id) },
         )
     }
 }

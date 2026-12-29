@@ -72,6 +72,29 @@ data class CategoryBreakdownItem(
     val shareRatio: Double = 0.0,
 )
 
+/** 展开二级分类时，直接记在一级分类上的金额仍单独计入。 */
+fun List<CategoryBreakdownItem>.categoryShares(includeSecondary: Boolean): List<CategoryShareItem> {
+    val total = sumOf { it.amount.minor }
+    if (total == 0L) return emptyList()
+    return flatMap { primary ->
+        val children = if (includeSecondary) primary.secondaryCategories else emptyList()
+        val direct = primary.amount.minor - children.sumOf { it.amount.minor }
+        buildList {
+            if (direct > 0) {
+                add(CategoryShareItem(primary.primaryCategoryId, primary.primaryCategoryName,
+                    primary.iconKey, Money(direct), direct.toDouble() / total))
+            }
+            children.forEach { child ->
+                add(child.copy(
+                    categoryName = "${primary.primaryCategoryName} - ${child.categoryName}",
+                    iconKey = child.iconKey ?: primary.iconKey,
+                    shareRatio = child.amount.minor.toDouble() / total,
+                ))
+            }
+        }
+    }.sortedByDescending { it.amount }
+}
+
 data class CategoryDiffItem(
     val categoryId: CategoryId,
     val categoryName: String,

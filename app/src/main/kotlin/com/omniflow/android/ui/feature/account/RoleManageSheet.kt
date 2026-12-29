@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.account
 
+import com.omniflow.android.ui.OmniTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -19,8 +22,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -29,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -296,61 +296,45 @@ internal fun RoleManageSheet(
 
     renamingRole?.let { target ->
         var editText by remember(target) { mutableStateOf(target.name) }
-        AlertDialog(
-            onDismissRequest = { renamingRole = null },
-            title = { Text("重命名角色") },
-            text = {
-                OutlinedTextField(
-                    value = editText,
-                    onValueChange = { editText = it },
-                    label = { Text("角色名称") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        OmniSheetScaffold(
+            title = "重命名角色",
+            onDismiss = { renamingRole = null },
+            saveEnabled = editText.isNotBlank() && editText.trim() != target.name,
+            onSave = {
+                onRenameRole(target.id, editText.trim())
+                renamingRole = null
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onRenameRole(target.id, editText.trim())
-                        renamingRole = null
-                    },
-                    enabled = editText.isNotBlank() && editText.trim() != target.name,
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { renamingRole = null }) { Text("取消") }
-            },
-        )
+        ) {
+            OmniTextField(editText, { editText = it }, "角色名称")
+        }
     }
 
     deletingRole?.let { target ->
-        val fallback = roles.firstOrNull { it.id != target.id }
-        if (fallback != null) {
-            AlertDialog(
-                onDismissRequest = { deletingRole = null },
-                title = { Text("删除角色「${target.name}」") },
-                text = {
-                    Text(
-                        text = "删除后，该角色下的账户和对账记录将自动归入「${fallback.name}」。",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            onDeleteRole(target.id, fallback.id)
-                            deletingRole = null
-                        },
-                    ) {
-                        Text("确认删除")
+        val destinations = roles.filterNot { it.id == target.id }
+        if (destinations.isEmpty()) return@let
+        var fallback by remember(destinations) { mutableStateOf(destinations.first()) }
+        OmniSheetScaffold(
+            title = "删除角色「${target.name}」",
+            onDismiss = { deletingRole = null },
+            saveText = "确认删除",
+            saveIsDestructive = true,
+            onSave = {
+                onDeleteRole(target.id, fallback.id)
+                deletingRole = null
+            },
+        ) {
+            Text("删除后，该角色下的账户和对账记录将自动归入「${fallback.name}」。")
+            if (destinations.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    destinations.forEach { role ->
+                        FilterChip(
+                            selected = fallback == role,
+                            onClick = { fallback = role },
+                            label = { Text(role.name) },
+                        )
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingRole = null }) { Text("取消") }
-                },
-            )
+                }
+            }
         }
     }
 }

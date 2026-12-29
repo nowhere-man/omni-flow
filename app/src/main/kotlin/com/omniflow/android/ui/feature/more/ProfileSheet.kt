@@ -1,5 +1,13 @@
 package com.omniflow.android.ui.feature.more
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -42,7 +50,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
@@ -81,7 +88,7 @@ fun OmniAvatar(
                 text = char,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = (size.value * 0.44f).sp,
+                    fontSize = with(LocalDensity.current) { (size * 0.44f).toSp() },
                 ),
                 color = colors.content,
             )
@@ -100,19 +107,47 @@ fun ProfileEditSheet(
 ) {
     val context = LocalContext.current
     var avatarVersion by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val avatarBitmap = remember(avatarVersion) { loadAvatarBitmap(context) }
+    val avatarBitmap = rememberAvatar(avatarVersion)
+    val scope = rememberCoroutineScope()
+    var confirmReset by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun updateAvatar(uri: Uri?, reset: Boolean = false) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val success = withContext(Dispatchers.IO) {
+                if (uri == null) deleteAvatarFile(context) else saveAvatarFromUri(context, uri)
+            }
+            busy = false
+            if (success) {
+                avatarVersion++
+                onAvatarUpdated()
+                if (reset) {
+                    onSaveName("我")
+                    onDismiss()
+                }
+            }
+        }
+    }
     var nameInput by remember(currentName) { mutableStateOf(currentName) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? ->
-        if (uri != null) {
-            val success = saveAvatarFromUri(context, uri)
-            if (success) {
-                avatarVersion = System.currentTimeMillis()
-                onAvatarUpdated()
-            }
-        }
+        if (uri != null) updateAvatar(uri)
+    }
+    val choosePhoto = {
+        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    if (confirmReset) {
+        OmniConfirmSheet(
+            title = "恢复全部默认？",
+            confirmText = "恢复",
+            onDismiss = { confirmReset = false },
+            onConfirm = { confirmReset = false; updateAvatar(null, reset = true) },
+        )
     }
 
     OmniSheetScaffold(
@@ -123,6 +158,7 @@ fun ProfileEditSheet(
             onDismiss()
         },
         saveText = "保存",
+        saveEnabled = !busy,
         cancelText = "取消",
         onCancel = onDismiss,
         modifier = modifier,
@@ -138,6 +174,7 @@ fun ProfileEditSheet(
                 userName = nameInput,
                 avatarBitmap = avatarBitmap,
                 size = 80.dp,
+                modifier = Modifier.clip(CircleShape).clickable(enabled = !busy, onClick = choosePhoto),
             )
 
             Spacer(Modifier.height(OmniSpacingTokens.medium))
@@ -147,11 +184,8 @@ fun ProfileEditSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
-                    onClick = {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
+                    enabled = !busy,
+                    onClick = choosePhoto,
                     shape = OmniShapeTokens.button,
                 ) {
                     Text("更换头像")
@@ -159,11 +193,8 @@ fun ProfileEditSheet(
 
                 if (avatarBitmap != null) {
                     TextButton(
-                        onClick = {
-                            deleteAvatarFile(context)
-                            avatarVersion = System.currentTimeMillis()
-                            onAvatarUpdated()
-                        },
+                        enabled = !busy,
+                        onClick = { updateAvatar(null) },
                         shape = OmniShapeTokens.button,
                     ) {
                         Text("恢复默认头像")
@@ -184,14 +215,8 @@ fun ProfileEditSheet(
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 TextButton(
-                    onClick = {
-                        deleteAvatarFile(context)
-                        avatarVersion = System.currentTimeMillis()
-                        nameInput = "我"
-                        onSaveName("我")
-                        onAvatarUpdated()
-                        onDismiss()
-                    },
+                    enabled = !busy,
+                    onClick = { confirmReset = true },
                     shape = OmniShapeTokens.button,
                 ) {
                     Text("恢复全部默认")
@@ -201,23 +226,30 @@ fun ProfileEditSheet(
     }
 }
 
-internal fun loadAvatarBitmap(context: Context): Bitmap? = runCatching {
+@Composable
+internal fun rememberAvatar(version: Long): Bitmap? {
+    val context = LocalContext.current
+    return produceState<Bitmap?>(null, version) {
+        value = withContext(Dispatchers.IO) { loadAvatarBitmap(context) }
+    }.value
+}
+
+private fun loadAvatarBitmap(context: Context): Bitmap? = runCatching {
     val file = File(context.filesDir, "profile/avatar.jpg")
     if (file.exists()) {
         BitmapFactory.decodeFile(file.absolutePath)
     } else null
 }.getOrNull()
 
-internal fun deleteAvatarFile(context: Context) {
-    runCatching {
-        val file = File(context.filesDir, "profile/avatar.jpg")
-        if (file.exists()) file.delete()
-    }
+private fun deleteAvatarFile(context: Context): Boolean {
+    val file = File(context.filesDir, "profile/avatar.jpg")
+    return !file.exists() || file.delete()
 }
 
-internal fun saveAvatarFromUri(context: Context, uri: Uri): Boolean = runCatching {
+private fun saveAvatarFromUri(context: Context, uri: Uri): Boolean = runCatching {
     val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ ->
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            decoder.setTargetSampleSize((minOf(info.size.width, info.size.height) / 720).coerceAtLeast(1))
             decoder.isMutableRequired = true
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
@@ -244,5 +276,4 @@ internal fun saveAvatarFromUri(context: Context, uri: Uri): Boolean = runCatchin
     FileOutputStream(file).use { out ->
         scaled.compress(Bitmap.CompressFormat.JPEG, 90, out)
     }
-    true
 }.getOrDefault(false)

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.category
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.width
 import com.omniflow.android.ui.designsystem.components.OmniChoice
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -204,16 +204,11 @@ internal fun CategoryEditSheet(
     }
 
     if (confirmDelete && category != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("删除分类「${category.name}」？") },
-            text = { Text("有流水时请先迁移。删除分类会一并删除关联的规则、预算和分类记忆，无法撤销。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete(category.id) }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        OmniConfirmSheet(
+            title = "删除分类「${category.name}」？",
+            message = "有流水时请先迁移。删除分类会一并删除关联的规则、预算和分类记忆，无法撤销。",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete(category.id) },
         )
     }
 }

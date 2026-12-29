@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.rule
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,12 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,27 +159,16 @@ fun RuleScreen(
     }
 
     confirmDelete?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text("删除规则") },
-            text = { Text("确定要删除规则「${rule.name}」吗？已完成的交易记录不会受到影响。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteRule(rule.id)
-                        confirmDelete = null
-                        if (editing?.id == rule.id) {
-                            showEditSheet = false
-                            editing = null
-                        }
-                    },
-                ) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) {
-                    Text("取消")
+        OmniConfirmSheet(
+            title = "删除规则",
+            message = "确定要删除规则「${rule.name}」吗？已完成的交易记录不会受到影响。",
+            onDismiss = { confirmDelete = null },
+            onConfirm = {
+                viewModel.deleteRule(rule.id)
+                confirmDelete = null
+                if (editing?.id == rule.id) {
+                    showEditSheet = false
+                    editing = null
                 }
             },
         )

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.search
 
+import com.omniflow.android.ui.toMoneyOrNull
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AmountFilter
@@ -86,16 +87,6 @@ class SearchController(
         )
     }
 
-    fun setSearchPrimaryCategoryText(value: String) = updateDraft(
-        _searchUiState.value.query.copy(primaryCategoryText = value),
-    )
-
-    fun setSearchSecondaryCategoryText(value: String) = updateDraft(
-        _searchUiState.value.query.copy(secondaryCategoryText = value),
-    )
-
-    fun setSearchTagText(value: String) = updateDraft(_searchUiState.value.query.copy(tagText = value))
-
     fun setSearchNoteText(value: String) = updateDraft(_searchUiState.value.query.copy(noteText = value))
 
     fun setSearchAmount(minimumText: String, maximumText: String) {
@@ -104,14 +95,7 @@ class SearchController(
             maximumAmountText = maximumText,
             error = null,
         )
-        updateDraft(
-            _searchUiState.value.query.copy(
-                amount = AmountFilter(
-                    minimum = minimumText.toSearchMoneyOrNull(),
-                    maximum = maximumText.toSearchMoneyOrNull(),
-                ),
-            ),
-        )
+        updateDraft(_searchUiState.value.query.copy(amount = AmountFilter()))
     }
 
     fun setSearchDateRange(range: DateRange?) = updateDraft(_searchUiState.value.query.copy(dateRange = range))
@@ -134,21 +118,14 @@ class SearchController(
 
     fun runSearch() {
         val state = _searchUiState.value
-        val minimumInvalid = state.minimumAmountText.isNotBlank() && state.minimumAmountText.toSearchMoneyOrNull() == null
-        val maximumInvalid = state.maximumAmountText.isNotBlank() && state.maximumAmountText.toSearchMoneyOrNull() == null
-        val minimum = state.query.amount.minimum
-        val maximum = state.query.amount.maximum
-        val reversed = minimum != null && maximum != null && minimum > maximum
-        if (minimumInvalid || maximumInvalid || reversed) {
+        val amount = searchAmountFilter(state.minimumAmountText, state.maximumAmountText).getOrElse { error ->
             searchJob?.cancel()
-            _searchUiState.value = state.copy(
-                result = null,
-                isLoading = false,
-                error = if (reversed) "最低金额不能大于最高金额" else "金额格式有误，最多输入两位小数",
-            )
+            _searchUiState.value = state.copy(result = null, isLoading = false, error = error.message)
             return
         }
-        runQuery(state.query)
+        val query = state.query.copy(amount = amount)
+        updateDraft(query)
+        runQuery(query)
     }
 
     fun openSearchFor(query: TransactionSearchQuery) {
@@ -162,7 +139,8 @@ class SearchController(
     }
 
     private fun updateDraft(query: TransactionSearchQuery) {
-        _searchUiState.value = _searchUiState.value.copy(query = query)
+        searchJob?.cancel()
+        _searchUiState.value = _searchUiState.value.copy(query = query, result = null, isLoading = false, error = null)
     }
 
     private fun runQuery(query: TransactionSearchQuery) {
@@ -200,10 +178,15 @@ class SearchController(
             }
         }
     }
+}
 
-    private fun String.toSearchMoneyOrNull(): Money? {
-        val clean = trim()
-        if (clean.isBlank()) return null
-        return Money.parseOrNull(clean)
+internal fun searchAmountFilter(minimum: String, maximum: String): Result<AmountFilter> = runCatching {
+    fun parse(text: String): Money? {
+        if (text.isBlank()) return null
+        return requireNotNull(text.toMoneyOrNull()) { "金额格式有误，最多输入两位小数" }
     }
+    val low = parse(minimum)
+    val high = parse(maximum)
+    require(low == null || high == null || low <= high) { "最低金额不能大于最高金额" }
+    AmountFilter(minimum = low, maximum = high)
 }

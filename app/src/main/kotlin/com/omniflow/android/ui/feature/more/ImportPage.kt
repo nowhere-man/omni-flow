@@ -1,12 +1,9 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import android.provider.OpenableColumns
 import android.net.Uri
 import android.content.Context
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -548,34 +545,16 @@ fun ImportPage(
     }
 
     if (showAbandonDialog) {
-        AlertDialog(
-            onDismissRequest = { showAbandonDialog = false },
-            shape = OmniShapeTokens.dialog,
-            title = { Text("放弃本次导入？") },
-            text = { Text("当前预览中已修改的分类、账户和跳过记录不会被保存。") },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = { showAbandonDialog = false },
-                    shape = OmniShapeTokens.button,
-                ) {
-                    Text("继续核对")
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showAbandonDialog = false
-                        selectionMode = false
-                        viewModel.cancelImport()
-                    },
-                    shape = OmniShapeTokens.button,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text("放弃导入")
-                }
+        OmniConfirmSheet(
+            title = "放弃本次导入？",
+            message = "当前预览中已修改的分类、账户和跳过记录不会被保存。",
+            confirmText = "放弃导入",
+            cancelText = "继续核对",
+            onDismiss = { showAbandonDialog = false },
+            onConfirm = {
+                showAbandonDialog = false
+                selectionMode = false
+                viewModel.cancelImport()
             },
         )
     }

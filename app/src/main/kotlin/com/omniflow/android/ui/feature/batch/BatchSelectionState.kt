@@ -7,7 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-internal enum class BatchDialog { DELETE, CATEGORY, ACCOUNT, LEDGER }
+internal enum class BatchDialog { CATEGORY, ACCOUNT, LEDGER, DELETE }
 
 @Stable
 class BatchSelectionState(private val ids: () -> Set<String>) {

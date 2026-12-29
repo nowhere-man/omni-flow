@@ -1,5 +1,16 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.designsystem.components.OmniTimePickerDialog
+import com.omniflow.core.domain.model.AppTimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.Instant
+import com.omniflow.core.domain.model.hourMinuteText
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import com.omniflow.android.ui.TagPickerSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,8 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -24,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.TransactionEditorUiState
@@ -37,6 +45,8 @@ import com.omniflow.core.domain.model.TransactionType
 fun EditorAttributeRow(
     state: TransactionEditorUiState,
     onAccount: (Account) -> Unit,
+    onDate: (Instant) -> Unit,
+    onExcluded: (Boolean) -> Unit,
     onTag: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -45,7 +55,7 @@ fun EditorAttributeRow(
     var tagExpanded by remember { mutableStateOf(false) }
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -80,23 +90,29 @@ fun EditorAttributeRow(
                         )
                     },
                 )
-                DropdownMenu(expanded = tagExpanded, onDismissRequest = { tagExpanded = false }) {
-                    state.tags.forEach { tag ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    tag.name,
-                                    fontWeight = if (tag.id in state.selectedTagIds) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            },
-                            onClick = { onTag(tag.id) },
-                        )
-                    }
-                }
             }
         }
+        val dateTime = state.occurredAt.toLocalDateTime(AppTimeZone)
+        var pickingTime by remember { mutableStateOf(false) }
+        EditorChip(label = state.occurredAt.hourMinuteText(), onClick = { pickingTime = true })
+        if (pickingTime) {
+            OmniTimePickerDialog(
+                initialTime = dateTime.time,
+                onTimeSelected = { onDate(LocalDateTime(dateTime.date, it).toInstant(AppTimeZone)) },
+                onDismissRequest = { pickingTime = false },
+            )
+        }
+        EditorChip(label = "不计收支", selected = state.isExcluded, onClick = { onExcluded(!state.isExcluded) })
     }
 
+    if (tagExpanded) {
+        TagPickerSheet(
+            tags = state.tags,
+            isSelected = { it.id in state.selectedTagIds },
+            onToggleTag = { onTag(it.id) },
+            onDismiss = { tagExpanded = false },
+        )
+    }
     if (showAccountPicker) {
         AccountPickerSheet(
             accounts = state.accounts,
@@ -118,10 +134,10 @@ private fun EditorChip(
 ) {
     Surface(
         onClick = onClick,
-        shape = OmniShapeTokens.mediumSmall,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = OmniShapeTokens.full,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.height(32.dp),
+        modifier = Modifier.height(48.dp).widthIn(max = 164.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp),

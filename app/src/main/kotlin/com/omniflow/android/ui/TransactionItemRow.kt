@@ -1,8 +1,26 @@
 package com.omniflow.android.ui
 
+import com.omniflow.core.domain.model.transactionDateTimeText
+import com.omniflow.core.domain.model.hourMinuteText
+import com.omniflow.core.domain.model.TransactionListItem
+import com.omniflow.android.ui.feature.batch.BatchSelectionState
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,8 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -23,7 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,132 +50,103 @@ import com.omniflow.android.ui.designsystem.tokens.incomeColor as tokenIncomeCol
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 
-/**
- * 首页与导入预览共用的记账项展示。首页传的是已有交易，导入预览传的是待入账的明细，
- * 两边的图标、分类显示名、金额语义色和时间排版必须一致，所以统一走这里。
- */
 @Composable
-internal fun TransactionRow(
-    iconKey: String?,
-    title: String,
-    subtitle: String?,
-    amount: Money,
-    type: TransactionType?,
-    timeText: String?,
+internal fun TransactionItem(
+    item: TransactionListItem,
+    onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
-    dimmed: Boolean = false,
-    titleMuted: Boolean = false,
-    trailing: (@Composable () -> Unit)? = null,
-    onClick: (() -> Unit)? = null,
+    selection: BatchSelectionState? = null,
+    tile: Boolean = false,
+    time: String = item.occurredAt.hourMinuteText(),
+    subtitle: String? = item.note,
+    shape: Shape = OmniShapeTokens.medium,
+    masked: Boolean = false,
 ) {
-    val alpha = if (dimmed) 0.45f else 1f
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val selecting = selection?.isActive == true
+    val selected = selection?.isSelected(item.id) == true
+    val feedback = LocalHapticFeedback.current
+    val haptics = LocalOmniHapticEnabled.current
+    val colors = MaterialTheme.colorScheme
+    val muted = colors.onSurfaceVariant
+    val titleColor = if (item.isExcluded) muted else colors.onSurface
+    val amount = @Composable {
+        if (masked) Text("••••", style = OmniTypographyTokens.amountSecondary)
+        else AmountText(item.amount, item.type, dimmed = item.isExcluded,
+            style = if (tile) OmniTypographyTokens.amountSecondary else OmniTypographyTokens.amountPrimary)
+    }
+    val check = @Composable {
+        AnimatedVisibility(visible = selecting) {
+            Checkbox(checked = selected, onCheckedChange = null, modifier = Modifier.padding(end = 6.dp))
+        }
+    }
+    Surface(
+        shape = shape,
+        color = if (selected) colors.primaryContainer else listItemContainerColor(),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        CategoryIcon(iconKey, dimmed = dimmed)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = OmniTypographyTokens.bodyRow.copy(fontWeight = FontWeight.Medium),
-                color = if (titleMuted) {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+        val content = Modifier
+            .combinedClickable(
+                onClick = {
+                    if (selecting) selection?.toggle(item.id) else onOpen(item.id)
                 },
+                onLongClick = if (selection == null || selecting) null else ({
+                    if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selection.startSelection(item.id)
+                }),
+                onLongClickLabel = "多选",
             )
-            subtitle?.takeIf(String::isNotBlank)?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    style = OmniTypographyTokens.caption,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            .semantics { if (selecting) this.selected = selected }
+            .padding(if (tile) 10.dp else 12.dp)
+        if (tile) {
+            Column(content, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CategoryIcon(item.categoryIconKey, item.isExcluded, size = 28)
+                    Spacer(Modifier.width(4.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { amount() }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    check()
+                    Text(item.categoryDisplayName, color = titleColor, style = OmniTypographyTokens.bodyRow,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (item.isExcluded) "不计收支" else subtitle.orEmpty(), Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = muted, style = OmniTypographyTokens.caption)
+                    Text(time, color = muted, style = OmniTypographyTokens.caption)
+                }
             }
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            AmountText(amount, type, dimmed = dimmed)
-            timeText?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                    style = OmniTypographyTokens.caption,
-                )
+        } else {
+            Row(content, verticalAlignment = Alignment.CenterVertically) {
+                check()
+                CategoryIcon(item.categoryIconKey, item.isExcluded)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.categoryDisplayName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = OmniTypographyTokens.bodyRow, color = titleColor)
+                    if (item.isExcluded) Text("不计收支", color = muted, style = OmniTypographyTokens.caption)
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            color = muted, style = OmniTypographyTokens.caption)
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.fillMaxWidth(0.48f), horizontalAlignment = Alignment.End) {
+                    amount()
+                    Text(time, color = muted, style = OmniTypographyTokens.caption, textAlign = TextAlign.End)
+                }
             }
-        }
-        trailing?.let {
-            Spacer(Modifier.width(4.dp))
-            it()
         }
     }
 }
 
-/** 方框形式，字段与 [TransactionRow] 一致。 */
 @Composable
-internal fun TransactionTile(
-    iconKey: String?,
-    title: String,
-    subtitle: String?,
-    amount: Money,
-    type: TransactionType?,
-    timeText: String?,
-    modifier: Modifier = Modifier,
-    dimmed: Boolean = false,
-    titleMuted: Boolean = false,
-    onClick: (() -> Unit)? = null,
-) {
-    val alpha = if (dimmed) 0.45f else 1f
-    Card(
-        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        shape = OmniShapeTokens.small,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    ) {
-        // 高度靠内边距和行距压缩：10dp 内边距 + 6dp 行距，比原来矮 14dp
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CategoryIcon(iconKey, dimmed = dimmed, size = 28)
-                Spacer(Modifier.width(4.dp))
-                // 金额和图标挤在同一行，字号按位数收，否则四位数以上就被省略号吃掉
-                AmountText(
-                    amount,
-                    type,
-                    dimmed = dimmed,
-                    style = OmniTypographyTokens.amountTile(amount.asPlainAmount().length + 1),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Text(
-                title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = OmniTypographyTokens.caption.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                color = if (titleMuted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+internal fun RecentTransactions(items: List<TransactionListItem>, onOpen: (String) -> Unit, masked: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing)) {
+        items.forEachIndexed { index, item ->
+            TransactionItem(
+                item, onOpen, time = item.occurredAt.transactionDateTimeText(),
+                shape = segmentedItemShape(index, items.lastIndex), masked = masked,
             )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val note = subtitle?.takeIf(String::isNotBlank)
-                if (note != null) {
-                    Text(
-                        note,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                        style = OmniTypographyTokens.caption,
-                    )
-                } else {
-                    Spacer(Modifier.weight(1f))
-                }
-                timeText?.let {
-                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha), style = OmniTypographyTokens.caption)
-                }
-            }
         }
     }
 }
@@ -177,19 +163,20 @@ internal fun AmountText(
     style: TextStyle? = null,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = if (dimmed) 0.45f else 1f
     val sign = when (type) {
         TransactionType.EXPENSE -> "-"
         TransactionType.INCOME -> "+"
         null -> ""
     }
-    Text(
+    BasicText(
         "$sign${amount.asPlainAmount()}",
         modifier = modifier,
-        color = amountColor(type).copy(alpha = alpha),
-        style = style ?: OmniTypographyTokens.amountPrimary,
+        style = (style ?: OmniTypographyTokens.amountPrimary).copy(
+            color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else amountColor(type),
+            textAlign = TextAlign.End,
+        ),
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = (style ?: OmniTypographyTokens.amountPrimary).fontSize),
         maxLines = 1,
-        textAlign = TextAlign.End,
         overflow = TextOverflow.Ellipsis,
     )
 }
@@ -216,13 +203,13 @@ internal fun CategoryIcon(iconKey: String?, dimmed: Boolean = false, size: Int =
     Surface(
         modifier = Modifier.size(size.dp),
         shape = CircleShape,
-        color = colors.container.copy(alpha = if (dimmed) 0.45f else 1f),
+        color = if (dimmed) MaterialTheme.colorScheme.surfaceContainerHighest else colors.container,
     ) {
         Icon(
             imageVector = getCategoryIcon(iconKey),
             contentDescription = null,
             modifier = Modifier.padding((size * 0.22).toInt().dp),
-            tint = colors.content,
+            tint = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else colors.content,
         )
     }
 }

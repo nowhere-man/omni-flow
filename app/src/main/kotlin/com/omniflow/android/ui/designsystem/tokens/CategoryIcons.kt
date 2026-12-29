@@ -3,7 +3,7 @@ package com.omniflow.android.ui.designsystem.tokens
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AssignmentReturn
+import androidx.compose.material.icons.automirrored.filled.AssignmentReturn
 import androidx.compose.material.icons.filled.BakeryDining
 import androidx.compose.material.icons.filled.BeachAccess
 import androidx.compose.material.icons.filled.Bolt
@@ -16,7 +16,7 @@ import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Coffee
-import androidx.compose.material.icons.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -33,7 +33,7 @@ import androidx.compose.material.icons.filled.LocalPizza
 import androidx.compose.material.icons.filled.LocalTaxi
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
-import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Payments
@@ -52,7 +52,7 @@ import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Train
-import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Weekend
@@ -76,7 +76,7 @@ val CategoryIconOptions: List<CategoryIconOption> = listOf(
     CategoryIconOption("cake", "甜点", Icons.Filled.Cake),
     CategoryIconOption("groceries", "买菜", Icons.Filled.LocalGroceryStore),
     CategoryIconOption("bus", "公交", Icons.Filled.DirectionsBus),
-    CategoryIconOption("bicycle", "骑行", Icons.Filled.DirectionsBike),
+    CategoryIconOption("bicycle", "骑行", Icons.AutoMirrored.Filled.DirectionsBike),
     CategoryIconOption("train", "火车", Icons.Filled.Train),
     CategoryIconOption("taxi", "打车", Icons.Filled.LocalTaxi),
     CategoryIconOption("fuel", "加油", Icons.Filled.LocalGasStation),
@@ -92,7 +92,7 @@ val CategoryIconOptions: List<CategoryIconOption> = listOf(
     CategoryIconOption("phone", "话费", Icons.Filled.Phone),
     CategoryIconOption("smartphone", "数码", Icons.Filled.Smartphone),
     CategoryIconOption("education", "教育", Icons.Filled.School),
-    CategoryIconOption("books", "书籍", Icons.Filled.MenuBook),
+    CategoryIconOption("books", "书籍", Icons.AutoMirrored.Filled.MenuBook),
     CategoryIconOption("baby", "育儿", Icons.Filled.ChildCare),
     CategoryIconOption("pet", "宠物", Icons.Filled.Pets),
     CategoryIconOption("film", "电影", Icons.Filled.Movie),
@@ -111,9 +111,9 @@ val CategoryIconOptions: List<CategoryIconOption> = listOf(
     CategoryIconOption("wrench", "维修", Icons.Filled.Build),
     CategoryIconOption("donation", "公益", Icons.Filled.VolunteerActivism),
     CategoryIconOption("tax", "税费", Icons.Filled.Receipt),
-    CategoryIconOption("refund", "退款", Icons.Filled.AssignmentReturn),
+    CategoryIconOption("refund", "退款", Icons.AutoMirrored.Filled.AssignmentReturn),
     CategoryIconOption("banknote", "工资", Icons.Filled.Payments),
-    CategoryIconOption("chart-line", "理财", Icons.Filled.TrendingUp),
+    CategoryIconOption("chart-line", "理财", Icons.AutoMirrored.Filled.TrendingUp),
     CategoryIconOption("briefcase-business", "工作", Icons.Filled.Work),
     CategoryIconOption("office", "办公", Icons.Filled.BusinessCenter),
     CategoryIconOption("trophy", "奖金", Icons.Filled.EmojiEvents),

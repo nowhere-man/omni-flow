@@ -2,13 +2,14 @@
 
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
+import androidx.compose.foundation.layout.FlowRow
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,26 +18,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SyncAlt
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,8 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.core.domain.model.TransactionSource
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.transactionDateTimeText
@@ -70,6 +60,10 @@ internal fun TransactionRecordDetailSheet(
     OmniSheetScaffold(
         title = "明细详情",
         onDismiss = onDismiss,
+        onSave = state.transaction?.let { transaction -> { onEdit(transaction.id) } },
+        saveText = "编辑",
+        saveEnabled = !state.isDeleting,
+        cancelText = "关闭",
         trailingAction = if (state.transaction != null) {
             {
                 IconButton(onClick = { confirmDelete = true }, enabled = !state.isDeleting) {
@@ -90,26 +84,18 @@ internal fun TransactionRecordDetailSheet(
                 ) {
                     Surface(
                         shape = OmniShapeTokens.card,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Column(
                             Modifier.fillMaxWidth().padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            val catColors = categoryBadgeColors(state.categoryIconKey)
-                            Surface(
-                                modifier = Modifier.size(64.dp),
-                                shape = CircleShape,
-                                color = catColors.container,
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = getCategoryIcon(state.categoryIconKey),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(34.dp),
-                                        tint = catColors.content,
-                                    )
+                            CategoryIcon(state.categoryIconKey, size = 64)
+                            if (transaction.isExcluded) {
+                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                    Text("不计入统计", Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             Text(state.categoryDisplayName, style = OmniTypographyTokens.titleRow)
@@ -125,17 +111,6 @@ internal fun TransactionRecordDetailSheet(
                     }
 
                     DetailSection {
-                        DetailRow(Icons.Default.Payments, "金额", transaction.amount.asRmb())
-                        DetailRow(
-                            Icons.Default.SwapHoriz,
-                            "类型",
-                            when (transaction.type) {
-                                TransactionType.EXPENSE -> "支出"
-                                TransactionType.INCOME -> "收入"
-                            },
-                        )
-                        DetailRow(Icons.AutoMirrored.Filled.Label, "一级分类", state.primaryCategoryName)
-                        DetailRow(Icons.AutoMirrored.Filled.Label, "二级分类", state.secondaryCategoryName ?: "未设置")
                         DetailRow(Icons.Default.AccountBalanceWallet, "账户", state.accountName)
                         DetailRow(
                             Icons.Default.CalendarMonth,
@@ -144,37 +119,23 @@ internal fun TransactionRecordDetailSheet(
                             maxLines = 1,
                         )
                         DetailRow(Icons.AutoMirrored.Filled.MenuBook, "账本", state.ledgerName)
-                        DetailRow(Icons.AutoMirrored.Filled.Label, "标签", state.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "未设置")
-                        DetailRow(Icons.AutoMirrored.Filled.Notes, "备注", transaction.note?.takeIf(String::isNotBlank) ?: "未设置")
+                        if (state.tagNames.isNotEmpty()) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                state.tagNames.forEach { tag ->
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                        Text(tag, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                        }
+                        transaction.note?.takeIf(String::isNotBlank)?.let {
+                            DetailRow(Icons.AutoMirrored.Filled.Notes, "备注", it, maxLines = Int.MAX_VALUE)
+                        }
                         transaction.source?.let { DetailRow(Icons.Default.SyncAlt, "来源", it.displayName()) }
-                        DetailRow(Icons.Default.Block, "统计", if (transaction.isExcluded) "不计入统计" else "计入统计")
                     }
 
                     state.error?.let { error -> Text(error, color = MaterialTheme.colorScheme.error) }
 
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = { confirmDelete = true },
-                            modifier = Modifier.weight(1f).height(52.dp),
-                            enabled = !state.isDeleting,
-                            shape = OmniShapeTokens.button,
-                        ) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (state.isDeleting) "删除中" else "删除", color = MaterialTheme.colorScheme.error)
-                        }
-                        Button(
-                            onClick = { onEdit(transaction.id) },
-                            modifier = Modifier.weight(2f).height(52.dp),
-                            enabled = !state.isDeleting,
-                            shape = OmniShapeTokens.button,
-                        ) {
-                            Icon(Icons.Default.Edit, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("编辑")
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
                 }
             }
             else -> {
@@ -184,23 +145,18 @@ internal fun TransactionRecordDetailSheet(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("删除这条明细？") },
-            text = { Text("删除后将无法恢复。") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete() }) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+        OmniConfirmSheet(
+            title = "删除这条明细？",
+            message = "删除后将无法恢复。",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onDelete() },
         )
     }
 }
 
 @Composable
 private fun DetailSection(content: @Composable () -> Unit) {
-    Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) { content() }
     }
 }

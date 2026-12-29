@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -14,12 +15,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -191,41 +190,27 @@ fun DataManagementPage(
     }
 
     if (confirmLocal) {
-        AlertDialog(
-            onDismissRequest = { confirmLocal = false },
-            title = { Text("使用本机数据开始备份？") },
-            text = { Text("将上传本机当前数据作为最新备份，超出保留份数的旧快照会被清理。若要找回旧数据，请取消并在云端历史中选择恢复。") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLocal = false
-                    viewModel.syncNow(useLocalData = true)
-                }) { Text("使用本机数据") }
+        OmniConfirmSheet(
+            title = "使用本机数据开始备份？",
+            message = "将上传本机当前数据作为最新备份，超出保留份数的旧快照会被清理。若要找回旧数据，请取消并在云端历史中选择恢复。",
+            confirmText = "使用本机数据",
+            onDismiss = { confirmLocal = false },
+            onConfirm = {
+                confirmLocal = false
+                viewModel.syncNow(useLocalData = true)
             },
-            dismissButton = { TextButton(onClick = { confirmLocal = false }) { Text("取消") } },
         )
     }
 
     pendingRestore?.let { backup ->
-        AlertDialog(
-            onDismissRequest = { pendingRestore = null },
-            title = { Text("完整恢复备份？") },
-            text = {
-                Text("将用这份快照替换本机账务数据、账本封面、偏好和 AI 配置（含 API Key）。头像和 WebDAV 设置保持不变。")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.restoreBackup(backup)
-                        pendingRestore = null
-                    },
-                ) {
-                    Text("确认恢复", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRestore = null }) {
-                    Text("取消")
-                }
+        OmniConfirmSheet(
+            title = "完整恢复备份？",
+            message = "将用这份快照替换本机账务数据、账本封面、偏好和 AI 配置（含 API Key）。头像和 WebDAV 设置保持不变。",
+            confirmText = "确认恢复",
+            onDismiss = { pendingRestore = null },
+            onConfirm = {
+                viewModel.restoreBackup(backup)
+                pendingRestore = null
             },
         )
     }

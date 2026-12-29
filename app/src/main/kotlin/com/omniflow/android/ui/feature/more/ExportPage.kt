@@ -1,5 +1,10 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.OutlinedButton
+import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
 import com.omniflow.android.ui.LocalSnackbar
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.components.OmniChoice
@@ -19,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.DateRange
@@ -43,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.ExportDateButton
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -81,6 +84,7 @@ fun ExportPage(
     val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
 
     var timeSpan by remember { mutableStateOf(ExportTimeSpan.ALL) }
+    var showRangePicker by remember { mutableStateOf(false) }
     var startDate by remember { mutableStateOf(LocalDate(today.year, today.monthNumber, 1)) }
     var endDate by remember { mutableStateOf(today) }
 
@@ -108,6 +112,16 @@ fun ExportPage(
     }
     BackHandler(enabled = preview != null, onBack = handleBack)
 
+    if (showRangePicker) {
+        OmniDateRangeDialog(
+            range = exportRange(startDate, endDate),
+            onSelected = {
+                startDate = it.startLocalDate(AppTimeZone)
+                endDate = it.endLocalDateInclusive(AppTimeZone)
+            },
+            onDismiss = { showRangePicker = false },
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
     val snackbar = LocalSnackbar.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -175,15 +189,10 @@ fun ExportPage(
                                         }
 
                                         AnimatedVisibility(visible = timeSpan == ExportTimeSpan.CUSTOM) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                ExportDateButton("开始日期", startDate, Modifier.weight(1f)) { startDate = it }
-                                                ExportDateButton("结束日期", endDate, Modifier.weight(1f)) { endDate = it }
-                                            }
+                                            OutlinedButton(
+                                                onClick = { showRangePicker = true },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("$startDate 至 $endDate") }
                                         }
                                     }
                                 }
@@ -314,7 +323,7 @@ fun ExportPage(
                     Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (state.isExporting) "正在生成预览…" else "导出",
+                        if (state.isExporting) "正在生成预览…" else "预览导出",
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -323,7 +332,7 @@ fun ExportPage(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
                 ) {
                     item {
                         ExportPreviewSummaryCard(result = preview)
@@ -338,8 +347,8 @@ fun ExportPage(
                             )
                         }
                     } else {
-                        items(preview.previewRows, key = { it.id }) { row ->
-                            ExportPreviewRowItem(row = row)
+                        itemsIndexed(preview.previewRows, key = { _, row -> row.id }) { index, row ->
+                            ExportPreviewRowItem(row, segmentedItemShape(index, preview.previewRows.lastIndex))
                         }
                     }
 
