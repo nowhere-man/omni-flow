@@ -110,7 +110,6 @@ class SqlDelightHomeFacadeTest {
             name = "现金",
             type = "CASH",
             icon_key = "banknote",
-            card_number = null,
             note = null,
             balance_minor = 0,
             credit_limit_minor = 0,

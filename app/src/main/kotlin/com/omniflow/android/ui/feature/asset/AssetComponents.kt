@@ -259,7 +259,7 @@ private fun TypeBreakdownContent(
                 expColor
             } else {
                 val color = when (item.key) {
-                    AccountType.DEBIT_CARD.name -> palette[3]
+                    AccountType.BANK.name -> palette[3]
                     AccountType.E_WALLET.name -> palette[5]
                     AccountType.CASH.name -> palette[2]
                     AccountType.INVESTMENT.name -> palette[1]
@@ -471,6 +471,7 @@ internal fun AssetAccountBalanceGroup(
     roleNameFor: (RoleId) -> String,
     hideAmount: Boolean,
     onOpenAccount: (String) -> Unit,
+    creditView: Boolean = false,
 ) {
     OmniSettingsGroup {
         accounts.forEach { acc ->
@@ -479,6 +480,7 @@ internal fun AssetAccountBalanceGroup(
                     account = acc,
                     roleName = roleNameFor(acc.ownerRole),
                     hideAmount = hideAmount,
+                    creditView = creditView || acc.isCreditOnly,
                     onClick = { onOpenAccount(acc.id) },
                 )
             }
@@ -491,9 +493,10 @@ private fun AssetAccountBalanceRow(
     account: Account,
     roleName: String,
     hideAmount: Boolean,
+    creditView: Boolean,
     onClick: () -> Unit,
 ) {
-    val isCredit = account.type == AccountType.CREDIT_CARD
+    val isCredit = creditView && account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
     val debt = account.debt
 

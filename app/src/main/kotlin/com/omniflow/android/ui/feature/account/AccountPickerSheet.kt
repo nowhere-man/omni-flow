@@ -110,7 +110,7 @@ private fun SelectableAccountCard(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val gradient = accountCardGradient(account)
-    val tail = account.cardNumber?.takeLast(4)?.takeIf(String::isNotBlank)?.let { "尾号 $it" }
+    val subtitle = accountCapabilitySubtitle(account)
 
     Box(
         modifier = Modifier
@@ -144,14 +144,13 @@ private fun SelectableAccountCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (tail != null) {
-                    Text(
-                        text = tail,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (selected) {

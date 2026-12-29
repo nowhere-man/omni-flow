@@ -29,9 +29,8 @@ class SqlDelightReconciliationRepositoryTest {
         val acc = com.omniflow.core.domain.model.Account(
             id = id,
             name = name,
-            type = com.omniflow.core.domain.model.AccountType.DEBIT_CARD,
+            type = com.omniflow.core.domain.model.AccountType.BANK,
             iconKey = "card",
-            cardNumber = null,
             note = null,
             balance = Money.Zero,
             creditLimit = Money.Zero,

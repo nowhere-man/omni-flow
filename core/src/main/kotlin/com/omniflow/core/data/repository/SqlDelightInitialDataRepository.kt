@@ -75,9 +75,9 @@ class SqlDelightInitialDataRepository(
 
             // 3. Seed sample family accounts
             val accountSeeds = listOf(
-                FamilyAccountSeed("示例账户-信用卡1", AccountType.CREDIT_CARD, "credit-card", 10_000, 8_000, 2_000, AccountRole.DEFAULT_HUSBAND_ID),
-                FamilyAccountSeed("示例账户-信用卡2", AccountType.CREDIT_CARD, "credit-card", 10_000, 9_000, 1_000, AccountRole.DEFAULT_WIFE_ID),
-                FamilyAccountSeed("示例账户-储蓄卡", AccountType.DEBIT_CARD, "banknote", 0, null, 5_000, AccountRole.DEFAULT_FAMILY_ID),
+                FamilyAccountSeed("示例银行账户1", AccountType.BANK, "brand_cmb", 10_000, 8_000, 2_000, AccountRole.DEFAULT_HUSBAND_ID),
+                FamilyAccountSeed("示例银行账户2", AccountType.BANK, "brand_icbc", 10_000, 9_000, 1_000, AccountRole.DEFAULT_WIFE_ID),
+                FamilyAccountSeed("示例家庭账户", AccountType.BANK, "brand_boc", 0, null, 5_000, AccountRole.DEFAULT_FAMILY_ID),
             )
 
             accountSeeds.forEachIndexed { index, seed ->
@@ -90,7 +90,6 @@ class SqlDelightInitialDataRepository(
                     name = seed.name,
                     type = seed.type.name,
                     icon_key = seed.iconKey,
-                    card_number = null,
                     note = null,
                     balance_minor = balanceMinor,
                     credit_limit_minor = creditLimitMinor,
@@ -106,7 +105,7 @@ class SqlDelightInitialDataRepository(
                 val debtMinor = if (availableLimitMinor != null && creditLimitMinor > availableLimitMinor) {
                     creditLimitMinor - availableLimitMinor
                 } else 0L
-                val depositMinor = if (seed.type != AccountType.CREDIT_CARD && seed.type != AccountType.INVESTMENT && balanceMinor > 0L) {
+                val depositMinor = if (seed.type != AccountType.INVESTMENT && balanceMinor > 0L) {
                     balanceMinor
                 } else 0L
                 val investmentMinor = if (seed.type == AccountType.INVESTMENT && balanceMinor > 0L) balanceMinor else 0L

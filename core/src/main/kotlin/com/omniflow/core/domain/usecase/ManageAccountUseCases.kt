@@ -29,6 +29,27 @@ class CalibrateAccountUseCase(
     }
 }
 
+class CalibrateAccountFinanceUseCase(
+    private val accounts: AccountRepository,
+) {
+    suspend operator fun invoke(
+        accountId: AccountId,
+        balance: Money,
+        availableLimit: Money?,
+        profitLoss: Money,
+    ): Result<Unit> = runCatching {
+        accounts.quickUpdateFinance(accountId, balance, availableLimit, profitLoss)
+    }
+}
+
+class ReorderAccountsUseCase(
+    private val accounts: AccountRepository,
+) {
+    suspend operator fun invoke(orderedIds: List<AccountId>): Result<Unit> = runCatching {
+        accounts.reorder(orderedIds)
+    }
+}
+
 class DeleteAccountUseCase(
     private val accounts: AccountRepository,
 ) {

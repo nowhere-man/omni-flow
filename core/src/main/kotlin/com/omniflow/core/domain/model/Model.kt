@@ -11,7 +11,7 @@ typealias TransactionId = String
 
 enum class TransactionType { EXPENSE, INCOME }
 
-enum class AccountType { CASH, DEBIT_CARD, CREDIT_CARD, E_WALLET, INVESTMENT }
+enum class AccountType { BANK, E_WALLET, INVESTMENT, CASH }
 
 enum class TransactionSource { MANUAL, ALIPAY, WECHAT, JD, MEITUAN, CCB, BOC, CMB }
 
@@ -31,7 +31,6 @@ data class Account(
     val name: String,
     val type: AccountType,
     val iconKey: String,
-    val cardNumber: String? = null,
     val note: String? = null,
     val balance: Money,
     val creditLimit: Money = Money.Zero,
@@ -41,14 +40,19 @@ data class Account(
     val includeInTotalAssets: Boolean,
     val sortOrder: Int = 0,
 ) {
+    /** 仅银行账户支持可选开启信用卡授信额度。 */
+    val hasCredit: Boolean
+        get() = type == AccountType.BANK && creditLimit.minor > 0L
+
+    /** 仅含信用卡、无储蓄存款余额的银行账户。 */
+    val isCreditOnly: Boolean
+        get() = hasCredit && balance.minor <= 0L
+
     val debt: Money
-        get() = if (type == AccountType.CREDIT_CARD && availableLimit != null) {
-            val d = creditLimit.minor - availableLimit.minor
-            Money(if (d > 0) d else 0L)
-        } else if (balance.minor < 0) {
-            Money(-balance.minor)
-        } else {
-            Money.Zero
+        get() = when {
+            hasCredit && availableLimit != null -> Money((creditLimit.minor - availableLimit.minor).coerceAtLeast(0L))
+            balance.minor < 0L -> Money(-balance.minor)
+            else -> Money.Zero
         }
 }
 

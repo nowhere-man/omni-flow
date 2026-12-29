@@ -46,7 +46,7 @@ class SqlDelightTransactionRepositoryTest {
         val database = createJvmDatabase()
         seed(database)
         database.accountQueries.insertAccount(
-            "second-account", "银行卡", "DEBIT_CARD", "landmark", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1,
+            "second-account", "银行卡", "BANK", "landmark", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1,
         )
         val repository = SqlDelightTransactionRepository(database)
         repository.create(transaction("transaction", TransactionType.EXPENSE, Money(100)))
@@ -74,7 +74,6 @@ class SqlDelightTransactionRepositoryTest {
             name = "现金",
             type = "CASH",
             icon_key = "wallet",
-            card_number = null,
             note = null,
             balance_minor = 0,
             credit_limit_minor = 0,

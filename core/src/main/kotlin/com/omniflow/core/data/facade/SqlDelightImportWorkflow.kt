@@ -376,12 +376,7 @@ class SqlDelightImportWorkflow(
         if (rawName != null) {
             // 1. 名称精确匹配
             activeAccounts.firstOrNull { it.name.equals(rawName, ignoreCase = true) }?.let { return it.id }
-            // 2. 括号内卡号尾号匹配（如「招商银行信用卡(5678)」匹配尾号 5678 的账户）
-            val tail = CARD_TAIL_REGEX.find(rawName)?.groupValues?.getOrNull(1)
-            if (tail != null) {
-                activeAccounts.firstOrNull { it.cardNumber?.trim()?.endsWith(tail) == true }?.let { return it.id }
-            }
-            // 3. 名称包含匹配（如「零钱」匹配「微信零钱」，或「招商银行储蓄卡(1234)」匹配「招商银行」）
+            // 2. 名称包含匹配（如「零钱」匹配「微信零钱」，或「招商银行储蓄卡(1234)」匹配「招商银行」）
             activeAccounts.firstOrNull { account ->
                 rawName.contains(account.name, ignoreCase = true) || account.name.contains(rawName, ignoreCase = true)
             }?.let { return it.id }
@@ -431,6 +426,5 @@ class SqlDelightImportWorkflow(
             "其他", "其它", "其他消费", "日常消费", "消费",
             "快捷支付", "网上支付", "银联消费", "财付通",
         )
-        val CARD_TAIL_REGEX = Regex("[\\(（](\\d{4})[\\)）]")
     }
 }

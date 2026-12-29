@@ -2,7 +2,6 @@ package com.omniflow.core.data.repository
 
 import com.omniflow.core.data.local.createJvmDatabase
 import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.AccountId
 import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.Money
@@ -36,7 +35,6 @@ class SqlDelightAccountRepositoryFinanceTest {
             name = name,
             type = type,
             iconKey = "card",
-            cardNumber = null,
             note = null,
             balance = balance,
             creditLimit = creditLimit,
@@ -72,73 +70,64 @@ class SqlDelightAccountRepositoryFinanceTest {
     }
 
     @Test
-    fun testSummaryAndTotalCreditLimitByRole() = runBlocking {
+    fun testSummaryAndTotalCreditLimitByRoleWithDualBankAccounts() = runBlocking {
         val db = createJvmDatabase()
         val repo = SqlDelightAccountRepository(db) { Instant.fromEpochMilliseconds(1_000) }
 
-        // Create isolated accounts for precise assertions
-        val hCard = createTestAccount(
+        // 丈夫：1 个双栖银行账户（存款 50k + 授信 100k / 可用 70k => 欠款 30k）
+        createTestAccount(
             repo = repo,
-            name = "丈夫信用卡",
-            type = AccountType.CREDIT_CARD,
-            balance = Money.Zero,
+            name = "丈夫招商银行",
+            type = AccountType.BANK,
+            balance = Money(50_000_00),
             creditLimit = Money(100_000_00),
-            availableLimit = Money(70_000_00), // debt = 30,000.00
+            availableLimit = Money(70_000_00),
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
-        val hDebit = createTestAccount(
+        // 妻子：纯信用 + 纯储蓄两个银行账户
+        createTestAccount(
             repo = repo,
-            name = "丈夫储蓄卡",
-            type = AccountType.DEBIT_CARD,
-            balance = Money(50_000_00), // asset = 50,000.00
-            ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
-        )
-        val wCard = createTestAccount(
-            repo = repo,
-            name = "妻子信用卡",
-            type = AccountType.CREDIT_CARD,
+            name = "妻子建行",
+            type = AccountType.BANK,
             balance = Money.Zero,
             creditLimit = Money(80_000_00),
-            availableLimit = Money(60_000_00), // debt = 20,000.00
+            availableLimit = Money(60_000_00),
             ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
-        val wDebit = createTestAccount(
+        createTestAccount(
             repo = repo,
-            name = "妻子储蓄卡",
-            type = AccountType.DEBIT_CARD,
-            balance = Money(120_000_00), // asset = 120,000.00
+            name = "妻子工行",
+            type = AccountType.BANK,
+            balance = Money(120_000_00),
             ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
-        val fDebit = createTestAccount(
+        // 家庭：储蓄账户
+        createTestAccount(
             repo = repo,
             name = "家庭公共账户",
-            type = AccountType.DEBIT_CARD,
-            balance = Money(200_000_00), // asset = 200,000.00
+            type = AccountType.BANK,
+            balance = Money(200_000_00),
             ownerRole = AccountRole.DEFAULT_FAMILY_ID,
         )
 
-        // Husband Summary: assets = 50k, liab = 30k, net = 20k
         val hSummary = repo.summary(AccountRole.DEFAULT_HUSBAND_ID)
         assertEquals(Money(50_000_00), hSummary.assets)
         assertEquals(Money(30_000_00), hSummary.liabilities)
         assertEquals(Money(20_000_00), hSummary.netAssets)
         assertEquals(Money(100_000_00), repo.totalCreditLimit(AccountRole.DEFAULT_HUSBAND_ID))
 
-        // Wife Summary: assets = 120k, liab = 20k, net = 100k
         val wSummary = repo.summary(AccountRole.DEFAULT_WIFE_ID)
         assertEquals(Money(120_000_00), wSummary.assets)
         assertEquals(Money(20_000_00), wSummary.liabilities)
         assertEquals(Money(100_000_00), wSummary.netAssets)
         assertEquals(Money(80_000_00), repo.totalCreditLimit(AccountRole.DEFAULT_WIFE_ID))
 
-        // Family Summary: assets = 200k, liab = 0, net = 200k
         val fSummary = repo.summary(AccountRole.DEFAULT_FAMILY_ID)
         assertEquals(Money(200_000_00), fSummary.assets)
         assertEquals(Money.Zero, fSummary.liabilities)
         assertEquals(Money(200_000_00), fSummary.netAssets)
         assertEquals(Money.Zero, repo.totalCreditLimit(AccountRole.DEFAULT_FAMILY_ID))
 
-        // Total Combined Summary (role = null): assets = 370k, liab = 50k, net = 320k
         val totalSummary = repo.summary(null)
         assertEquals(Money(370_000_00), totalSummary.assets)
         assertEquals(Money(50_000_00), totalSummary.liabilities)
@@ -147,45 +136,23 @@ class SqlDelightAccountRepositoryFinanceTest {
     }
 
     @Test
-    fun testActiveAccountsOrderedBySortOrderThenName() = runBlocking {
+    fun testReorderSubsetPreservesOtherRolesAndPersistsSortOrder() = runBlocking {
         val db = createJvmDatabase()
         val repo = SqlDelightAccountRepository(db) { Instant.fromEpochMilliseconds(1_000) }
 
-        val b = Account(
-            id = "acc-b",
-            name = "B卡",
-            type = AccountType.DEBIT_CARD,
-            iconKey = "card",
-            balance = Money.Zero,
-            includeInTotalAssets = true,
-            sortOrder = 2,
-        )
-        val a = Account(
-            id = "acc-a",
-            name = "A卡",
-            type = AccountType.DEBIT_CARD,
-            iconKey = "card",
-            balance = Money.Zero,
-            includeInTotalAssets = true,
-            sortOrder = 2,
-        )
-        val c = Account(
-            id = "acc-c",
-            name = "C卡",
-            type = AccountType.DEBIT_CARD,
-            iconKey = "card",
-            balance = Money.Zero,
-            includeInTotalAssets = true,
-            sortOrder = 1,
-        )
-        repo.create(b)
-        repo.create(a)
-        repo.create(c)
+        createTestAccount(repo, "丈夫1", AccountType.BANK, Money.Zero, ownerRole = AccountRole.DEFAULT_HUSBAND_ID, id = "h1")
+        createTestAccount(repo, "妻子1", AccountType.BANK, Money.Zero, ownerRole = AccountRole.DEFAULT_WIFE_ID, id = "w1")
+        createTestAccount(repo, "丈夫2", AccountType.E_WALLET, Money.Zero, ownerRole = AccountRole.DEFAULT_HUSBAND_ID, id = "h2")
+        createTestAccount(repo, "妻子2", AccountType.BANK, Money.Zero, ownerRole = AccountRole.DEFAULT_WIFE_ID, id = "w2")
+        createTestAccount(repo, "丈夫3", AccountType.CASH, Money.Zero, ownerRole = AccountRole.DEFAULT_HUSBAND_ID, id = "h3")
 
-        assertEquals(listOf("acc-c", "acc-a", "acc-b"), repo.activeAccounts().map { it.id })
+        assertEquals(listOf("h1", "w1", "h2", "w2", "h3"), repo.activeAccounts().map { it.id })
 
-        repo.update(b.copy(sortOrder = 0))
-        assertEquals(listOf("acc-b", "acc-c", "acc-a"), repo.activeAccounts().map { it.id })
-        assertEquals(0, repo.account("acc-b")?.sortOrder)
+        // 仅在丈夫角色内把 h3 拖到最前，妻子角色顺序不受干扰
+        repo.reorder(listOf("h3", "h1", "h2"))
+
+        val after = repo.activeAccounts()
+        assertEquals(listOf("h3", "h1", "h2"), after.filter { it.ownerRole == AccountRole.DEFAULT_HUSBAND_ID }.map { it.id })
+        assertEquals(listOf("w1", "w2"), after.filter { it.ownerRole == AccountRole.DEFAULT_WIFE_ID }.map { it.id })
     }
 }

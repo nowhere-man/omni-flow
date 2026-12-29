@@ -188,9 +188,8 @@ class ReconciliationCalculatorTest {
         val acc = Account(
             id = "acc-live",
             name = "主力储蓄卡",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             iconKey = "card",
-            cardNumber = null,
             note = null,
             balance = Money(80_000_00),
             creditLimit = Money.Zero,
@@ -238,9 +237,8 @@ class ReconciliationCalculatorTest {
         val acc = Account(
             id = "acc-test-1",
             name = "招行储蓄卡",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             iconKey = "card",
-            cardNumber = null,
             note = null,
             balance = Money(100_000_00),
             creditLimit = Money.Zero,

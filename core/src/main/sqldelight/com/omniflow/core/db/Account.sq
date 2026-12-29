@@ -3,7 +3,6 @@ CREATE TABLE account (
     name TEXT NOT NULL,
     type TEXT NOT NULL,
     icon_key TEXT NOT NULL,
-    card_number TEXT,
     note TEXT,
     balance_minor INTEGER NOT NULL DEFAULT 0,
     credit_limit_minor INTEGER NOT NULL DEFAULT 0,
@@ -19,11 +18,14 @@ CREATE TABLE account (
 activeAccounts:
 SELECT * FROM account ORDER BY sort_order ASC, name ASC;
 
+maxSortOrder:
+SELECT COALESCE(MAX(sort_order), -1) FROM account;
+
 insertAccount:
 INSERT INTO account(
-    id, name, type, icon_key, card_number, note, balance_minor, credit_limit_minor, available_limit_minor, profit_loss_minor, owner_role, include_in_total_assets, sort_order, created_at, updated_at
+    id, name, type, icon_key, note, balance_minor, credit_limit_minor, available_limit_minor, profit_loss_minor, owner_role, include_in_total_assets, sort_order, created_at, updated_at
 ) VALUES (
-    :id, :name, :type, :icon_key, :card_number, :note, :balance_minor, :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role, :include_in_total_assets, :sort_order, :created_at, :updated_at
+    :id, :name, :type, :icon_key, :note, :balance_minor, :credit_limit_minor, :available_limit_minor, :profit_loss_minor, :owner_role, :include_in_total_assets, :sort_order, :created_at, :updated_at
 );
 
 accountById:
@@ -40,9 +42,13 @@ DELETE FROM account WHERE id = :id;
 
 updateBalance:
 UPDATE account
-SET balance_minor = balance_minor + :delta_minor,
+SET balance_minor = CASE
+        WHEN type = 'BANK' AND credit_limit_minor > 0 AND balance_minor <= 0 AND available_limit_minor IS NOT NULL
+        THEN balance_minor
+        ELSE balance_minor + :delta_minor
+    END,
     available_limit_minor = CASE
-        WHEN type = 'CREDIT_CARD' AND available_limit_minor IS NOT NULL
+        WHEN type = 'BANK' AND credit_limit_minor > 0 AND balance_minor <= 0 AND available_limit_minor IS NOT NULL
         THEN available_limit_minor + :delta_minor
         ELSE available_limit_minor
     END,
@@ -54,7 +60,6 @@ UPDATE account
 SET name = :name,
     type = :type,
     icon_key = :icon_key,
-    card_number = :card_number,
     note = :note,
     balance_minor = :balance_minor,
     credit_limit_minor = :credit_limit_minor,
@@ -63,6 +68,12 @@ SET name = :name,
     owner_role = :owner_role,
     include_in_total_assets = :include_in_total_assets,
     sort_order = :sort_order,
+    updated_at = :updated_at
+WHERE id = :id;
+
+updateAccountSortOrder:
+UPDATE account
+SET sort_order = :sort_order,
     updated_at = :updated_at
 WHERE id = :id;
 

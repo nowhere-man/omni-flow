@@ -151,15 +151,10 @@ object CategoryColorTokens {
         } else {
             CategoryBadgeColors(Color(0xFFD3EED9), Color(0xFF09421A))
         }
-        AccountType.DEBIT_CARD -> if (isDark) {
+        AccountType.BANK -> if (isDark) {
             CategoryBadgeColors(Color(0xFF7ECEFD), Color(0xFF014A75))
         } else {
             CategoryBadgeColors(Color(0xFFDDEAFB), Color(0xFF014A75))
-        }
-        AccountType.CREDIT_CARD -> if (isDark) {
-            CategoryBadgeColors(Color(0xFFFDB481), Color(0xFF763404))
-        } else {
-            CategoryBadgeColors(Color(0xFFFEDEC5), Color(0xFF763404))
         }
         AccountType.E_WALLET -> if (isDark) {
             CategoryBadgeColors(Color(0xFF6EDEF4), Color(0xFF004D5A))

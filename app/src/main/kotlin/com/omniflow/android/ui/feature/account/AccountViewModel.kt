@@ -176,14 +176,12 @@ class AccountViewModel(
         name: String,
         type: AccountType,
         iconKey: String,
-        cardNumber: String?,
         note: String?,
         balance: Money,
         includeInTotalAssets: Boolean,
         roleId: RoleId = _listState.value.roles.firstOrNull()?.id ?: AccountRole.DEFAULT_HUSBAND_ID,
         creditLimit: Money = Money.Zero,
         availableLimit: Money? = null,
-        sortOrder: Int = 0,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val account = Account(
@@ -191,14 +189,12 @@ class AccountViewModel(
                 name = name,
                 type = type,
                 iconKey = iconKey,
-                cardNumber = cardNumber,
                 note = note,
                 balance = balance,
                 creditLimit = creditLimit,
                 availableLimit = availableLimit,
                 ownerRole = roleId,
                 includeInTotalAssets = includeInTotalAssets,
-                sortOrder = sortOrder,
             )
             sharedApp.createAccount(account).onFailure { err ->
                 _listState.update { it.copy(error = err.message) }
@@ -211,7 +207,6 @@ class AccountViewModel(
         name: String,
         type: AccountType,
         iconKey: String,
-        cardNumber: String?,
         note: String?,
         balance: Money,
         includeInTotalAssets: Boolean,
@@ -226,7 +221,6 @@ class AccountViewModel(
                 name = name,
                 type = type,
                 iconKey = iconKey,
-                cardNumber = cardNumber,
                 note = note,
                 balance = balance,
                 creditLimit = creditLimit,
@@ -241,9 +235,22 @@ class AccountViewModel(
         }
     }
 
-    fun calibrateBalance(accountId: AccountId, newBalance: Money) {
+    fun reorderAccounts(orderedIds: List<AccountId>) {
         viewModelScope.launch(Dispatchers.IO) {
-            sharedApp.calibrateAccount(accountId, newBalance).onFailure { err ->
+            sharedApp.reorderAccounts(orderedIds).onFailure { err ->
+                _listState.update { it.copy(error = err.message) }
+            }
+        }
+    }
+
+    fun calibrateAccountFinance(
+        accountId: AccountId,
+        balance: Money,
+        availableLimit: Money?,
+        profitLoss: Money,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            sharedApp.calibrateAccountFinance(accountId, balance, availableLimit, profitLoss).onFailure { err ->
                 _detailState.update { it.copy(error = err.message) }
             }
         }

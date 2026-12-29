@@ -112,7 +112,7 @@ class SqlDelightReconciliationFacade(
 
     private fun buildEntryForAccount(account: Account, period: String): ReconciliationEntry {
         val debt = account.debt
-        val deposit = if (account.type != AccountType.CREDIT_CARD && account.type != AccountType.INVESTMENT && account.balance.minor > 0) {
+        val deposit = if (account.type != AccountType.INVESTMENT && account.balance.minor > 0) {
             account.balance
         } else Money.Zero
         val investment = if (account.type == AccountType.INVESTMENT && account.balance.minor > 0) {

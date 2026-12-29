@@ -43,6 +43,7 @@ import com.omniflow.core.domain.facade.SyncFacade
 import com.omniflow.core.domain.model.TransactionId
 import com.omniflow.core.domain.model.TransactionRecordDetail
 import com.omniflow.core.domain.usecase.CreateTransactionUseCase
+import com.omniflow.core.domain.usecase.CalibrateAccountFinanceUseCase
 import com.omniflow.core.domain.usecase.CalibrateAccountUseCase
 import com.omniflow.core.domain.usecase.CreateAccountUseCase
 import com.omniflow.core.domain.usecase.CreateCategoryUseCase
@@ -52,6 +53,7 @@ import com.omniflow.core.domain.usecase.CreateReminderUseCase
 import com.omniflow.core.domain.usecase.CreateTagUseCase
 import com.omniflow.core.domain.usecase.DeleteAccountUseCase
 import com.omniflow.core.domain.usecase.DeleteCategoryUseCase
+import com.omniflow.core.domain.usecase.ReorderAccountsUseCase
 import com.omniflow.core.domain.usecase.ReorderPrimaryCategoriesUseCase
 import com.omniflow.core.domain.usecase.DeleteLedgerUseCase
 import com.omniflow.core.domain.usecase.DeleteRuleUseCase
@@ -129,6 +131,8 @@ class SharedApp(
     val createAccount = CreateAccountUseCase(accounts)
     val updateAccount = UpdateAccountUseCase(accounts)
     val calibrateAccount = CalibrateAccountUseCase(accounts)
+    val calibrateAccountFinance = CalibrateAccountFinanceUseCase(accounts)
+    val reorderAccounts = ReorderAccountsUseCase(accounts)
     val deleteAccount = DeleteAccountUseCase(accounts)
     val createCategory = CreateCategoryUseCase(categories)
     val updateCategory = UpdateCategoryUseCase(categories)

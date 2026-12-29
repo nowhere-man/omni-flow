@@ -359,7 +359,8 @@ internal fun AccountSnapshotRow(
     modifier: Modifier = Modifier,
     roleName: String = AccountRole.displayNameFor(account.ownerRole, AccountRole.DefaultRoles),
 ) {
-    val isCredit = account.type == AccountType.CREDIT_CARD
+    val isCreditOnly = account.isCreditOnly
+    val isDualBank = account.hasCredit && !isCreditOnly
 
     Row(
         modifier = modifier
@@ -424,7 +425,7 @@ internal fun AccountSnapshotRow(
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (item != null) {
-                    val primaryText = if (isCredit) {
+                    val primaryText = if (isCreditOnly) {
                         if (item.entry.debt.minor > 0) {
                             "欠款 ${AccountAggregator.formatAmount(item.entry.debt, hideAmount)}"
                         } else "无欠款"
@@ -435,17 +436,25 @@ internal fun AccountSnapshotRow(
                         text = primaryText,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isCredit && item.entry.debt.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                        color = if (isCreditOnly && item.entry.debt.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
                     )
-                    val delta = item.deltaFromPrevious
-                    if (delta != null && delta.minor != 0L && !hideAmount) {
-                        val isUp = delta.minor > 0L
+                    if (isDualBank && item.entry.debt.minor > 0 && !hideAmount) {
                         Text(
-                            text = "${if (isUp) "+" else ""}${AccountAggregator.formatAmount(delta, false)}",
+                            text = "储蓄 ${AccountAggregator.formatAmount(item.entry.deposit, false)} · 欠 ${AccountAggregator.formatAmount(item.entry.debt, false)}",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isUp) incomeColor() else expenseColor(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    } else {
+                        val delta = item.deltaFromPrevious
+                        if (delta != null && delta.minor != 0L && !hideAmount) {
+                            val isUp = delta.minor > 0L
+                            Text(
+                                text = "${if (isUp) "+" else ""}${AccountAggregator.formatAmount(delta, false)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isUp) incomeColor() else expenseColor(),
+                            )
+                        }
                     }
                 } else {
                     Text(

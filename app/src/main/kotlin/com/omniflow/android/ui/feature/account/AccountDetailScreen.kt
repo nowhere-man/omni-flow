@@ -193,8 +193,13 @@ internal fun AccountDetailScreen(
         CalibrateBalanceDialog(
             account = account,
             onDismiss = { showCalibrateDialog = false },
-            onConfirm = { newBalance: Money ->
-                viewModel.calibrateBalance(accountId, newBalance)
+            onConfirm = { newBalance, newAvailableLimit ->
+                viewModel.calibrateAccountFinance(
+                    accountId = accountId,
+                    balance = newBalance,
+                    availableLimit = newAvailableLimit,
+                    profitLoss = account.profitLoss,
+                )
                 showCalibrateDialog = false
             },
         )
@@ -211,20 +216,19 @@ internal fun AccountDetailScreen(
                     onBack()
                 }
             },
-            onSave = { name, type, icon, card, note, balance, included, roleId, creditLimit, availableLimit, sortOrder ->
+            onSave = { name, type, icon, note, balance, included, roleId, creditLimit, availableLimit ->
                 viewModel.updateAccount(
                     id = account.id,
                     name = name,
                     type = type,
                     iconKey = icon,
-                    cardNumber = card,
                     note = note,
                     balance = balance,
                     includeInTotalAssets = included,
                     roleId = roleId,
                     creditLimit = creditLimit,
                     availableLimit = availableLimit,
-                    sortOrder = sortOrder,
+                    sortOrder = account.sortOrder,
                 )
                 showEditSheet = false
             },
@@ -239,20 +243,10 @@ private fun AccountOverviewCard(
     onCalibrateClick: () -> Unit,
     onEditClick: () -> Unit,
 ) {
-    val isDebtAccount = account.type == AccountType.CREDIT_CARD
-    val isLiability = account.balance.minor < 0
+    val hasCredit = account.hasCredit
+    val isCreditOnly = account.isCreditOnly
+    val isDualBank = hasCredit && !isCreditOnly
     val cardGradient = accountCardGradient(account)
-
-    val amountLabel = when {
-        isDebtAccount && account.balance.minor > 0 -> "当前溢缴款"
-        isDebtAccount -> "当前待还"
-        else -> "当前余额"
-    }
-    val displayAmount = if (isDebtAccount) {
-        Money(kotlin.math.abs(account.balance.minor))
-    } else {
-        account.balance
-    }
 
     Box(
         modifier = Modifier
@@ -283,8 +277,7 @@ private fun AccountOverviewCard(
                         fontWeight = FontWeight.Bold,
                     )
                     val info = listOfNotNull(
-                        account.type.label,
-                        account.cardNumber?.takeLast(4)?.let { "尾号 $it" },
+                        accountCapabilitySubtitle(account),
                         if (!account.includeInTotalAssets) "不计入总资产" else null,
                     ).joinToString(" · ")
                     Text(
@@ -295,29 +288,73 @@ private fun AccountOverviewCard(
                 }
             }
 
-            Column {
-                Text(
-                    text = amountLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = AccountAggregator.formatAmount(displayAmount, hideAmount),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isLiability) expenseColor() else MaterialTheme.colorScheme.onSurface,
-                )
-                if (account.type == AccountType.CREDIT_CARD && account.creditLimit.minor > 0) {
-                    val availableMinor = (account.creditLimit.minor + account.balance.minor).coerceAtLeast(0L)
-                    Spacer(Modifier.height(4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isCreditOnly) {
                     Text(
-                        text = "授信额度 ${AccountAggregator.formatAmount(account.creditLimit, hideAmount)} · 可用 ${AccountAggregator.formatAmount(Money(availableMinor), hideAmount)}",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "当前待还",
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(
+                        text = AccountAggregator.formatAmount(account.debt, hideAmount),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (account.debt.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                    )
+                } else {
+                    Text(
+                        text = if (isDualBank) "当前储蓄余额" else "当前余额",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = AccountAggregator.formatAmount(account.balance, hideAmount),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (account.balance.minor < 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                    )
                 }
+
+                if (hasCredit) {
+                    val availableMinor = (account.availableLimit?.minor ?: account.creditLimit.minor).coerceAtLeast(0L)
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (isDualBank) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "信用卡待还",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = AccountAggregator.formatAmount(account.debt, hideAmount),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (account.debt.minor > 0L) expenseColor() else incomeColor(),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "授信额度 ${AccountAggregator.formatAmount(account.creditLimit, hideAmount)} · 可用 ${AccountAggregator.formatAmount(Money(availableMinor), hideAmount)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
                 account.note?.takeIf(String::isNotBlank)?.let { note ->
-                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = "备注：$note",
                         style = MaterialTheme.typography.bodySmall,
@@ -336,7 +373,13 @@ private fun AccountOverviewCard(
                 ) {
                     Icon(Icons.Default.Tune, contentDescription = null)
                     Spacer(Modifier.size(4.dp))
-                    Text(if (isDebtAccount) "调整待还" else "调整余额")
+                    Text(
+                        when {
+                            isCreditOnly -> "调整待还"
+                            isDualBank -> "调整余额/额度"
+                            else -> "调整余额"
+                        },
+                    )
                 }
                 OutlinedButton(
                     onClick = onEditClick,

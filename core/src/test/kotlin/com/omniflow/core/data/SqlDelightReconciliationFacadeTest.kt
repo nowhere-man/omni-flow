@@ -44,7 +44,6 @@ class SqlDelightReconciliationFacadeTest {
             name = name,
             type = type,
             iconKey = "card",
-            cardNumber = null,
             note = null,
             balance = balance,
             creditLimit = creditLimit,
@@ -64,7 +63,7 @@ class SqlDelightReconciliationFacadeTest {
         val hCard = createTestAccount(
             repo = accountRepo,
             name = "丈夫卡",
-            type = AccountType.CREDIT_CARD,
+            type = AccountType.BANK,
             creditLimit = Money(100_000_00),
             availableLimit = Money(80_000_00),
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
@@ -134,7 +133,7 @@ class SqlDelightReconciliationFacadeTest {
         val acc = createTestAccount(
             repo = accountRepo,
             name = "储蓄账户",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             balance = Money(10_000_00),
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
@@ -219,7 +218,7 @@ class SqlDelightReconciliationFacadeTest {
         val acc = createTestAccount(
             repo = accountRepo,
             name = "储蓄卡",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             balance = Money(50_000_00),
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
@@ -295,19 +294,19 @@ class SqlDelightReconciliationFacadeTest {
         val hAcc = createTestAccount(
             repo = accountRepo,
             name = "丈夫个人账户",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
         )
         val wAcc = createTestAccount(
             repo = accountRepo,
             name = "妻子个人账户",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             ownerRole = AccountRole.DEFAULT_WIFE_ID,
         )
         val fAcc = createTestAccount(
             repo = accountRepo,
             name = "家庭公用账户",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             ownerRole = AccountRole.DEFAULT_FAMILY_ID,
         )
 
@@ -402,7 +401,7 @@ class SqlDelightReconciliationFacadeTest {
         val acc = createTestAccount(
             repo = accountRepo,
             name = "负债账户",
-            type = AccountType.CREDIT_CARD,
+            type = AccountType.BANK,
             creditLimit = Money(100_000_00),
             availableLimit = Money(10_000_00),
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
@@ -455,7 +454,7 @@ class SqlDelightReconciliationFacadeTest {
         val acc = accountRepo.activeAccounts().firstOrNull() ?: createTestAccount(
             repo = accountRepo,
             name = "测试卡",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
         )
 
         reconciliationRepo.recordEntry(
@@ -502,7 +501,7 @@ class SqlDelightReconciliationFacadeTest {
         val acc = createTestAccount(
             repo = accountRepo,
             name = "活期测试",
-            type = AccountType.DEBIT_CARD,
+            type = AccountType.BANK,
             balance = Money(1_000_00),
         )
 

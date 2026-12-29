@@ -40,7 +40,7 @@ object AccountAggregator {
             if (debtMinor > 0) {
                 liabilitiesMinor += debtMinor
             }
-            if (account.type != AccountType.CREDIT_CARD && account.balance.minor > 0) {
+            if (account.balance.minor > 0) {
                 assetsMinor += account.balance.minor
             }
         }
@@ -72,12 +72,16 @@ object AccountAggregator {
 
         val summary = calculateSummary(included)
 
-        val liquidAccounts = included.filter {
-            it.type == AccountType.DEBIT_CARD || it.type == AccountType.E_WALLET || it.type == AccountType.CASH
+        val liquidAccounts = included.filter { account ->
+            when (account.type) {
+                AccountType.E_WALLET, AccountType.CASH -> true
+                AccountType.BANK -> !account.isCreditOnly
+                AccountType.INVESTMENT -> false
+            }
         }.sortedByDescending { it.balance.minor }
         val investmentAccounts = included.filter { it.type == AccountType.INVESTMENT }
             .sortedByDescending { it.balance.minor }
-        val creditCards = included.filter { it.type == AccountType.CREDIT_CARD }
+        val creditCards = included.filter { it.hasCredit }
             .sortedWith(compareByDescending<Account> { it.debt.minor }.thenByDescending { it.creditLimit.minor })
 
         val liquidTotal = Money(liquidAccounts.sumOf { it.balance.minor.coerceAtLeast(0L) })
@@ -90,7 +94,7 @@ object AccountAggregator {
         val totalVolumeMinor = summary.assets.minor + totalDebt.minor
         val breakdown = buildList {
             val typeOrder = listOf(
-                AccountType.DEBIT_CARD to "储蓄卡",
+                AccountType.BANK to "银行存款",
                 AccountType.E_WALLET to "电子钱包",
                 AccountType.CASH to "现金",
                 AccountType.INVESTMENT to "理财投资",
@@ -174,7 +178,7 @@ object AccountAggregator {
         )
     }
 
-    internal fun resolveEffectiveRoles(
+    fun resolveEffectiveRoles(
         roles: List<AccountRole>,
         referencedRoleIds: Set<RoleId>,
     ): List<AccountRole> {

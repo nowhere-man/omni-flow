@@ -177,6 +177,7 @@ internal fun AssetScreen(
                             roleNameFor = state::roleNameFor,
                             hideAmount = state.hideAmount,
                             onOpenAccount = onOpenAccount,
+                            creditView = true,
                         )
                     }
                 }

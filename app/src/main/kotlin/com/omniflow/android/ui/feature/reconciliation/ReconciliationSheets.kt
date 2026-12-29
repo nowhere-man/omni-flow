@@ -87,8 +87,9 @@ internal fun AccountAuditSheet(
     }
     val account = accounts[currentIndex]
     val existing = existingItemsByAccountId[account.id]
-    val isCredit = account.type == AccountType.CREDIT_CARD
+    val hasCredit = account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
+    val isBank = account.type == AccountType.BANK
 
     // Pre-fill from existing snapshot entry if present, otherwise from live account
     val initialAvail = existing?.entry?.availableLimit ?: account.availableLimit ?: account.creditLimit
@@ -180,34 +181,7 @@ internal fun AccountAuditSheet(
             }
         }
 
-        if (isCredit) {
-            Text(
-                text = "授信总额度：${account.creditLimit.asRmb()}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            OutlinedTextField(
-                value = availText,
-                onValueChange = { availText = it },
-                label = { Text("当前可用额度（元）") },
-                placeholder = { Text("如 10000.00") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = OmniShapeTokens.textField,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val avail = availText.toMoneyOrNull()
-            if (avail != null) {
-                val debtMinor = (account.creditLimit.minor - avail.minor).coerceAtLeast(0L)
-                Text(
-                    text = "自动计算本期欠款：${Money(debtMinor).asRmb()}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (debtMinor > 0) expenseColor() else incomeColor(),
-                )
-            }
-        } else if (isInvest) {
+        if (isInvest) {
             OutlinedTextField(
                 value = balanceText,
                 onValueChange = { balanceText = it },
@@ -232,7 +206,7 @@ internal fun AccountAuditSheet(
             OutlinedTextField(
                 value = balanceText,
                 onValueChange = { balanceText = it },
-                label = { Text("期末余额（元）") },
+                label = { Text(if (hasCredit) "储蓄期末余额（元，无储蓄留空）" else "期末余额（元）") },
                 placeholder = { Text("0.00") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -241,13 +215,47 @@ internal fun AccountAuditSheet(
             )
         }
 
-        // Real-time delta preview against previous period
-        val previewNet: Money? = if (isCredit) {
-            availText.toMoneyOrNull()?.let { avail ->
-                Money(-((account.creditLimit.minor - avail.minor).coerceAtLeast(0L)))
+        if (isBank && hasCredit) {
+            Text(
+                text = "信用卡授信总额度：${account.creditLimit.asRmb()}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            OutlinedTextField(
+                value = availText,
+                onValueChange = { availText = it },
+                label = { Text("信用卡当前可用额度（元）") },
+                placeholder = { Text("如 10000.00") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = OmniShapeTokens.textField,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val avail = availText.toMoneyOrNull()
+            if (avail != null) {
+                val debtMinor = (account.creditLimit.minor - avail.minor).coerceAtLeast(0L)
+                Text(
+                    text = "自动计算本期欠款：${Money(debtMinor).asRmb()}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (debtMinor > 0) expenseColor() else incomeColor(),
+                )
             }
+        }
+
+        // Real-time delta preview against previous period
+        val previewDeposit = if (balanceText.trim().isEmpty()) Money.Zero else balanceText.toMoneyOrNull()
+        val previewDebtMinor = if (isBank && hasCredit) {
+            val a = availText.toMoneyOrNull()
+            if (a != null) (account.creditLimit.minor - a.minor).coerceAtLeast(0L) else null
         } else {
-            balanceText.toMoneyOrNull()
+            0L
+        }
+        val previewNet: Money? = if (previewDeposit != null && previewDebtMinor != null) {
+            Money(previewDeposit.minor - previewDebtMinor)
+        } else {
+            null
         }
         val prevNet = existing?.previousNetValue
         if (previewNet != null && prevNet != null) {
@@ -289,19 +297,13 @@ internal fun AccountAuditSheet(
 
             Button(
                 onClick = {
-                    val (bal, avail, pl) = if (isCredit) {
-                        val a = availText.toMoneyOrNull() ?: account.creditLimit
-                        val debtMinor = (account.creditLimit.minor - a.minor).coerceAtLeast(0L)
-                        Triple(Money(-debtMinor), a, Money.Zero)
-                    } else if (isInvest) {
-                        Triple(
-                            balanceText.toMoneyOrNull() ?: Money.Zero,
-                            null,
-                            plText.toMoneyOrNull() ?: Money.Zero,
-                        )
+                    val bal = balanceText.toMoneyOrNull() ?: Money.Zero
+                    val avail = if (isBank && hasCredit) {
+                        availText.toMoneyOrNull() ?: account.creditLimit
                     } else {
-                        Triple(balanceText.toMoneyOrNull() ?: Money.Zero, null, Money.Zero)
+                        null
                     }
+                    val pl = if (isInvest) plText.toMoneyOrNull() ?: Money.Zero else Money.Zero
                     onSaveAccount(account.id, bal, avail, pl)
                     if (isBatchMode && !isLast) {
                         currentIndex++

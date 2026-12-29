@@ -136,7 +136,6 @@ class SqlDelightBatchTransactionFacadeTest {
             name = "现金账户",
             type = "CASH",
             icon_key = "wallet",
-            card_number = null,
             note = null,
             balance_minor = 0,
             credit_limit_minor = 0,
@@ -151,9 +150,8 @@ class SqlDelightBatchTransactionFacadeTest {
         database.accountQueries.insertAccount(
             id = "account-b",
             name = "银行卡账户",
-            type = "DEBIT_CARD",
+            type = "BANK",
             icon_key = "landmark",
-            card_number = null,
             note = null,
             balance_minor = 0,
             credit_limit_minor = 0,

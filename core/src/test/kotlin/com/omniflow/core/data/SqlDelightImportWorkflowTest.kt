@@ -128,7 +128,7 @@ class SqlDelightImportWorkflowTest {
     fun changingCategoryDirectionAlsoChangesTransactionTypeBeforeCommit() = runBlocking {
         val database = createJvmDatabase()
         database.ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
-        database.accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        database.accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         database.categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
         database.categoryQueries.insertCategory("income", "ledger", null, "理财", "savings", "INCOME", 1, 1)
 
@@ -324,7 +324,7 @@ class SqlDelightImportWorkflowTest {
     @Test
     fun editAccountsUpdatesBatchOfPreviewItems() = runBlocking {
         val database = seededDatabase()
-        database.accountQueries.insertAccount("card", "招行信用卡", "CREDIT_CARD", "card", "5678", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        database.accountQueries.insertAccount("card", "招行信用卡", "BANK", "card", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         val sessions = ImportSession()
         val base = Instant.parse("2026-01-06T08:00:00Z")
         sessions.create("session", "ledger", ImportFormat.MEITUAN, listOf(previewItem("a", base), previewItem("b", base)))
@@ -336,7 +336,7 @@ class SqlDelightImportWorkflowTest {
 
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
-        accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
         categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
     }
 

@@ -31,7 +31,7 @@ class SqlDelightAccountRoleRepositoryTest {
             Account(
                 id = "acc-parent",
                 name = "长辈储蓄卡",
-                type = AccountType.DEBIT_CARD,
+                type = AccountType.BANK,
                 iconKey = "banknote",
                 balance = Money(5_000_00),
                 ownerRole = custom.id,

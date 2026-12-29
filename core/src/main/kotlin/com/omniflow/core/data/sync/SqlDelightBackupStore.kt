@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-private const val BACKUP_VERSION = 3
+private const val BACKUP_VERSION = 4
 private const val EMBEDDED_COVER = "data:image/jpeg;base64,"
 
 class SqlDelightBackupStore(
@@ -40,7 +40,7 @@ class SqlDelightBackupStore(
                 }
                 section("accounts", queries.allAccountsForBackup()) {
                     row(
-                        it.id, it.name, it.type, it.icon_key, it.card_number, it.note, it.balance_minor,
+                        it.id, it.name, it.type, it.icon_key, it.note, it.balance_minor,
                         it.include_in_total_assets, it.created_at, it.updated_at,
                         it.credit_limit_minor, it.available_limit_minor, it.profit_loss_minor, it.owner_role,
                         it.sort_order,
@@ -167,17 +167,16 @@ class SqlDelightBackupStore(
                     name = values.text(1),
                     type = values.text(2),
                     icon_key = values.text(3),
-                    card_number = values.nullableText(4),
-                    note = values.nullableText(5),
-                    balance_minor = values.long(6),
-                    credit_limit_minor = values.long(10),
-                    available_limit_minor = values.nullableLong(11),
-                    profit_loss_minor = values.long(12),
-                    owner_role = values.text(13),
-                    include_in_total_assets = values.long(7),
-                    sort_order = values.long(14),
-                    created_at = values.long(8),
-                    updated_at = values.long(9),
+                    note = values.nullableText(4),
+                    balance_minor = values.long(5),
+                    credit_limit_minor = values.long(9),
+                    available_limit_minor = values.nullableLong(10),
+                    profit_loss_minor = values.long(11),
+                    owner_role = values.text(12),
+                    include_in_total_assets = values.long(6),
+                    sort_order = values.long(13),
+                    created_at = values.long(7),
+                    updated_at = values.long(8),
                 )
             }
             root.rows("categories").forEach { values ->

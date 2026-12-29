@@ -89,11 +89,10 @@ internal fun Money.toDecimal(): String = java.math.BigDecimal.valueOf(minor, 2).
 
 internal val com.omniflow.core.domain.model.AccountType.label: String
     get() = when (this) {
-        com.omniflow.core.domain.model.AccountType.CASH -> "现金"
-        com.omniflow.core.domain.model.AccountType.DEBIT_CARD -> "储蓄卡"
-        com.omniflow.core.domain.model.AccountType.CREDIT_CARD -> "信用卡"
+        com.omniflow.core.domain.model.AccountType.BANK -> "银行账户"
         com.omniflow.core.domain.model.AccountType.E_WALLET -> "电子钱包"
         com.omniflow.core.domain.model.AccountType.INVESTMENT -> "投资账户"
+        com.omniflow.core.domain.model.AccountType.CASH -> "现金"
     }
 
 private fun LocalDate.monthDay(): String = "${monthNumber.twoDigits()}-${dayOfMonth.twoDigits()}"

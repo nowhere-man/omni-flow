@@ -27,22 +27,27 @@ class SqlDelightAccountRepository(
     override suspend fun create(account: Account) {
         require(account.name.isNotBlank()) { "账户名称不能为空" }
         require(account.iconKey.isNotBlank()) { "请选择账户图标" }
+        val normalized = account.normalizeCreditForType()
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
+            val nextSortOrder = if (normalized.sortOrder > 0) {
+                normalized.sortOrder.toLong()
+            } else {
+                database.accountQueries.maxSortOrder().executeAsOne() + 1L
+            }
             database.accountQueries.insertAccount(
-                id = account.id,
-                name = account.name.trim(),
-                type = account.type.name,
-                icon_key = account.iconKey,
-                card_number = account.cardNumber?.trim()?.takeIf(String::isNotEmpty),
-                note = account.note?.trim()?.takeIf(String::isNotEmpty),
-                balance_minor = account.balance.minor,
-                credit_limit_minor = account.creditLimit.minor,
-                available_limit_minor = account.availableLimit?.minor,
-                profit_loss_minor = account.profitLoss.minor,
-                owner_role = AccountRole.normalizeId(account.ownerRole),
-                include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
-                sort_order = account.sortOrder.toLong(),
+                id = normalized.id,
+                name = normalized.name.trim(),
+                type = normalized.type.name,
+                icon_key = normalized.iconKey,
+                note = normalized.note?.trim()?.takeIf(String::isNotEmpty),
+                balance_minor = normalized.balance.minor,
+                credit_limit_minor = normalized.creditLimit.minor,
+                available_limit_minor = normalized.availableLimit?.minor,
+                profit_loss_minor = normalized.profitLoss.minor,
+                owner_role = AccountRole.normalizeId(normalized.ownerRole),
+                include_in_total_assets = if (normalized.includeInTotalAssets) 1L else 0L,
+                sort_order = nextSortOrder,
                 created_at = timestamp,
                 updated_at = timestamp,
             )
@@ -52,22 +57,22 @@ class SqlDelightAccountRepository(
     override suspend fun update(account: Account) {
         require(account.name.isNotBlank()) { "账户名称不能为空" }
         require(account.iconKey.isNotBlank()) { "请选择账户图标" }
+        val normalized = account.normalizeCreditForType()
         val timestamp = now().toEpochMilliseconds()
         val changed = database.accountQueries.updateAccount(
-            name = account.name.trim(),
-            type = account.type.name,
-            icon_key = account.iconKey,
-            card_number = account.cardNumber?.trim()?.takeIf(String::isNotEmpty),
-            note = account.note?.trim()?.takeIf(String::isNotEmpty),
-            balance_minor = account.balance.minor,
-            credit_limit_minor = account.creditLimit.minor,
-            available_limit_minor = account.availableLimit?.minor,
-            profit_loss_minor = account.profitLoss.minor,
-            owner_role = AccountRole.normalizeId(account.ownerRole),
-            include_in_total_assets = if (account.includeInTotalAssets) 1L else 0L,
-            sort_order = account.sortOrder.toLong(),
+            name = normalized.name.trim(),
+            type = normalized.type.name,
+            icon_key = normalized.iconKey,
+            note = normalized.note?.trim()?.takeIf(String::isNotEmpty),
+            balance_minor = normalized.balance.minor,
+            credit_limit_minor = normalized.creditLimit.minor,
+            available_limit_minor = normalized.availableLimit?.minor,
+            profit_loss_minor = normalized.profitLoss.minor,
+            owner_role = AccountRole.normalizeId(normalized.ownerRole),
+            include_in_total_assets = if (normalized.includeInTotalAssets) 1L else 0L,
+            sort_order = normalized.sortOrder.toLong(),
             updated_at = timestamp,
-            id = account.id,
+            id = normalized.id,
         ).value
         check(changed == 1L) { "账户不存在或已删除" }
     }
@@ -108,9 +113,30 @@ class SqlDelightAccountRepository(
     override suspend fun totalCreditLimit(roleId: RoleId?): Money {
         val accounts = activeAccounts()
         val filtered = if (roleId == null) accounts else accounts.filter { it.ownerRole == roleId }
-        val sum = filtered.filter { it.type == AccountType.CREDIT_CARD }
+        val sum = filtered.filter { it.hasCredit }
             .sumOf { it.creditLimit.minor }
         return Money(sum)
+    }
+
+    override suspend fun reorder(orderedIds: List<AccountId>) {
+        if (orderedIds.isEmpty()) return
+        val timestamp = now().toEpochMilliseconds()
+        database.transaction {
+            val allIds = database.accountQueries.activeAccounts().executeAsList().map { it.id }
+            val allIdSet = allIds.toSet()
+            val validOrdered = orderedIds.distinct().filter { it in allIdSet }
+            if (validOrdered.size <= 1) return@transaction
+            val targetSet = validOrdered.toSet()
+            val queue = ArrayDeque(validOrdered)
+            val merged = allIds.map { id -> if (id in targetSet) queue.removeFirst() else id }
+            merged.forEachIndexed { index, id ->
+                database.accountQueries.updateAccountSortOrder(
+                    sort_order = index.toLong(),
+                    updated_at = timestamp,
+                    id = id,
+                )
+            }
+        }
     }
 
     override suspend fun delete(accountId: AccountId) {
@@ -125,13 +151,19 @@ class SqlDelightAccountRepository(
     }
 }
 
+private fun Account.normalizeCreditForType(): Account =
+    if (type == AccountType.BANK && creditLimit.minor > 0L) {
+        copy(availableLimit = availableLimit ?: creditLimit)
+    } else {
+        copy(creditLimit = Money.Zero, availableLimit = null)
+    }
+
 internal fun com.omniflow.core.db.Account.toDomainAccount() =
     Account(
         id = id,
         name = name,
         type = AccountType.valueOf(type),
         iconKey = icon_key,
-        cardNumber = card_number,
         note = note,
         balance = Money(balance_minor),
         creditLimit = Money(credit_limit_minor),

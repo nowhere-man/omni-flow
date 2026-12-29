@@ -45,6 +45,7 @@ interface AccountRepository {
     )
     suspend fun summary(roleId: RoleId? = null): AccountSummary
     suspend fun totalCreditLimit(roleId: RoleId? = null): Money
+    suspend fun reorder(orderedIds: List<AccountId>)
     suspend fun delete(accountId: AccountId)
 }
 

@@ -134,7 +134,7 @@ class BudgetProgressTest {
     private fun buildBudgetProgress(budgets: List<Budget>, categories: List<Category>, monthTransactions: List<ExpenseRow>) = runBlocking {
         val db = createJvmDatabase()
         db.ledgerQueries.insertLedger("ledger", "test", null, 1, 1)
-        db.accountQueries.insertAccount("account", "test", "CASH", "banknote", null, null, 0, 0, null, 0, "FAMILY", 1, 0, 1, 1)
+        db.accountQueries.insertAccount("account", "test", "CASH", "banknote", null, 0, 0, null, 0, "FAMILY", 1, 0, 1, 1)
         categories.forEach { db.categoryQueries.insertCategory(it.id, "ledger", it.parentId, it.name, it.iconKey, it.type.name, 1, 1) }
         monthTransactions.forEachIndexed { i, row ->
             db.transactionQueries.insertTransaction(

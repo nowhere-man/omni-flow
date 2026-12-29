@@ -208,10 +208,10 @@ internal fun ReconciliationScreen(
             if (state.viewMode == ReconciliationViewMode.MONTHLY) {
                 val snapshot = state.periodSnapshot
                 val assetAccounts = state.scopedAccounts
-                    .filter { it.type != AccountType.CREDIT_CARD }
+                    .filter { !it.isCreditOnly }
                     .sortedByDescending { acc -> itemsByAccount[acc.id]?.netValue?.minor ?: acc.balance.minor }
                 val liabilityAccounts = state.scopedAccounts
-                    .filter { it.type == AccountType.CREDIT_CARD }
+                    .filter { it.isCreditOnly }
                     .sortedByDescending { acc -> itemsByAccount[acc.id]?.entry?.debt?.minor ?: acc.debt.minor }
                 val orderedAccounts = assetAccounts + liabilityAccounts
 
