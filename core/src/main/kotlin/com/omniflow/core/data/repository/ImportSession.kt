@@ -5,6 +5,7 @@ import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.ImportPreviewState
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.parser.ImportFormat
 
@@ -13,8 +14,14 @@ class ImportSession {
     private var current: ImportPreviewState? = null
 
     @Synchronized
-    fun create(sessionId: String, ledgerId: String, format: ImportFormat, items: List<ImportPreviewItem>) {
-        current = ImportPreviewState(sessionId, ledgerId, format, items)
+    fun create(
+        sessionId: String,
+        ledgerId: String,
+        format: ImportFormat,
+        items: List<ImportPreviewItem>,
+        ownerRoleId: RoleId? = null,
+    ) {
+        current = ImportPreviewState(sessionId, ledgerId, format, items, ownerRoleId = ownerRoleId)
     }
 
     @Synchronized
@@ -35,6 +42,9 @@ class ImportSession {
             val updated = edit(item)
             require(updated.duplicateStatus != ImportDuplicateStatus.CONFIRMED || updated.isSkipped) {
                 "已确认重复的明细不能入账"
+            }
+            require(updated.raw.amount.minor > 0L || updated.isSkipped) {
+                "零金额明细不能入账"
             }
             updated
         }
@@ -68,7 +78,15 @@ class ImportSession {
         update(sessionId, itemIds) { it.copy(accountId = accountId) }
 
     fun updateSkipped(sessionId: String, itemIds: Set<String>, isSkipped: Boolean) =
-        update(sessionId, itemIds) { it.copy(isSkipped = isSkipped) }
+        update(sessionId, itemIds) { item ->
+            if (!isSkipped && item.raw.type == null && item.raw.isExcluded && item.isSkipped) {
+                // 从「不计收支」恢复入账时默认解除不计统计标记，避免入账后隐身在首页与统计外；
+                // 如需入账但不计统计，可在详情抽屉里单独打开「不计收支」。
+                item.copy(isSkipped = false, isExcluded = false)
+            } else {
+                item.copy(isSkipped = isSkipped)
+            }
+        }
 
     @Synchronized
     fun transformItems(sessionId: String, transform: (ImportPreviewItem) -> ImportPreviewItem): ImportPreviewState {
@@ -77,6 +95,9 @@ class ImportSession {
             val updated = transform(item)
             require(updated.duplicateStatus != ImportDuplicateStatus.CONFIRMED || updated.isSkipped) {
                 "已确认重复的明细不能入账"
+            }
+            require(updated.raw.amount.minor > 0L || updated.isSkipped) {
+                "零金额明细不能入账"
             }
             updated
         }

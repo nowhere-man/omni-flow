@@ -85,12 +85,14 @@ class ImportGroupingTest {
     fun bucketsSeparateDuplicatesNeutralAndPendingItems() {
         val existing = item("a", raw(ImportFormat.ALIPAY), duplicateStatus = ImportDuplicateStatus.CONFIRMED)
         val suspected = item("b", raw(ImportFormat.ALIPAY), duplicateStatus = ImportDuplicateStatus.SUSPECTED)
-        // 「不计收支」在解析后 raw.type 为 null、isExcluded 为 true，enrich 会补上兜底类型
+        // 「不计收支」在解析与 enrich 后保持 raw.type 与 type 为 null、isExcluded 与 isSkipped 为 true
         val neutral = item(
             "c",
             raw(ImportFormat.ALIPAY, type = null, isExcluded = true),
-            type = TransactionType.EXPENSE,
+            type = null,
+            categoryId = null,
             isExcluded = true,
+            isSkipped = true,
         )
         val pending = item("d", raw(ImportFormat.ALIPAY), categoryId = null)
         val skipped = item("s", raw(ImportFormat.ALIPAY), categoryId = null, isSkipped = true)

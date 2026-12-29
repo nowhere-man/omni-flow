@@ -46,6 +46,7 @@ object SpreadsheetBillParser {
                     externalId = value(row, header, "交易单号"),
                     sourceCategory = value(row, header, "交易类型"),
                     counterparty = value(row, header, "交易对方"),
+                    tradeStatus = value(row, header, "当前状态") ?: value(row, header, "交易状态"),
                 )
             }
     }

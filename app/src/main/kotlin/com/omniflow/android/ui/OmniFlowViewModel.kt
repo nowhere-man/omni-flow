@@ -100,6 +100,7 @@ data class TransactionEditorUiState(
     val editingId: String? = null,
     val ledgers: List<Ledger> = emptyList(),
     val accounts: List<Account> = emptyList(),
+    val accountRoles: List<com.omniflow.core.domain.model.AccountRole> = emptyList(),
     val categories: List<Category> = emptyList(),
     val tags: List<Tag> = emptyList(),
     val ledgerId: String? = null,
@@ -130,6 +131,7 @@ data class EntityDetailUiState(
 data class MoreUiState(
     val ledgers: List<Ledger> = emptyList(),
     val accounts: List<Account> = emptyList(),
+    val accountRoles: List<com.omniflow.core.domain.model.AccountRole> = emptyList(),
     val defaultLedgerId: String? = null,
     val selectedLedgerId: String? = null,
     val categories: List<Category> = emptyList(),
@@ -146,6 +148,7 @@ data class MoreUiState(
     val importGroupMode: ImportGroupMode = ImportGroupMode.SOURCE,
     val importFilter: ImportFilter = ImportFilter.IMPORTABLE,
     val importDateFilter: ImportDateFilterState? = null,
+    val importUpdateAccountBalances: Boolean = false,
     val importFileName: String? = null,
     val importFormat: ImportFormat? = null,
     val importBatchTotal: Int = 0,
@@ -232,6 +235,13 @@ class OmniFlowViewModel(
                 searchController.onAccountsUpdated(accounts)
                 _transactionUiState.value = _transactionUiState.value.copy(accounts = accounts)
                 _moreUiState.value = _moreUiState.value.copy(accounts = accounts)
+            }
+        }
+        viewModelScope.launch {
+            sharedApp.management.observeAccountRoles().collect { result ->
+                val roles = result.getOrDefault(emptyList())
+                _transactionUiState.value = _transactionUiState.value.copy(accountRoles = roles)
+                _moreUiState.value = _moreUiState.value.copy(accountRoles = roles)
             }
         }
         viewModelScope.launch {
@@ -944,6 +954,7 @@ class OmniFlowViewModel(
                     fileName = next.fileName,
                     bytes = bytes,
                     selectedFormat = next.selectedFormat,
+                    ownerRoleId = next.ownerRoleId,
                 ),
             ).collect { result ->
                 result.onSuccess { preview ->
@@ -1102,6 +1113,10 @@ class OmniFlowViewModel(
         )
     }
 
+    fun setImportUpdateAccountBalances(enabled: Boolean) {
+        _moreUiState.value = _moreUiState.value.copy(importUpdateAccountBalances = enabled)
+    }
+
     fun cancelImport() {
         importJob?.cancel()
         pendingImportQueue.clear()
@@ -1133,7 +1148,11 @@ class OmniFlowViewModel(
         val dateRange = state.importDateFilter?.takeIf { it.enabled }?.let { exportRange(it.start, it.end) }
         _moreUiState.value = state.copy(isImporting = true, error = null)
         viewModelScope.launch {
-            sharedApp.imports.commit(preview.sessionId, dateRange).onSuccess { result ->
+            sharedApp.imports.commit(
+                sessionId = preview.sessionId,
+                dateRange = dateRange,
+                updateAccountBalances = state.importUpdateAccountBalances,
+            ).onSuccess { result ->
                 batchImportedTotal += result.importedCount
                 batchExcludedTotal += result.excludedCount
                 if (pendingImportQueue.isNotEmpty()) {
@@ -1196,6 +1215,7 @@ data class PendingImportFile(
     val fileName: String,
     val readBytes: () -> ByteArray,
     val selectedFormat: ImportFormat? = null,
+    val ownerRoleId: com.omniflow.core.domain.model.RoleId? = null,
 )
 
 class OmniFlowViewModelFactory(

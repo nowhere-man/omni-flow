@@ -334,6 +334,105 @@ class SqlDelightImportWorkflowTest {
         assertTrue(updated.items.all { it.accountId == "card" })
     }
 
+    @Test
+    fun neutralItemsKeepNullTypeAndZeroAmountItemsStayLocked() = runBlocking {
+        val database = seededDatabase()
+        val sessions = ImportSession()
+        val workflow = importWorkflow(database, sessions)
+        val csv = """
+            交易时间,商户名称,交易说明,金额,收/付款方式,交易状态,收/支,交易分类,交易订单号,商家订单号,备注
+            2026-04-01 10:00:00,某商店,商品A,99.00,银行卡,已全额退款,不计收支,日用百货,ORDER1,M1,
+            2026-04-01 10:05:00,某商店,退款-商品A,99.00,银行卡,退款成功,不计收支,日用百货,ORDER2,M2,
+            2026-04-01 10:10:00,某商店,零元优惠券,0.00,银行卡,交易成功,支出,日用百货,ORDER3,M3,
+        """.trimIndent()
+
+        val preview = workflow.preview(
+            ImportRequest("ledger", "jd.csv", csv.toByteArray(), ImportFormat.JD),
+        ).last().getOrThrow()
+
+        val neutralFirst = preview.items[0]
+        val neutralSecond = preview.items[1]
+        val zeroItem = preview.items[2]
+
+        assertNull(neutralFirst.type)
+        assertNull(neutralSecond.type)
+        assertTrue(neutralFirst.isSkipped)
+        assertTrue(neutralFirst.isExcluded)
+        assertEquals("已全额退款", neutralFirst.raw.tradeStatus)
+        assertEquals("退款成功", neutralSecond.raw.tradeStatus)
+
+        assertEquals(TransactionType.EXPENSE, zeroItem.type)
+        assertTrue(zeroItem.isSkipped)
+        assertTrue(zeroItem.isImportLocked)
+        assertTrue(
+            workflow.editSkipped(
+                preview.sessionId,
+                com.omniflow.core.domain.model.ImportExcludeBatchEdit(setOf(zeroItem.id), isSkipped = false),
+            ).isFailure,
+        )
+
+        // 从「不计收支」恢复入账时，清除 isExcluded，同时因 type 为 null 而进入待选收支
+        val restored = workflow.editSkipped(
+            preview.sessionId,
+            com.omniflow.core.domain.model.ImportExcludeBatchEdit(setOf(neutralSecond.id), isSkipped = false),
+        ).getOrThrow()
+        val restoredSecond = restored.items.first { it.id == neutralSecond.id }
+        assertTrue(!restoredSecond.isSkipped)
+        assertTrue(!restoredSecond.isExcluded)
+        assertNull(restoredSecond.type)
+        assertTrue(restoredSecond.requiresTypeSelection)
+        assertTrue(workflow.commit(preview.sessionId).isFailure)
+    }
+
+    @Test
+    fun importPreviewFiltersAccountsByOwnerRole() = runBlocking {
+        val database = createJvmDatabase().apply {
+            ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
+            categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
+            accountQueries.insertAccount("acc-h", "招商银行", "BANK", "brand_cmb", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+            accountQueries.insertAccount("acc-w", "招商银行", "BANK", "brand_cmb", null, 0, 0, null, 0, "WIFE", 1, 1, 1, 1)
+        }
+        val workflow = importWorkflow(database, ImportSession())
+        val csv = """
+            交易时间,商户名称,交易说明,金额,收/付款方式,交易状态,收/支,交易分类,交易订单号,商家订单号,备注
+            2026-04-01 10:00:00,星巴克,咖啡,35.00,招商银行储蓄卡,交易成功,支出,餐饮美食,ORDER_ROLE_1,M1,
+        """.trimIndent()
+
+        val wifePreview = workflow.preview(
+            ImportRequest("ledger", "jd.csv", csv.toByteArray(), ImportFormat.JD, ownerRoleId = "WIFE"),
+        ).last().getOrThrow()
+        assertEquals("WIFE", wifePreview.ownerRoleId)
+        assertEquals("acc-w", wifePreview.items.single().accountId)
+
+        val familyPreview = workflow.preview(
+            ImportRequest("ledger", "jd.csv", csv.toByteArray(), ImportFormat.JD, ownerRoleId = "FAMILY"),
+        ).last().getOrThrow()
+        assertEquals("FAMILY", familyPreview.ownerRoleId)
+        assertNull(familyPreview.items.single().accountId)
+    }
+
+    @Test
+    fun commitWithoutUpdatingBalancesPreservesLiveAccountBalance() = runBlocking {
+        val database = createJvmDatabase().apply {
+            ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
+            accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 100_00, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+            categoryQueries.insertCategory("expense", "ledger", null, "餐饮", "utensils", "EXPENSE", 1, 1)
+        }
+        val sessions = ImportSession()
+        sessions.create(
+            sessionId = "session-keep",
+            ledgerId = "ledger",
+            format = ImportFormat.MEITUAN,
+            items = listOf(previewItem("keep-balance", Instant.parse("2026-01-06T08:00:00Z"))),
+        )
+        val workflow = importWorkflow(database, sessions)
+
+        val result = workflow.commit("session-keep", updateAccountBalances = false).getOrThrow()
+        assertEquals(1, result.importedCount)
+        assertEquals(1, database.transactionQueries.transactionsForLedger("ledger").executeAsList().size)
+        assertEquals(100_00L, database.accountQueries.accountBalance("account").executeAsOne())
+    }
+
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
         accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)

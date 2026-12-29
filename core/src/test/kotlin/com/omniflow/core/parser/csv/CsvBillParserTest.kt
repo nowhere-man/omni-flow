@@ -56,8 +56,10 @@ class CsvBillParserTest {
         assertEquals(Money(7_032), rows[0].amount)
         assertNull(rows[0].type)
         assertTrue(rows[0].isExcluded)
+        assertEquals("退款成功", rows[0].tradeStatus)
         assertEquals(Money(12_050), rows[1].amount)
         assertEquals(TransactionType.EXPENSE, rows[1].type)
+        assertEquals("交易成功", rows[1].tradeStatus)
     }
 
     private fun fixture(name: String): File {

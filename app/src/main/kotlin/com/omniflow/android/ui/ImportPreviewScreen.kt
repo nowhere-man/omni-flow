@@ -33,6 +33,8 @@ import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.rule.RuleDraft
 import com.omniflow.android.ui.feature.rule.RuleEditSheet
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportGroupMode
@@ -155,25 +157,37 @@ internal fun ImportPreviewSection(
     }
     val editableScopedIds = remember(scoped.items) {
         scoped.items
-            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .filterNot(ImportPreviewItem::isImportLocked)
             .mapTo(mutableSetOf()) { it.id }
     }
     val missingAccountIds = remember(scoped.items) {
         scoped.items
-            .filter { it.requiresAccountSelection && it.duplicateStatus != ImportDuplicateStatus.CONFIRMED }
+            .filter { it.requiresAccountSelection && !it.isImportLocked }
             .mapTo(mutableSetOf()) { it.id }
     }
     val visibleEditableIds = remember(groups) {
         groups.asSequence()
             .flatMap { it.items.asSequence() }
-            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .filterNot(ImportPreviewItem::isImportLocked)
             .mapTo(mutableSetOf()) { it.id }
     }
-    val accountSummary = remember(scoped.items, state.accounts) {
+    val effectiveRoles = remember(state.accountRoles, state.accounts) {
+        AccountAggregator.resolveEffectiveRoles(
+            roles = state.accountRoles.ifEmpty { AccountRole.DefaultRoles },
+            referencedRoleIds = state.accounts.mapTo(mutableSetOf()) { it.ownerRole },
+        )
+    }
+    val scopedAccounts = remember(state.accounts, preview.ownerRoleId) {
+        preview.ownerRoleId?.let { roleId -> state.accounts.filter { it.ownerRole == roleId } } ?: state.accounts
+    }
+    val ownerRoleName = remember(preview.ownerRoleId, effectiveRoles) {
+        preview.ownerRoleId?.let { AccountRole.displayNameFor(it, effectiveRoles) }
+    }
+    val accountSummary = remember(scoped.items, state.accounts, scopedAccounts) {
         val activeItems = scoped.items.filterNot { it.isSkipped }.ifEmpty { scoped.items }
         val accountIds = activeItems.mapNotNull { it.accountId }.distinct()
         when {
-            state.accounts.isEmpty() -> Triple("未创建账户", true, null)
+            scopedAccounts.isEmpty() -> Triple("未创建账户", true, null)
             accountIds.isEmpty() -> Triple("选择账户", true, null)
             scoped.missingAccountCount > 0 -> Triple("含 ${scoped.missingAccountCount} 笔未设", true, null)
             accountIds.size == 1 -> {
@@ -183,7 +197,7 @@ internal fun ImportPreviewSection(
             else -> Triple("多个账户 (${accountIds.size})", false, null)
         }
     }
-    val canPickAccount = state.accounts.isNotEmpty() && editableScopedIds.isNotEmpty()
+    val canPickAccount = scopedAccounts.isNotEmpty() && editableScopedIds.isNotEmpty()
     val readOnly = state.importFilter == ImportFilter.EXISTING
     val effectiveSelectionMode = selectionMode && !readOnly
     val allCollapsed = groups.isNotEmpty() && groups.all { it.key in collapsed.value }
@@ -194,6 +208,7 @@ internal fun ImportPreviewSection(
                 ImportFilter.PENDING,
                 ImportFilter.AI_SUGGESTED,
                 ImportFilter.SKIPPED,
+                ImportFilter.NEUTRAL,
             )
         ) {
             pinnedIds = pinnedIds + itemIds
@@ -210,7 +225,7 @@ internal fun ImportPreviewSection(
         title: String,
         exitSelectionAfter: Boolean = false,
     ) {
-        val editableItems = items.filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+        val editableItems = items.filterNot(ImportPreviewItem::isImportLocked)
         if (editableItems.isEmpty()) return
         val itemIds = editableItems.mapTo(mutableSetOf()) { it.id }
         val expenseIds = editableItems
@@ -311,7 +326,9 @@ internal fun ImportPreviewSection(
                         accountLabel = accountSummary.first,
                         accountMissing = accountSummary.second,
                         canPickAccount = canPickAccount,
+                        ownerRoleName = ownerRoleName,
                         dateFilter = dateFilter,
+                        updateAccountBalances = state.importUpdateAccountBalances,
                         isBusy = state.isImporting || state.isResuggestingAi,
                         onPickAccount = {
                             accountPicker = AccountPickerTarget(
@@ -321,6 +338,7 @@ internal fun ImportPreviewSection(
                             )
                         },
                         onOpenDateFilter = { showDateSheet = true },
+                        onToggleUpdateAccountBalances = viewModel::setImportUpdateAccountBalances,
                         onReviewAi = { jumpToFilter(ImportFilter.AI_SUGGESTED) },
                         onResuggest = viewModel::resuggestImport,
                     )
@@ -365,7 +383,7 @@ internal fun ImportPreviewSection(
                     val isCollapsed = group.key in collapsed.value
                     val groupItemIds = group.items.mapTo(mutableSetOf()) { it.id }
                     val groupEditableIds = group.items
-                        .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+                        .filterNot(ImportPreviewItem::isImportLocked)
                         .mapTo(mutableSetOf()) { it.id }
                     val groupCounterparty = group.items
                         .mapNotNull { it.raw.counterparty?.trim()?.takeIf(String::isNotEmpty) }
@@ -424,7 +442,7 @@ internal fun ImportPreviewSection(
 
                     if (!isCollapsed) {
                         itemsIndexed(group.items, key = { _, item -> item.id }) { index, item ->
-                            val isItemEditable = !readOnly && item.duplicateStatus != ImportDuplicateStatus.CONFIRMED
+                            val isItemEditable = !readOnly && !item.isImportLocked
                             ImportPreviewItemRow(
                                 item = item,
                                 categories = state.categories,
@@ -530,7 +548,7 @@ internal fun ImportPreviewSection(
 
     groupActionTarget?.let { target ->
         val groupItemIds = target.group.items
-            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .filterNot(ImportPreviewItem::isImportLocked)
             .mapTo(mutableSetOf()) { it.id }
         val groupLabel = if (mode == ImportGroupMode.DATE) {
             target.group.dateOrNull()?.displayName() ?: target.group.label
@@ -541,7 +559,7 @@ internal fun ImportPreviewSection(
             group = target.group,
             displayLabel = groupLabel,
             categories = state.categories,
-            canPickAccount = state.accounts.isNotEmpty() && groupItemIds.isNotEmpty(),
+            canPickAccount = scopedAccounts.isNotEmpty() && groupItemIds.isNotEmpty(),
             canCreateRule = target.canCreateRule,
             ruleKeywordPreview = target.counterparty ?: target.group.label,
             onDismiss = { groupActionTarget = null },
@@ -613,8 +631,9 @@ internal fun ImportPreviewSection(
     accountPicker?.let { target ->
         AccountPickerSheet(
             title = target.title,
-            accounts = state.accounts,
+            accounts = scopedAccounts,
             selectedAccountId = target.currentAccountId,
+            roles = effectiveRoles,
             onDismiss = { accountPicker = null },
             onSelectAccount = { account ->
                 viewModel.setImportAccount(target.itemIds, account.id)
@@ -632,7 +651,8 @@ internal fun ImportPreviewSection(
             ImportItemDetailSheet(
                 item = currentItem,
                 categories = state.categories,
-                accounts = state.accounts,
+                accounts = scopedAccounts,
+                roles = effectiveRoles,
                 onDismiss = { detailItemId = null },
                 onSave = { type, categoryId, accountId, note, isExcluded, isSkipped ->
                     if (isSkipped != currentItem.isSkipped || categoryId != currentItem.categoryId) {

@@ -26,11 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,10 +75,19 @@ fun PagedCategoryGrid(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     var width by remember { mutableIntStateOf(0) }
-    var ordered by remember(categories, resetSignal) { mutableStateOf(categories) }
+    var ordered by remember { mutableStateOf(categories) }
+    val currentCategories by rememberUpdatedState(categories)
+    val currentOnReordered by rememberUpdatedState(onReordered)
     var draggedId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var changed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(categories, resetSignal) {
+        if (draggedId == null) {
+            ordered = categories
+        }
+    }
+
     val pageCount = ceil(ordered.size / perPage.toFloat()).toInt().coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { pageCount })
 
@@ -138,13 +149,17 @@ fun PagedCategoryGrid(
                                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 },
                                                 onDragCancel = {
-                                                    ordered = categories
+                                                    ordered = currentCategories
                                                     draggedId = null
                                                     dragOffset = Offset.Zero
                                                     changed = false
                                                 },
                                                 onDragEnd = {
-                                                    if (changed) onReordered(ordered.map(Category::id))
+                                                    if (changed) {
+                                                        currentOnReordered(ordered.map(Category::id))
+                                                    } else {
+                                                        ordered = currentCategories
+                                                    }
                                                     draggedId = null
                                                     dragOffset = Offset.Zero
                                                     changed = false
@@ -152,17 +167,19 @@ fun PagedCategoryGrid(
                                                 onDrag = { change, amount ->
                                                     change.consume()
                                                     val pageOffset = page * perPage
+                                                    val currentPageItems = ordered.drop(pageOffset).take(perPage)
                                                     val currentIndex = ordered.indexOfFirst { it.id == category.id }
                                                     if (currentIndex < 0) return@detectDragGesturesAfterLongPress
                                                     val currentInPage = currentIndex - pageOffset
-                                                    if (currentInPage !in pageItems.indices) return@detectDragGesturesAfterLongPress
+                                                    if (currentInPage !in currentPageItems.indices) return@detectDragGesturesAfterLongPress
+                                                    val currentPageRows = ceil(currentPageItems.size / columns.toFloat()).toInt().coerceAtLeast(1)
                                                     dragOffset += amount
                                                     val oldBase = position(currentInPage)
                                                     val centerX = oldBase.x + dragOffset.x + cellWidthPx / 2f
                                                     val centerY = oldBase.y + dragOffset.y + cellHeightPx / 2f
                                                     val column = (centerX / cellWidthPx).toInt().coerceIn(0, columns - 1)
-                                                    val row = (centerY / cellHeightPx).toInt().coerceIn(0, pageRows - 1)
-                                                    val targetInPage = (row * columns + column).coerceIn(0, pageItems.lastIndex)
+                                                    val row = (centerY / cellHeightPx).toInt().coerceIn(0, currentPageRows - 1)
+                                                    val targetInPage = (row * columns + column).coerceIn(0, currentPageItems.lastIndex)
                                                     if (targetInPage != currentInPage) {
                                                         ordered = ordered.toMutableList()
                                                             .apply { add(targetInPage + pageOffset, removeAt(currentIndex)) }

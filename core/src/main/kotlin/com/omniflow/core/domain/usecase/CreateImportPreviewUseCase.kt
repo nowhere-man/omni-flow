@@ -6,6 +6,7 @@ import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportSessionId
 import com.omniflow.core.domain.model.LedgerId
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.domain.util.UuidGenerator
 import com.omniflow.core.parser.ImportFormat
 import com.omniflow.core.parser.RawTransaction
@@ -18,11 +19,13 @@ class CreateImportPreviewUseCase(
         ledgerId: LedgerId,
         format: ImportFormat,
         transactions: List<RawTransaction>,
+        ownerRoleId: RoleId? = null,
     ): ImportPreviewState =
         ImportPreviewState(
             sessionId = sessionId,
             ledgerId = ledgerId,
             format = format,
+            ownerRoleId = ownerRoleId,
             items = transactions.map { transaction ->
                 ImportPreviewItem(
                     id = ids.next(),

@@ -79,6 +79,7 @@ internal fun ImportItemDetailSheet(
     item: ImportPreviewItem,
     categories: List<Category>,
     accounts: List<Account>,
+    roles: List<com.omniflow.core.domain.model.AccountRole> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (
         type: TransactionType?,
@@ -91,7 +92,9 @@ internal fun ImportItemDetailSheet(
     onCreateRule: (RuleDraft) -> Unit,
 ) {
     val isConfirmedDuplicate = item.duplicateStatus == ImportDuplicateStatus.CONFIRMED
-    var type by remember(item.id) { mutableStateOf(item.type ?: TransactionType.EXPENSE) }
+    val isZeroAmount = item.raw.amount.minor <= 0L
+    val isReadOnly = isConfirmedDuplicate || isZeroAmount
+    var type by remember(item.id) { mutableStateOf(item.type) }
     var categoryId by remember(item.id) { mutableStateOf(item.categoryId) }
     var accountId by remember(item.id) { mutableStateOf(item.accountId) }
     var note by remember(item.id) { mutableStateOf(item.note.orEmpty()) }
@@ -117,7 +120,7 @@ internal fun ImportItemDetailSheet(
     OmniSheetScaffold(
         title = "明细详情",
         onDismiss = onDismiss,
-        onSave = if (isConfirmedDuplicate) {
+        onSave = if (isReadOnly) {
             null
         } else {
             {
@@ -182,9 +185,22 @@ internal fun ImportItemDetailSheet(
                             )
                         }
                     }
+                    item.raw.tradeStatus?.takeIf(String::isNotBlank)?.let { tradeStatus ->
+                        Text(
+                            text = "交易状态：$tradeStatus",
+                            style = OmniText.caption,
+                            color = mutedContent(),
+                        )
+                    }
                     if (isConfirmedDuplicate) {
                         Text(
                             text = "该笔交易与账本中已有记录重复，默认跳过且不可入账。",
+                            style = OmniText.caption,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else if (isZeroAmount) {
+                        Text(
+                            text = "金额为 0 的交易默认跳过且不可入账。",
                             style = OmniText.caption,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -192,7 +208,7 @@ internal fun ImportItemDetailSheet(
                 }
             }
 
-            if (!isConfirmedDuplicate) {
+            if (!isReadOnly) {
                 // 收支类型
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
@@ -215,6 +231,13 @@ internal fun ImportItemDetailSheet(
                             label = { Text(label) },
                         )
                     }
+                }
+                if (!isSkipped && type == null) {
+                    Text(
+                        text = "请先选择支出或收入方向",
+                        style = OmniText.caption,
+                        color = warningColor(),
+                    )
                 }
 
                 // 分类与账户分段选择卡（对齐 M3E 20dp/4dp 分段样式，去分割线）
@@ -366,7 +389,12 @@ internal fun ImportItemDetailSheet(
                             }
                             OmniExpressiveSwitch(
                                 checked = isSkipped,
-                                onCheckedChange = { isSkipped = it },
+                                onCheckedChange = { skipped ->
+                                    isSkipped = skipped
+                                    if (!skipped && item.raw.type == null && item.raw.isExcluded && item.isSkipped) {
+                                        isExcluded = false
+                                    }
+                                },
                             )
                         }
                     }
@@ -482,7 +510,7 @@ internal fun ImportItemDetailSheet(
             title = "选择分类",
             categories = categories,
             selectedCategoryId = categoryId,
-            initialType = type,
+            initialType = type ?: TransactionType.EXPENSE,
             onDismiss = { showCategoryPicker = false },
             onSelected = { pickedId, pickedType ->
                 categoryId = pickedId
@@ -497,6 +525,7 @@ internal fun ImportItemDetailSheet(
             title = "选择账户",
             accounts = accounts,
             selectedAccountId = accountId,
+            roles = roles,
             onDismiss = { showAccountPicker = false },
             onSelectAccount = { account ->
                 accountId = account.id

@@ -44,10 +44,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,8 +65,12 @@ import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.feature.account.RoleFilterRow
 import com.omniflow.android.ui.mutedContent
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountRole
 import com.omniflow.core.domain.model.ImportPreviewPhase
+import com.omniflow.core.domain.model.RoleId
 import com.omniflow.core.parser.ImportFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -91,11 +97,29 @@ fun ImportPage(
     var showPreviewMenu by remember { mutableStateOf(false) }
     var showAbandonDialog by remember { mutableStateOf(false) }
 
+    val effectiveRoles = remember(state.accountRoles, state.accounts) {
+        AccountAggregator.resolveEffectiveRoles(
+            roles = state.accountRoles.ifEmpty { AccountRole.DefaultRoles },
+            referencedRoleIds = state.accounts.mapTo(mutableSetOf()) { it.ownerRole },
+        )
+    }
+    var selectedRoleId by rememberSaveable { mutableStateOf<RoleId?>(null) }
+    var roleInitialized by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(effectiveRoles, state.accounts) {
+        if (!roleInitialized && state.accounts.isNotEmpty()) {
+            selectedRoleId = effectiveRoles.firstOrNull { role ->
+                state.accounts.any { it.ownerRole == role.id }
+            }?.id ?: effectiveRoles.firstOrNull()?.id
+            roleInitialized = true
+        }
+    }
+
     val multiFileLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         val targetLedgerId = ledgerId ?: return@rememberLauncherForActivityResult
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val targetRoleId = selectedRoleId
         scope.launch {
             val files = withContext(Dispatchers.IO) {
                 val resolver = context.applicationContext.contentResolver
@@ -107,6 +131,7 @@ fun ImportPage(
                             resolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取账单")
                         },
                         selectedFormat = selectedFormat,
+                        ownerRoleId = targetRoleId,
                     )
                 }
             }
@@ -386,6 +411,51 @@ fun ImportPage(
                                         }
                                     }
 
+                                    val roleScopedAccounts = selectedRoleId?.let { roleId ->
+                                        state.accounts.filter { it.ownerRole == roleId }
+                                    } ?: state.accounts
+                                    val selectedRoleName = selectedRoleId?.let {
+                                        AccountRole.displayNameFor(it, effectiveRoles)
+                                    }
+
+                                    if (state.accounts.isNotEmpty()) {
+                                        item {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 4.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = "账单归属角色",
+                                                        style = OmniText.caption,
+                                                        color = mutedContent(),
+                                                    )
+                                                    Text(
+                                                        text = if (selectedRoleName != null) {
+                                                            "仅筛选「$selectedRoleName」的 ${roleScopedAccounts.size} 个账户"
+                                                        } else {
+                                                            "不限角色 · 共 ${state.accounts.size} 个账户"
+                                                        },
+                                                        style = OmniText.caption,
+                                                        color = mutedContent(),
+                                                    )
+                                                }
+                                                RoleFilterRow(
+                                                    roles = effectiveRoles,
+                                                    selectedRoleId = selectedRoleId,
+                                                    onSelectRole = { selectedRoleId = it },
+                                                    allLabel = "不限角色",
+                                                )
+                                            }
+                                        }
+                                    }
+
                                     if (state.accounts.isEmpty()) {
                                         item {
                                             OmniEmptyState(
@@ -395,9 +465,18 @@ fun ImportPage(
                                                 onAction = onNavigateToAccounts,
                                             )
                                         }
+                                    } else if (roleScopedAccounts.isEmpty()) {
+                                        item {
+                                            OmniEmptyState(
+                                                message = "「${selectedRoleName.orEmpty()}」下暂无账户",
+                                                subtitle = "请先为该角色创建账户，或切换其他归属角色",
+                                                actionLabel = "管理账户",
+                                                onAction = onNavigateToAccounts,
+                                            )
+                                        }
                                     }
 
-                                    val sourceEnabled = ledgerId != null && state.accounts.isNotEmpty()
+                                    val sourceEnabled = ledgerId != null && roleScopedAccounts.isNotEmpty()
 
                                     // 1. 多文件批量导入（自动识别格式）
                                     item {

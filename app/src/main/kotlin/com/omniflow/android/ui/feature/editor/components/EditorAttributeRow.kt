@@ -103,6 +103,7 @@ fun EditorAttributeRow(
             accounts = state.accounts,
             selectedAccountId = state.accountId,
             title = if (state.type == TransactionType.INCOME) "选择收入账户" else "选择支出账户",
+            roles = state.accountRoles,
             onSelectAccount = onAccount,
             onDismiss = { showAccountPicker = false },
         )

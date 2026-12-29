@@ -351,6 +351,7 @@ fun SettingsPage(
             accounts = state.accounts,
             selectedAccountId = state.preferences.defaultAccountId,
             title = "选择默认记账账户",
+            roles = state.accountRoles,
             isAllSelected = state.preferences.defaultAccountId == null,
             onSelectAll = { viewModel.setDefaultAccountId(null) },
             onSelectAccount = { viewModel.setDefaultAccountId(it.id) },

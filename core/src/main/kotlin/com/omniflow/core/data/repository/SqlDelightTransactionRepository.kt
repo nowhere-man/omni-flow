@@ -70,16 +70,21 @@ class SqlDelightTransactionRepository(
     override suspend fun commit(
         transactions: List<ImportCommitTransaction>,
         categoryMemories: List<CategoryMemoryEntry>,
+        updateAccountBalances: Boolean,
     ) {
         val timestamp = now().toEpochMilliseconds()
         database.transaction {
             val tags = TagResolver(database, ids, timestamp)
-            insertAll(transactions.map { entry ->
-                if (entry.tagNames.isEmpty() && entry.transaction.tagIds.isEmpty()) return@map entry.transaction
-                val tagIds = entry.tagNames.asSequence().map(String::trim).filter(String::isNotEmpty)
-                    .map { tags.resolve(entry.transaction.ledgerId, it) }.toSet()
-                entry.transaction.copy(tagIds = tagIds)
-            }, timestamp)
+            insertAll(
+                transactions = transactions.map { entry ->
+                    if (entry.tagNames.isEmpty() && entry.transaction.tagIds.isEmpty()) return@map entry.transaction
+                    val tagIds = entry.tagNames.asSequence().map(String::trim).filter(String::isNotEmpty)
+                        .map { tags.resolve(entry.transaction.ledgerId, it) }.toSet()
+                    entry.transaction.copy(tagIds = tagIds)
+                },
+                timestamp = timestamp,
+                updateAccountBalances = updateAccountBalances,
+            )
             categoryMemories.associateBy { it.ledgerId to it.memoryKey }.values.forEach { memory ->
                 database.categoryMemoryQueries.upsertCategoryMemory(
                     memory.ledgerId, memory.memoryKey, memory.categoryId, timestamp,
@@ -88,7 +93,11 @@ class SqlDelightTransactionRepository(
         }
     }
 
-    private fun insertAll(transactions: List<Transaction>, timestamp: Long) {
+    private fun insertAll(
+        transactions: List<Transaction>,
+        timestamp: Long,
+        updateAccountBalances: Boolean = true,
+    ) {
         if (transactions.isEmpty()) return
         val categories = transactions.mapTo(mutableSetOf()) { it.categoryId }.chunked(SQL_BATCH_SIZE)
             .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }.associateBy { it.id }
@@ -106,7 +115,9 @@ class SqlDelightTransactionRepository(
             insert(transaction, timestamp)
             balances.add(transaction.accountId, transaction.delta)
         }
-        balances.applyTo(database, timestamp)
+        if (updateAccountBalances) {
+            balances.applyTo(database, timestamp)
+        }
     }
 
     private fun insert(transaction: Transaction, timestamp: Long) {

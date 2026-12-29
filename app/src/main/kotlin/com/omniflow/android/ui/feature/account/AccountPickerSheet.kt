@@ -33,9 +33,11 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AccountAggregator
+import com.omniflow.core.domain.model.AccountRole
 
 /**
- * 账户选择弹层：以品牌图标 + 匹配底色的 2 列卡片网格展示账户，替代原生下拉列表。
+ * 账户选择弹层：以品牌图标 + 匹配底色的 2 列卡片网格展示账户，按角色分组展示。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +47,7 @@ fun AccountPickerSheet(
     onDismiss: () -> Unit,
     onSelectAccount: (Account) -> Unit,
     title: String = "选择账户",
+    roles: List<AccountRole> = emptyList(),
     isAllSelected: Boolean = false,
     onSelectAll: (() -> Unit)? = null,
 ) {
@@ -54,48 +57,122 @@ fun AccountPickerSheet(
         cancelText = "取消",
         onCancel = onDismiss,
     ) {
-        val entries: List<Account?> = buildList {
-            if (onSelectAll != null) add(null)
-            addAll(accounts)
+        val effectiveRoles = AccountAggregator.resolveEffectiveRoles(
+            roles = roles.ifEmpty { AccountRole.DefaultRoles },
+            referencedRoleIds = accounts.mapTo(mutableSetOf()) { it.ownerRole },
+        )
+        val roleSections = effectiveRoles.mapNotNull { role ->
+            val matching = accounts.filter { it.ownerRole == role.id }
+            if (matching.isEmpty()) null else role to matching
         }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            entries.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    rowItems.forEach { account ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (account == null && onSelectAll != null) {
-                                AllAccountsPickerCard(
-                                    selected = isAllSelected,
-                                    onClick = {
-                                        onSelectAll()
-                                        onDismiss()
-                                    },
-                                )
-                            } else if (account != null) {
-                                val selected = !isAllSelected && account.id == selectedAccountId
-                                SelectableAccountCard(
-                                    account = account,
-                                    selected = selected,
-                                    onClick = {
-                                        onSelectAccount(account)
-                                        onDismiss()
-                                    },
-                                )
-                            }
+            if (roleSections.size > 1) {
+                if (onSelectAll != null) {
+                    AllAccountsPickerCard(
+                        selected = isAllSelected,
+                        onClick = {
+                            onSelectAll()
+                            onDismiss()
+                        },
+                    )
+                }
+                roleSections.forEach { (role, sectionAccounts) ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            RoleBadge(roleId = role.id, roleName = role.name)
+                            Text(
+                                text = "${sectionAccounts.size} 个",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        AccountGridRows(
+                            entries = sectionAccounts,
+                            selectedAccountId = selectedAccountId,
+                            isAllSelected = isAllSelected,
+                            onSelectAccount = { account ->
+                                onSelectAccount(account)
+                                onDismiss()
+                            },
+                        )
+                    }
+                }
+            } else {
+                roleSections.singleOrNull()?.let { (role, _) ->
+                    RoleBadge(roleId = role.id, roleName = role.name)
+                }
+                val entries: List<Account?> = buildList {
+                    if (onSelectAll != null) add(null)
+                    addAll(accounts)
+                }
+                AccountGridRows(
+                    entries = entries,
+                    selectedAccountId = selectedAccountId,
+                    isAllSelected = isAllSelected,
+                    onSelectAll = onSelectAll?.let {
+                        {
+                            it()
+                            onDismiss()
+                        }
+                    },
+                    onSelectAccount = { account ->
+                        onSelectAccount(account)
+                        onDismiss()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountGridRows(
+    entries: List<Account?>,
+    selectedAccountId: String?,
+    isAllSelected: Boolean,
+    onSelectAccount: (Account) -> Unit,
+    onSelectAll: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        entries.chunked(2).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rowItems.forEach { account ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (account == null && onSelectAll != null) {
+                            AllAccountsPickerCard(
+                                selected = isAllSelected,
+                                onClick = onSelectAll,
+                            )
+                        } else if (account != null) {
+                            val selected = !isAllSelected && account.id == selectedAccountId
+                            SelectableAccountCard(
+                                account = account,
+                                selected = selected,
+                                onClick = { onSelectAccount(account) },
+                            )
                         }
                     }
-                    repeat(2 - rowItems.size) {
-                        Spacer(Modifier.weight(1f))
-                    }
+                }
+                repeat(2 - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -110,7 +187,10 @@ private fun SelectableAccountCard(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val gradient = accountCardGradient(account)
-    val subtitle = accountCapabilitySubtitle(account)
+    val subtitle = listOfNotNull(
+        accountCapabilitySubtitle(account),
+        account.note?.takeIf(String::isNotBlank),
+    ).joinToString(" · ")
 
     Box(
         modifier = Modifier

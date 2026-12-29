@@ -9,14 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,10 +53,18 @@ internal fun <T> ReorderableColumn(
     val hapticEnabled = LocalOmniHapticEnabled.current
     val slotHeight = rowHeight + spacing
     val slotHeightPx = with(density) { slotHeight.toPx() }
-    var ordered by remember(items, resetSignal) { mutableStateOf(items) }
+    var ordered by remember { mutableStateOf(items) }
+    val currentItems by rememberUpdatedState(items)
+    val currentOnReordered by rememberUpdatedState(onReordered)
     var draggedKey by remember { mutableStateOf<Any?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var changed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items, resetSignal) {
+        if (draggedKey == null) {
+            ordered = items
+        }
+    }
 
     Box(modifier.fillMaxWidth().height(slotHeight * ordered.size.coerceAtLeast(1).toFloat())) {
         ordered.forEachIndexed { index, item ->
@@ -75,7 +84,7 @@ internal fun <T> ReorderableColumn(
                             scaleY = scale
                             shadowElevation = if (dragging) 6.dp.toPx() else 0f
                         }
-                        .pointerInput(key(item), ordered.size) {
+                        .pointerInput(key(item), slotHeightPx) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
                                     draggedKey = key(item)
@@ -86,13 +95,17 @@ internal fun <T> ReorderableColumn(
                                     }
                                 },
                                 onDragCancel = {
-                                    ordered = items
+                                    ordered = currentItems
                                     draggedKey = null
                                     dragOffset = 0f
                                     changed = false
                                 },
                                 onDragEnd = {
-                                    if (changed) onReordered(ordered)
+                                    if (changed) {
+                                        currentOnReordered(ordered)
+                                    } else {
+                                        ordered = currentItems
+                                    }
                                     draggedKey = null
                                     dragOffset = 0f
                                     changed = false
@@ -109,7 +122,9 @@ internal fun <T> ReorderableColumn(
                                             .apply { add(targetIndex, removeAt(current)) }
                                         dragOffset += (current - targetIndex) * slotHeightPx
                                         changed = true
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (hapticEnabled) {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
                                     }
                                 },
                             )

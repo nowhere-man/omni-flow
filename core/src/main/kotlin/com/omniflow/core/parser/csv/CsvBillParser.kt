@@ -39,6 +39,7 @@ class CsvBillParser {
                 externalId = table.value(row, "交易订单号"),
                 sourceCategory = table.value(row, "交易分类"),
                 counterparty = table.value(row, "交易对方"),
+                tradeStatus = table.value(row, "交易状态")?.takeUnless { it == "/" },
             )
         }
     }
@@ -62,6 +63,7 @@ class CsvBillParser {
                 externalId = table.value(row, "交易订单号"),
                 sourceCategory = table.value(row, "交易分类"),
                 counterparty = table.value(row, "商户名称"),
+                tradeStatus = table.value(row, "交易状态")?.takeUnless { it == "/" },
             )
         }
     }
@@ -83,6 +85,7 @@ class CsvBillParser {
                 externalId = table.value(row, "交易单号"),
                 sourceCategory = null,
                 counterparty = table.value(row, "订单标题"),
+                tradeStatus = (table.value(row, "交易状态") ?: table.value(row, "订单状态"))?.takeUnless { it == "/" },
             )
         }
     }

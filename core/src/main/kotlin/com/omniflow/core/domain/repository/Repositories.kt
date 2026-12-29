@@ -123,6 +123,7 @@ interface ImportCommitRepository {
     suspend fun commit(
         transactions: List<ImportCommitTransaction>,
         categoryMemories: List<CategoryMemoryEntry>,
+        updateAccountBalances: Boolean = true,
     )
 }
 

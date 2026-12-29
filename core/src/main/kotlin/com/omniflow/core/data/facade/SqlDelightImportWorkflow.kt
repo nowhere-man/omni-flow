@@ -100,7 +100,14 @@ class SqlDelightImportWorkflow(
             emit(Result.success(progressState(request, ImportPreviewPhase.ENRICHING, 0.7f, format)))
             val activeCategories = categories.activeCategories(request.ledgerId)
             val enriched = enrichPreview(
-                previewFactory.fromRaw(sessionId, request.ledgerId, format, rawItems), activeCategories,
+                previewFactory.fromRaw(
+                    sessionId = sessionId,
+                    ledgerId = request.ledgerId,
+                    format = format,
+                    transactions = rawItems,
+                    ownerRoleId = request.ownerRoleId,
+                ),
+                activeCategories,
             )
             // 只有真的有空缺、且用户配了 AI 时才多走一相；否则整段跳过，不产生网络请求
             val state = if (suggester?.isConfigured() == true && enriched.gaps().isNotEmpty()) {
@@ -110,7 +117,7 @@ class SqlDelightImportWorkflow(
                 enriched
             }
             currentCoroutineContext().ensureActive()
-            sessions.create(sessionId, request.ledgerId, format, state.items)
+            sessions.create(sessionId, request.ledgerId, format, state.items, ownerRoleId = request.ownerRoleId)
             state
         })
     }.flowOn(Dispatchers.Default)
@@ -157,7 +164,7 @@ class SqlDelightImportWorkflow(
             val activeRules = rules.activeRules(current.ledgerId)
             val categoriesById = categories.activeCategories(current.ledgerId).associateBy(Category::id)
             sessions.transformItems(sessionId) { item ->
-                if (item.duplicateStatus == ImportDuplicateStatus.CONFIRMED) return@transformItems item
+                if (item.isImportLocked) return@transformItems item
                 val matched = forceRuleId?.let { id ->
                     activeRules.firstOrNull { it.id == id && RuleMatcher.matches(it, item.raw) }
                 } ?: activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
@@ -201,15 +208,30 @@ class SqlDelightImportWorkflow(
         runCatching { sessions.delete(sessionId) }
     }
 
-    override suspend fun commit(sessionId: ImportSessionId, dateRange: DateRange?): Result<ImportCommitResult> =
+    override suspend fun commit(
+        sessionId: ImportSessionId,
+        dateRange: DateRange?,
+        updateAccountBalances: Boolean,
+    ): Result<ImportCommitResult> =
         withContext(Dispatchers.IO) {
-            commitMutex.withLock { runCatching { commitPreview(sessionId, dateRange) } }
+            commitMutex.withLock { runCatching { commitPreview(sessionId, dateRange, updateAccountBalances) } }
         }
 
-    private suspend fun commitPreview(sessionId: ImportSessionId, dateRange: DateRange?): ImportCommitResult {
+    private suspend fun commitPreview(
+        sessionId: ImportSessionId,
+        dateRange: DateRange?,
+        updateAccountBalances: Boolean,
+    ): ImportCommitResult {
         val session = sessions.state(sessionId) ?: error("导入会话不存在或已结束")
         val items = session.itemsIn(dateRange).filterNot(ImportPreviewItem::isSkipped)
-        require(items.none { it.requiresTypeSelection || it.requiresCategorySelection || it.accountId == null }) {
+        require(
+            items.none {
+                it.requiresTypeSelection ||
+                    it.requiresCategorySelection ||
+                    it.accountId == null ||
+                    it.raw.amount.minor <= 0L
+            },
+        ) {
             "仍有未完成的导入明细"
         }
         val transactions = items.map { item ->
@@ -233,7 +255,7 @@ class SqlDelightImportWorkflow(
         val memories = items.filter { it.categoryOrigin in REMEMBERED_ORIGINS }.map { item ->
             CategoryMemoryEntry(session.ledgerId, memoryKey(item.raw), requireNotNull(item.categoryId))
         }
-        commits.commit(transactions, memories)
+        commits.commit(transactions, memories, updateAccountBalances = updateAccountBalances)
         sessions.delete(sessionId)
         return ImportCommitResult(importedCount = items.size, excludedCount = session.items.size - items.size)
     }
@@ -250,10 +272,14 @@ class SqlDelightImportWorkflow(
         items = emptyList(),
         phase = phase,
         progress = progress,
+        ownerRoleId = request.ownerRoleId,
     )
 
     private suspend fun enrichPreview(initial: ImportPreviewState, activeCategories: List<Category>): ImportPreviewState {
-        val activeAccounts = accounts.activeAccounts()
+        val allAccounts = accounts.activeAccounts()
+        val activeAccounts = initial.ownerRoleId?.let { roleId ->
+            allAccounts.filter { it.ownerRole == roleId }
+        } ?: allAccounts
         val categoryTypes = activeCategories.associate { it.id to it.type }
         val activeRules = rules.activeRules(initial.ledgerId)
         val keys = initial.items.map { memoryKey(it.raw) }
@@ -269,12 +295,12 @@ class SqlDelightImportWorkflow(
             } else {
                 null
             }
-            // 「不计收支 / 中性交易」默认不导入：余额宝转出、信用卡还款、零钱提现这类占比很高
-            // （支付宝样例 107 条里 37 条），逐条要求选收支类型只会把「确认入账」堵死。
-            // 兜底给一个收支类型，用户从「不计收支」分组里加回来时才不会又卡在 requiresTypeSelection。
+            // 「不计收支 / 中性交易」与零金额交易默认不导入，并保留 type = null：
+            // 这样展示时不会把退款或中性流水误标成「-金额」支出；从「不计收支」恢复时
+            // 由 requiresTypeSelection 引导用户明确选择支出或收入方向。
             val isNeutral = item.raw.type == null && item.raw.isExcluded
             val isZeroAmount = item.raw.amount.minor <= 0L
-            val resolvedType = item.type ?: if (isNeutral || isZeroAmount) TransactionType.EXPENSE else null
+            val resolvedType = item.type
             val selectedCategory = (ruleCategory ?: memoryCategory)
                 ?.takeIf { candidate -> categoryTypes[candidate] == resolvedType && resolvedType != null }
                 ?: ImportCategoryDefaults.defaultCategoryId(item.raw, resolvedType, activeCategories)

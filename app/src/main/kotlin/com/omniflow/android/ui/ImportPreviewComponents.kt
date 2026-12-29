@@ -99,6 +99,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniProgressRing
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
@@ -237,10 +238,13 @@ internal fun ImportSummaryCard(
     accountLabel: String,
     accountMissing: Boolean,
     canPickAccount: Boolean,
+    ownerRoleName: String?,
     dateFilter: ImportDateFilterState?,
+    updateAccountBalances: Boolean,
     isBusy: Boolean,
     onPickAccount: () -> Unit,
     onOpenDateFilter: () -> Unit,
+    onToggleUpdateAccountBalances: (Boolean) -> Unit,
     onReviewAi: () -> Unit,
     onResuggest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -386,7 +390,7 @@ internal fun ImportSummaryCard(
             ) {
                 SummaryConfigTile(
                     icon = Icons.Default.AccountBalanceWallet,
-                    caption = "入账账户",
+                    caption = ownerRoleName?.let { "入账账户 · $it" } ?: "入账账户",
                     value = accountLabel,
                     containerColor = if (accountMissing) {
                         warningColors.container
@@ -430,6 +434,45 @@ internal fun ImportSummaryCard(
                         showChevron = true,
                         onClick = onOpenDateFilter,
                         modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Surface(
+                shape = OmniShapeTokens.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                    ) {
+                        Text(
+                            text = "同步更新账户余额",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = if (updateAccountBalances) {
+                                "入账时将按收支金额增减对应账户实时余额"
+                            } else {
+                                "仅记录收支流水用于统计，不改动账户实时余额"
+                            },
+                            style = OmniText.caption,
+                            color = mutedContent(),
+                        )
+                    }
+                    OmniExpressiveSwitch(
+                        checked = updateAccountBalances,
+                        onCheckedChange = onToggleUpdateAccountBalances,
                     )
                 }
             }
@@ -1155,9 +1198,12 @@ internal fun ImportPreviewItemRow(
         }
     }
 
+    val tradeStatus = item.raw.tradeStatus?.trim()?.takeIf(String::isNotEmpty)
     val statusBadge = when {
         item.duplicateStatus == ImportDuplicateStatus.CONFIRMED -> Triple("已存在", false, false)
         item.duplicateStatus == ImportDuplicateStatus.SUSPECTED -> Triple("疑似重复", true, false)
+        item.raw.amount.minor <= 0L -> Triple("零金额", false, true)
+        item.isExcluded && item.raw.type == null && tradeStatus != null -> Triple(tradeStatus, false, true)
         item.isSkipped -> Triple("已跳过", false, true)
         item.isExcluded -> Triple("不计收支", false, false)
         else -> null
@@ -1309,7 +1355,11 @@ internal fun ImportPreviewItemRow(
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = if (isUncategorized) "待分类" else info.name,
+                                    text = when {
+                                        item.requiresTypeSelection -> "待选收支"
+                                        isUncategorized -> "待分类"
+                                        else -> info.name
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isUncategorized) FontWeight.SemiBold else FontWeight.Medium,
                                     color = pillContent,
@@ -1532,6 +1582,7 @@ private fun InlinePillBadge(
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
             color = contentColor,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

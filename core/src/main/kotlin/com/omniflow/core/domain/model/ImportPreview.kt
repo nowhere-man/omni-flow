@@ -17,6 +17,7 @@ data class ImportRequest(
     val fileName: String,
     val bytes: ByteArray,
     val selectedFormat: ImportFormat? = null,
+    val ownerRoleId: RoleId? = null,
 )
 
 data class ImportPreviewItem(
@@ -32,6 +33,7 @@ data class ImportPreviewItem(
     val isSkipped: Boolean,
     val duplicateStatus: ImportDuplicateStatus,
 ) {
+    val isImportLocked: Boolean get() = duplicateStatus == ImportDuplicateStatus.CONFIRMED || raw.amount.minor <= 0L
     val requiresTypeSelection: Boolean get() = !isSkipped && type == null
     val requiresCategorySelection: Boolean get() = !isSkipped && categoryId == null
     val requiresAccountSelection: Boolean get() = !isSkipped && accountId == null
@@ -50,6 +52,7 @@ data class ImportPreviewState(
      * 编辑预览后清除这条一次性通知。
      */
     val suggestionError: String? = null,
+    val ownerRoleId: RoleId? = null,
 ) {
     val aiSuggestedCount: Int get() = items.count {
         !it.isSkipped && it.categoryOrigin == ImportCategoryOrigin.AI
