@@ -36,13 +36,13 @@ import kotlinx.datetime.toLocalDateTime
 fun TrendBarChartCard(
     trendData: ChartData,
     rangeMode: AnalyticsRangeMode,
+    onPointClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onViewStatementTable: (() -> Unit)? = null,
-    onPointClick: (Int) -> Unit,
 ) {
     var selectedPointId by remember(trendData, rangeMode) { mutableStateOf<String?>(null) }
 
-    val barPoints = remember(trendData.points) {
+    val barPoints = remember(trendData) {
         trendData.points.mapIndexed { index, point ->
             val balance = point.income - point.expense
             SideBySideBarPoint(

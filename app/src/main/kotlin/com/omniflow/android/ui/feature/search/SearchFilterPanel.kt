@@ -1,13 +1,5 @@
 package com.omniflow.android.ui.feature.search
 
-import com.omniflow.android.ui.TagPickerSheet
-import com.omniflow.android.ui.detailLabel
-import androidx.compose.material3.FilledTonalButton
-import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
-import com.omniflow.android.ui.CategoryIcon
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,8 +34,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.CategoryIcon
 import com.omniflow.android.ui.CategoryPickerSheet
+import com.omniflow.android.ui.TagPickerSheet
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.detailLabel
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.ledger.LedgerCoverPickerSheet
@@ -85,7 +85,6 @@ fun SearchFilterPanel(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 类型选择：M3 SingleChoiceSegmentedButtonRow
             OmniChoiceRow(Modifier.fillMaxWidth()) {
                 SearchTypeOptions.forEachIndexed { index, opt ->
                     OmniChoice(

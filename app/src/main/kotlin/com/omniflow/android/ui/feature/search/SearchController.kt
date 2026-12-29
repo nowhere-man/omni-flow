@@ -190,3 +190,15 @@ internal fun searchAmountFilter(minimum: String, maximum: String): Result<Amount
     require(low == null || high == null || low <= high) { "最低金额不能大于最高金额" }
     AmountFilter(minimum = low, maximum = high)
 }
+
+internal fun List<Category>.searchForCategory(selected: Category): TransactionSearchQuery {
+    val parent = firstOrNull { it.id == selected.parentId } ?: selected
+    val child = selected.takeIf { it.parentId != null }
+    return TransactionSearchQuery(
+        scope = LedgerScope.Single(selected.ledgerId),
+        primaryCategoryId = parent.id,
+        primaryCategoryText = parent.name,
+        secondaryCategoryId = child?.id,
+        secondaryCategoryText = child?.name.orEmpty(),
+    )
+}

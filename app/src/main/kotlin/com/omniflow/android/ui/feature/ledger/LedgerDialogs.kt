@@ -1,8 +1,7 @@
 package com.omniflow.android.ui.feature.ledger
 
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.draw.clip
 import android.graphics.Bitmap
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
@@ -61,8 +61,6 @@ internal fun LedgerSheet(
         onSave = { onSave(name.trim(), coverKey, draft) },
         saveEnabled = name.isNotBlank(),
         saveText = "保存",
-        cancelText = "取消",
-        onCancel = onDismiss,
         modifier = modifier,
     ) {
         Column(
@@ -145,30 +143,6 @@ internal fun LedgerSheet(
                 draft = bitmap
             },
             ledgerId = ledger?.id.orEmpty(),
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ConfirmDeleteLedgerDialog(
-    ledger: Ledger,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    OmniSheetScaffold(
-        title = "删除账本",
-        onDismiss = onDismiss,
-        onSave = onConfirm,
-        saveText = "确认删除",
-        saveIsDestructive = true,
-        cancelText = "取消",
-        onCancel = onDismiss,
-    ) {
-        Text(
-            text = "确认删除账本“${ledger.name}”？\n\n将冲回该账本流水对账户余额的影响，并删除流水、分类、标签、规则、预算、分类记忆和本地封面图片。此操作无法撤销。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

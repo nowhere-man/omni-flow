@@ -1,11 +1,7 @@
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -29,11 +26,13 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,18 +43,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSettingsControlRow
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
@@ -251,9 +253,13 @@ fun SettingsPage(
                                     }
                                     Text(
                                         text = defaultAccount?.name ?: "自动选择",
+                                        modifier = Modifier.widthIn(max = 92.dp),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    Icon(Icons.Default.ChevronRight, null)
                                 }
                             },
                         )
@@ -330,11 +336,14 @@ fun SettingsPage(
                             badgeType = SemanticBadgeType.SYSTEM,
                             onClick = { showMonthStartPicker = true },
                             trailing = {
-                                Text(
-                                    text = "每月 ${state.preferences.monthStartDay} 日",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "每月 ${state.preferences.monthStartDay} 日",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Icon(Icons.Default.ChevronRight, null)
+                                }
                             },
                         )
                     }
@@ -380,8 +389,6 @@ private fun MonthStartDayPickerSheet(
     OmniSheetScaffold(
         title = "选择每月起始日",
         onDismiss = onDismiss,
-        cancelText = "取消",
-        onCancel = onDismiss,
     ) {
         Column(
             modifier = Modifier
@@ -389,7 +396,7 @@ private fun MonthStartDayPickerSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            (1..28).toList().chunked(7).forEach { weekRow ->
+            (1..28).toList().chunked(5).forEach { weekRow ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -399,11 +406,10 @@ private fun MonthStartDayPickerSheet(
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
-                                .clip(OmniShapeTokens.mediumSmall)
-                                .clickable { onSelectDay(day) },
+                                .height(48.dp),
+                            onClick = { onSelectDay(day) },
                             shape = OmniShapeTokens.mediumSmall,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                             border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -416,6 +422,7 @@ private fun MonthStartDayPickerSheet(
                             }
                         }
                     }
+                    repeat(5 - weekRow.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

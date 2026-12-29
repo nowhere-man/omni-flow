@@ -1,10 +1,5 @@
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
-import com.omniflow.android.ui.designsystem.components.OmniEmptyState
-import androidx.compose.ui.draw.alpha
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,13 +23,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.omniflow.android.AiProviderProfile
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
+import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 
 /**
@@ -42,9 +42,9 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
  */
 @Composable
 internal fun AiSettingsPage(
-    viewModel: AiSettingsViewModel = viewModel(),
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    viewModel: AiSettingsViewModel = viewModel(),
 ) {
     val settings = viewModel.settings
     var deleting by remember { mutableStateOf<AiProviderProfile?>(null) }

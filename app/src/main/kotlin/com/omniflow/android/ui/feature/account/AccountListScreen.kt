@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.account
 
-import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -37,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.ReorderableColumn
+import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.core.domain.model.Account
@@ -56,8 +56,8 @@ private data class RoleAccountSection(
 internal fun AccountListScreen(
     viewModel: AccountViewModel,
     onOpenAccount: (AccountId) -> Unit,
-    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     val state by viewModel.listState.collectAsState()
     var showNewAccountSheet by remember { mutableStateOf(false) }

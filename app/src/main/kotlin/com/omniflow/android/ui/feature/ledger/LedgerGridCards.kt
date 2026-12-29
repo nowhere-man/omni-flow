@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.ledger
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Ledger
 
 /**

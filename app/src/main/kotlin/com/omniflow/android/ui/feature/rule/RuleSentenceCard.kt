@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.rule
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +17,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.CategoryBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
@@ -75,14 +73,12 @@ internal fun RuleSentenceCard(
         RuleActionType.EXCLUDE -> Icons.Default.Block
     }
 
-    ElevatedCard(
+    Surface(
         onClick = onEdit,
         modifier = modifier.fillMaxSize(),
         shape = OmniShapeTokens.medium,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = if (dragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (dragging) 6.dp else 0.dp),
+        color = if (dragging) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLow,
+        shadowElevation = if (dragging) 6.dp else 0.dp,
     ) {
         Row(
             modifier = Modifier

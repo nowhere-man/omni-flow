@@ -1,6 +1,5 @@
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.designsystem.tokens.warningSurfaceColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -110,6 +109,7 @@ import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.warningColor
+import com.omniflow.android.ui.designsystem.tokens.warningSurfaceColors
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
@@ -492,7 +492,7 @@ internal fun ImportSummaryCard(
                                 enabled = !isBusy,
                                 shape = OmniShapeTokens.button,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(32.dp),
+                                modifier = Modifier.height(48.dp),
                             ) {
                                 Text("重试", style = MaterialTheme.typography.labelMedium)
                             }
@@ -775,7 +775,7 @@ internal fun ImportGroupToolbar(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp),
+                    .height(48.dp),
             ) {
                 Row(
                     modifier = Modifier
@@ -814,7 +814,7 @@ internal fun ImportGroupToolbar(
                 onClick = onToggleCollapseAll,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -1045,7 +1045,7 @@ internal fun ImportGroupHeader(
                                 bottomEnd = 4.dp,
                             ),
                             color = splitContainer,
-                            modifier = Modifier.height(34.dp),
+                            modifier = Modifier.height(48.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -1069,7 +1069,7 @@ internal fun ImportGroupHeader(
                                 bottomEnd = 18.dp,
                             ),
                             color = splitContainer,
-                            modifier = Modifier.size(width = 34.dp, height = 34.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -1247,7 +1247,9 @@ internal fun ImportPreviewItemRow(
 
                 // 左侧 40dp 分类图标：非多选态下点击直接 1 步改分类
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .size(48.dp)
                         .clip(CircleShape)
                         .then(
                             if (!readOnly && !selectionMode) {
@@ -1673,13 +1675,13 @@ internal fun ImportFloatingDock(
                                     onClick = onToggleSelectAllVisible,
                                     shape = OmniShapeTokens.button,
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(34.dp),
+                                    modifier = Modifier.height(48.dp),
                                 ) {
                                     Text(if (allVisibleSelected) "取消全选" else "全选当前")
                                 }
                                 IconButton(
                                     onClick = onExitSelection,
-                                    modifier = Modifier.size(36.dp),
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Close,
@@ -1701,7 +1703,7 @@ internal fun ImportFloatingDock(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp),
+                                        .height(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Category,
@@ -1720,7 +1722,7 @@ internal fun ImportFloatingDock(
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(40.dp),
+                                            .height(48.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.AccountBalanceWallet,
@@ -1739,7 +1741,7 @@ internal fun ImportFloatingDock(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(40.dp),
+                                        .height(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = if (allSelectedSkipped) {

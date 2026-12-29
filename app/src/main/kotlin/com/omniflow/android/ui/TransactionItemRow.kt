@@ -1,26 +1,9 @@
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
-import com.omniflow.core.domain.model.transactionDateTimeText
-import com.omniflow.core.domain.model.hourMinuteText
-import com.omniflow.core.domain.model.TransactionListItem
-import com.omniflow.android.ui.feature.batch.BatchSelectionState
-import com.omniflow.android.ui.designsystem.components.segmentedItemShape
-import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
-import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,16 +21,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import com.omniflow.android.ui.designsystem.tokens.expenseColor as tokenExpenseColor
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
-import com.omniflow.android.ui.designsystem.tokens.incomeColor as tokenIncomeColor
+import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
+import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.hourMinuteText
+import com.omniflow.core.domain.model.transactionDateTimeText
+import com.omniflow.android.ui.designsystem.tokens.expenseColor as tokenExpenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor as tokenIncomeColor
 
 @Composable
 internal fun TransactionItem(
@@ -157,9 +157,9 @@ internal fun RecentTransactions(items: List<TransactionListItem>, onOpen: (Strin
 internal fun AmountText(
     amount: Money,
     type: TransactionType?,
+    modifier: Modifier = Modifier,
     dimmed: Boolean = false,
     style: TextStyle? = null,
-    modifier: Modifier = Modifier,
 ) {
     val sign = when (type) {
         TransactionType.EXPENSE -> "-"

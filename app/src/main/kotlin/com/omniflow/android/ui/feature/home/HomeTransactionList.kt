@@ -1,34 +1,33 @@
 package com.omniflow.android.ui.feature.home
 
-import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.TransactionItem
-import com.omniflow.android.ui.designsystem.components.segmentedItemShape
-import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material3.rememberSwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.key
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.TransactionItem
 import com.omniflow.android.ui.asCompactRmb
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.displayName
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
@@ -37,6 +36,7 @@ import com.omniflow.core.domain.model.DayTransactionGroup
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.TransactionListItem
+import kotlinx.coroutines.launch
 
 @Composable
 fun TransactionDayGroupItem(
@@ -60,7 +60,7 @@ fun TransactionDayGroupItem(
                 }
             }
         }
-        TransactionItems(group.items, displayMode, onEdit, selectionState, onSwipeEdit = onSwipeEdit)
+        TransactionItems(group.items, displayMode, onEdit, selectionState = selectionState, onSwipeEdit = onSwipeEdit)
     }
 }
 
@@ -69,8 +69,8 @@ fun TransactionItems(
     items: List<TransactionListItem>,
     displayMode: TransactionDetailDisplayMode,
     onEdit: (String) -> Unit,
-    selectionState: BatchSelectionState? = null,
     modifier: Modifier = Modifier,
+    selectionState: BatchSelectionState? = null,
     onSwipeEdit: ((String) -> Unit)? = null,
 ) {
     val tiles = displayMode == TransactionDetailDisplayMode.CARD

@@ -1,11 +1,10 @@
 package com.omniflow.android.ui.feature.ledger
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.core.domain.model.Ledger
 
 /**
@@ -51,8 +51,6 @@ fun LedgerCoverPickerSheet(
     OmniSheetScaffold(
         title = title,
         onDismiss = onDismiss,
-        cancelText = "取消",
-        onCancel = onDismiss,
     ) {
         val entries: List<Ledger?> = buildList {
             if (onSelectAll != null) add(null)

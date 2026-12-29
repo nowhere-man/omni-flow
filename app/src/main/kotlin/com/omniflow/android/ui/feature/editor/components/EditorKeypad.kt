@@ -1,23 +1,22 @@
 package com.omniflow.android.ui.feature.editor.components
 
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.ui.draw.clip
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -25,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 
 /**
  * 记账专属 4x4 紧凑数字键盘（与「保存再记」「完成」整合，省去底部独立按钮行）。

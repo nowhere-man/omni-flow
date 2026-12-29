@@ -1,9 +1,5 @@
 package com.omniflow.android.ui.feature.rule
 
-import androidx.compose.material3.FilterChip
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +23,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -52,8 +49,11 @@ import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryPickerSheet
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniTextField
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.core.domain.model.Category
@@ -406,7 +406,7 @@ private fun ConditionTypeGrid(
                         onClick = { onSelect(condType) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp),
+                            .height(48.dp),
                         shape = OmniShapeTokens.mediumSmall,
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.secondaryContainer

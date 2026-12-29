@@ -113,9 +113,9 @@ internal fun ImportPreviewSection(
     preview: ImportPreviewState,
     state: MoreUiState,
     viewModel: OmniFlowViewModel,
+    modifier: Modifier = Modifier,
     selectionMode: Boolean = false,
     onSelectionModeChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()

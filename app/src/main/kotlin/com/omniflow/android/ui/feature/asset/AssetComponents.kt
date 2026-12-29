@@ -1,9 +1,5 @@
 package com.omniflow.android.ui.feature.asset
 
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
-import androidx.compose.foundation.layout.heightIn
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -37,10 +34,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
 import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.chartColors
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.feature.account.AccountIconBadge
@@ -109,48 +111,19 @@ internal fun AssetHeroCard(
                 }
             }
 
-            Text(
+            AutoSizeAmount(
                 text = AccountAggregator.formatAmount(overview.summary.netAssets, hideAmount),
                 style = OmniTypographyTokens.amountHero,
                 color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "总资产",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(overview.summary.assets, hideAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = incomeColor(),
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "总负债",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = AccountAggregator.formatAmount(overview.summary.liabilities, hideAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (overview.summary.liabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OmniMetric("总资产", AccountAggregator.formatAmount(overview.summary.assets, hideAmount), Modifier.weight(1f), incomeColor())
+                OmniMetric(
+                    "总负债",
+                    AccountAggregator.formatAmount(overview.summary.liabilities, hideAmount),
+                    Modifier.weight(1f),
+                    if (overview.summary.liabilities.minor > 0) expenseColor() else MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
@@ -358,15 +331,14 @@ private fun MemberBreakdownContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp))
                         RoleBadge(roleId = member.roleId, roleName = member.roleName)
-                        Text(
+                        AutoSizeAmount(
                             text = "净资产 ${AccountAggregator.formatAmount(member.netAssets, hideAmount)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -376,6 +348,7 @@ private fun MemberBreakdownContent(
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor,
                     )
+                    Icon(Icons.Default.ChevronRight, null, Modifier.size(18.dp))
                 }
 
                 LinearProgressIndicator(
@@ -412,10 +385,10 @@ private fun MemberBreakdownContent(
 @Composable
 internal fun AssetAccountSectionHeader(
     title: String,
-    subtitle: String? = null,
     subtotalText: String,
     subtotalColor: Color,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -424,7 +397,7 @@ internal fun AssetAccountSectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -478,7 +451,6 @@ private fun AssetAccountBalanceRow(
     creditView: Boolean,
     onClick: () -> Unit,
 ) {
-    val isCredit = creditView && account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
     val debt = account.debt
 
@@ -520,7 +492,7 @@ private fun AssetAccountBalanceRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Column(horizontalAlignment = Alignment.End) {
-                if (isCredit) {
+                if (creditView) {
                     Text(
                         text = if (debt.minor > 0) {
                             "欠款 ${AccountAggregator.formatAmount(debt, hideAmount)}"

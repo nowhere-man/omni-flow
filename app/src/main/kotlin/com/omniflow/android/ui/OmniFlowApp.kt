@@ -2,55 +2,40 @@
 
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.feature.editor.TransactionEditorContent
-import com.omniflow.android.ui.feature.batch.BatchSelectionState
-import androidx.compose.foundation.background
-import com.omniflow.core.domain.model.groupByDay
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarHost
-import com.omniflow.android.ui.designsystem.tokens.omniTypography
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.MaterialExpressiveTheme
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.material3.LoadingIndicator
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -59,97 +44,112 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewModule
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import com.omniflow.android.ui.designsystem.components.OmniEmptyState
-import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
-import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
-import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.omniflow.android.ui.feature.batch.BatchActionBar
-import com.omniflow.android.ui.feature.batch.BatchCallbacks
-import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
-import com.omniflow.android.ui.feature.home.CalendarMonth
-import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
-import com.omniflow.core.domain.model.Account
-import com.omniflow.core.domain.model.Category
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
-import com.omniflow.core.domain.model.AppTimeZone
-import com.omniflow.core.domain.model.AppearanceMode
-import com.omniflow.core.domain.model.DateRange
-import com.omniflow.core.domain.model.LedgerScope
-import com.omniflow.core.domain.model.Money
-import com.omniflow.core.domain.model.ThemeColor
-import com.omniflow.core.domain.model.TransactionDetailQuery
-import com.omniflow.core.domain.model.TransactionDetailState
-import com.omniflow.core.domain.model.TransactionDetailDisplayMode
-import com.omniflow.core.domain.model.TransactionType
-import com.omniflow.core.domain.model.WeekStartDay
-import com.omniflow.core.domain.model.yearMonthText
-import kotlinx.datetime.Clock
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toLocalDateTime
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.BackHandler
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.omniflow.android.ReminderScheduler
+import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniMetric
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
+import com.omniflow.android.ui.designsystem.tokens.omniTypography
+import com.omniflow.android.ui.designsystem.tokens.themePrimaryColor
 import com.omniflow.android.ui.feature.account.AccountDetailScreen
 import com.omniflow.android.ui.feature.account.AccountViewModel
 import com.omniflow.android.ui.feature.account.AccountViewModelFactory
 import com.omniflow.android.ui.feature.analytics.AnalyticsScreen
 import com.omniflow.android.ui.feature.analytics.AnalyticsViewModel
 import com.omniflow.android.ui.feature.analytics.AnalyticsViewModelFactory
+import com.omniflow.android.ui.feature.batch.BatchActionBar
+import com.omniflow.android.ui.feature.batch.BatchCallbacks
+import com.omniflow.android.ui.feature.batch.BatchSelectionState
+import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
+import com.omniflow.android.ui.feature.editor.TransactionEditorContent
+import com.omniflow.android.ui.feature.home.CalendarMonth
+import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
 import com.omniflow.android.ui.feature.ledger.LedgerDetailScreen
 import com.omniflow.android.ui.feature.ledger.LedgerViewModel
 import com.omniflow.android.ui.feature.ledger.LedgerViewModelFactory
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.ui.NavDisplay
-import com.omniflow.android.ReminderScheduler
+import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AppTimeZone
+import com.omniflow.core.domain.model.AppearanceMode
+import com.omniflow.core.domain.model.Category
+import com.omniflow.core.domain.model.DateRange
+import com.omniflow.core.domain.model.LedgerScope
+import com.omniflow.core.domain.model.ThemeColor
+import com.omniflow.core.domain.model.TransactionDetailDisplayMode
+import com.omniflow.core.domain.model.TransactionDetailQuery
+import com.omniflow.core.domain.model.TransactionDetailState
+import com.omniflow.core.domain.model.TransactionSearchQuery
+import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.WeekStartDay
+import com.omniflow.core.domain.model.groupByDay
+import com.omniflow.core.domain.model.yearMonthText
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toLocalDateTime
 
 internal val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 
@@ -195,7 +195,7 @@ fun OmniFlowApp(
     val transactionState by viewModel.transactionUiState.collectAsStateWithLifecycle()
     val transactionRecordDetailState by viewModel.transactionRecordDetailUiState.collectAsStateWithLifecycle()
     val moreState by viewModel.moreUiState.collectAsStateWithLifecycle()
-    val entityDetailState by viewModel.entityDetailUiState.collectAsStateWithLifecycle()
+    val categoryDetailState by viewModel.categoryDetailUiState.collectAsStateWithLifecycle()
     val navigationState = rememberOmniNavigationState()
     val pagerState = rememberPagerState(
         initialPage = navigationState.topLevelRoute.toMainDestination().ordinal,
@@ -377,7 +377,7 @@ fun OmniFlowApp(
                     },
                     batchCallbacks = batchCallbacks,
                     weekStartDay = moreState.preferences.weekStartDay,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 OmniRoute.Analytics -> AnalyticsScreen(
                     state = analyticsState,
@@ -395,7 +395,7 @@ fun OmniFlowApp(
                     onDismissStatementTable = analyticsViewModel::dismissStatementTable,
                     onStatementMonth = analyticsViewModel::selectMonth,
                     onRetry = analyticsViewModel::retry,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 OmniRoute.Search -> SearchScreen(
                     state = searchState,
@@ -414,7 +414,7 @@ fun OmniFlowApp(
                         navigationState.navigate(OmniRoute.TransactionDetail(transactionId))
                     },
                     batchCallbacks = batchCallbacks,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 OmniRoute.More,
                 is OmniRoute.MoreSettings,
@@ -444,14 +444,18 @@ fun OmniFlowApp(
                     hideAmount = hideAssetAmounts,
                     onToggleAmount = { hideAssetAmounts = !hideAssetAmounts },
                     ledgerViewModel = ledgerViewModel,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 is OmniRoute.LedgerDetail -> LedgerDetailScreen(
                     ledgerId = key.id,
                     viewModel = ledgerViewModel,
+                    onFilter = {
+                        viewModel.openSearchFor(TransactionSearchQuery(scope = LedgerScope.Single(key.id)))
+                        navigationState.navigate(OmniRoute.Search)
+                    },
                     onBack = { navigationState.goBack() },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 is OmniRoute.AccountDetail -> AccountDetailScreen(
                     accountId = key.id,
@@ -461,23 +465,22 @@ fun OmniFlowApp(
                     onBack = { navigationState.goBack() },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
                     onSeeAll = {
-                        viewModel.openSearchFor(EntityDetailKind.ACCOUNT, key.id)
+                        viewModel.openSearchFor(TransactionSearchQuery(accountId = key.id))
                         navigationState.navigate(OmniRoute.Search)
                     },
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 is OmniRoute.CategoryDetail -> CategoryDetailScreen(
                     categoryId = key.id,
-                    state = entityDetailState,
-                    moreState = moreState,
+                    state = categoryDetailState,
                     onBack = { navigationState.goBack() },
-                    onLoad = { viewModel.showCategoryDetail(key.id) },
+                    onLoad = { child -> viewModel.showCategoryDetail(key.id, child) },
                     onOpenTransaction = { navigationState.navigate(OmniRoute.TransactionDetail(it)) },
                     onSeeAll = {
-                        viewModel.openSearchFor(EntityDetailKind.CATEGORY, key.id)
+                        viewModel.openSearchFor(it)
                         navigationState.navigate(OmniRoute.Search)
                     },
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
                 is OmniRoute.TransactionDetail -> {
                     LaunchedEffect(key.id) { viewModel.showTransactionRecordDetail(key.id) }
@@ -671,8 +674,8 @@ private fun HomeScreen(
     onSwipeEdit: (String) -> Unit,
     onManageLedgers: () -> Unit,
     batchCallbacks: BatchCallbacks,
-    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     modifier: Modifier = Modifier,
+    weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
 ) {
     val home = state.home
     Box(modifier.fillMaxSize()) {
@@ -768,14 +771,6 @@ private fun HomeScreen(
     }
 }
 
-@Composable
-private fun SummaryAmount(label: String, amount: Money, color: Color) {
-    Column {
-        Text(label, style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(amount.asRmb(), color = color, style = OmniTypographyTokens.amountPrimary, maxLines = 1)
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DateDetailSheet(
@@ -791,6 +786,7 @@ private fun DateDetailSheet(
     }
     OmniSheetScaffold(
         title = state?.date?.detailLabel() ?: "明细详情",
+        cancelText = "关闭",
         onDismiss = onDismiss,
         trailingAction = if (state != null) {
             {
@@ -823,12 +819,12 @@ private fun DateDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, OmniShapeTokens.medium).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (state.type != TransactionType.INCOME) {
-                                SummaryAmount("支出", state.summary.expenseTotal, expenseColor())
+                                OmniMetric("支出", state.summary.expenseTotal.asRmb(), Modifier.weight(1f), expenseColor())
                             }
                             if (state.type != TransactionType.EXPENSE) {
-                                SummaryAmount("收入", state.summary.incomeTotal, incomeColor())
+                                OmniMetric("收入", state.summary.incomeTotal.asRmb(), Modifier.weight(1f), incomeColor())
                             }
                         }
                     }

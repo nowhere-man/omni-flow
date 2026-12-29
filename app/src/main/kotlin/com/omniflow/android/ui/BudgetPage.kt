@@ -1,14 +1,5 @@
 package com.omniflow.android.ui
 
-import androidx.compose.foundation.lazy.itemsIndexed
-import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.designsystem.components.segmentedItemShape
-import com.omniflow.android.ui.designsystem.components.OmniMetric
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.Icons
-import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +13,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,12 +31,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniDashedAddCard
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniProgressRing
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.BudgetProgress
 import com.omniflow.core.domain.model.TransactionType
@@ -55,8 +55,8 @@ internal enum class NewBudget { OVERALL, CATEGORY }
 internal fun BudgetPage(
     state: MoreUiState,
     viewModel: OmniFlowViewModel,
-    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
 ) {
     var editing by remember { mutableStateOf<BudgetProgress?>(null) }
     var creating by remember { mutableStateOf<NewBudget?>(null) }
@@ -259,13 +259,11 @@ private fun BudgetHeroRingCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
+                    AutoSizeAmount(
                         text = progress.remaining.asRmb().removePrefix("-"),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (progress.isOverspent) expenseColor() else MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -2,22 +2,22 @@
 
 package com.omniflow.android.ui.feature.analytics
 
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -44,25 +44,19 @@ fun AnalyticsScreen(
     onViewStatementTable: (Int) -> Unit,
     onDismissStatementTable: () -> Unit,
     onStatementMonth: (Int, Int) -> Unit,
-    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onRetry: () -> Unit = {},
 ) {
-    val dashboard = state.dashboard
+    val dashboard = state.dashboard?.takeIf {
+        it.query.scope == state.scope && it.query.range == state.range
+    }
 
     if (state.isLoading && dashboard == null) {
         Box(
             modifier = modifier.fillMaxSize().padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LoadingIndicator()
-                OmniEmptyState(
-                    message = "正在生成统计分析…",
-                )
-            }
+            LoadingIndicator()
         }
         return
     }
@@ -90,7 +84,6 @@ fun AnalyticsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {
-        // 1. A1: Control Header (Ledger Scope Pill + Compact Date Range Controller)
         stickyHeader(key = "controls") {
             AnalyticsControlHeader(
                 modifier = Modifier.background(MaterialTheme.colorScheme.surface),
@@ -114,8 +107,7 @@ fun AnalyticsScreen(
                 TextButton(onClick = onRetry) { Text(error, color = MaterialTheme.colorScheme.error) }
             }
         }
-        if (dashboard != null && dashboard.query.scope == state.scope && dashboard.query.range == state.range) {
-            // 2. A2: Hero Insight Card
+        if (dashboard != null) {
             item("FinancialInsightCard") {
                 FinancialInsightCard(
                     insight = dashboard.insight,
@@ -124,7 +116,6 @@ fun AnalyticsScreen(
                 )
             }
 
-            // 3. A3: Health Summary Card
             item("HealthSummaryCard") {
                 HealthSummaryCard(
                     healthSummary = dashboard.healthSummary,
@@ -134,21 +125,21 @@ fun AnalyticsScreen(
                 )
             }
 
-            // 4. A4: Trend Bar Chart Card (Adaptive Side-by-side with Tooltip)
             item("TrendBarChartCard") {
-                TrendBarChartCard(
-                    trendData = dashboard.trend,
-                    rangeMode = state.rangeMode,
-                    onViewStatementTable = {
-                        onViewStatementTable(dashboard.yearStatement.year)
-                    },
-                    onPointClick = { index ->
-                        onSummaryClick(TransactionDetailQuery(dashboard.query.scope, dashboard.trend.pointRange(index)))
-                    },
-                )
+                key(dashboard.query.scope) {
+                    TrendBarChartCard(
+                        trendData = dashboard.trend,
+                        rangeMode = state.rangeMode,
+                        onViewStatementTable = {
+                            onViewStatementTable(dashboard.yearStatement.year)
+                        },
+                        onPointClick = { index ->
+                            onSummaryClick(TransactionDetailQuery(dashboard.query.scope, dashboard.trend.pointRange(index)))
+                        },
+                    )
+                }
             }
 
-            // 5. A5: Category Expense Diff Card (Horizontal Diverging Bars)
             item("CategoryDiffCard") {
                 CategoryDiffCard(
                     categoryDiffs = dashboard.categoryDiffs,
@@ -158,21 +149,19 @@ fun AnalyticsScreen(
                 )
             }
 
-            // 6. A6: Category Share Card (Donut + ListItem Breakdown)
             item("CategoryShareCard") {
                 CategoryShareCard(
                     categoryBreakdowns = dashboard.categoryBreakdowns,
-                    selectedType = state.categoryShareType,
+                    selectedType = dashboard.query.categoryShareType,
                     onTypeChange = onCategoryShareTypeChange,
                     onCategoryClick = onCategoryClick,
                 )
             }
 
-            // 7. A7: Top Expenses Ranking Card
             item("TopExpensesCard") {
                 TopExpensesCard(
                     rankingItems = dashboard.ranking,
-                    selectedType = state.rankingType,
+                    selectedType = dashboard.query.rankingType,
                     onTypeChange = onRankingTypeChange,
                     onTransactionClick = onTransactionClick,
                 )
@@ -184,6 +173,8 @@ fun AnalyticsScreen(
     state.statementTable?.let { table ->
         StatementTableSheet(
             table = table,
+            loading = state.loadingStatement,
+            error = state.statementError,
             onYearChange = onViewStatementTable,
             onMonthClick = { month -> onStatementMonth(table.year, month) },
             onDismiss = onDismissStatementTable,

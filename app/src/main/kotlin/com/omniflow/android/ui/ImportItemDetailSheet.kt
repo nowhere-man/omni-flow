@@ -1,7 +1,5 @@
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
@@ -699,7 +699,7 @@ internal fun formatIsoDate(date: LocalDate): String {
 }
 
 /**
- * 整组批量操作工作台：取代狭小的 DropdownMenu，用宽敞的 M3E 分段设置行承载整组归类、改账户、跳过/恢复与自动规则。
+ * 整组批量操作工作台：使用分段设置行承载整组归类、改账户、跳过/恢复与自动规则。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

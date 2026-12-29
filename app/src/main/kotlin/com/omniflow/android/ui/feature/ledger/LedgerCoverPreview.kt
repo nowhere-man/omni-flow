@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.ledger
 
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -43,12 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.android.ui.designsystem.tokens.ledgerCoverGradient
 import com.omniflow.core.domain.model.LedgerCoverSpec
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /**
  * 扁平 MD3 账本封面预览卡片（替代拟物实体书）。
@@ -65,15 +64,8 @@ fun LedgerCoverPreview(
     onEditClick: (() -> Unit)? = null,
     draft: Bitmap? = null,
 ) {
-    val context = LocalContext.current
     val spec = remember(coverKey, ledgerId) { LedgerCoverSpec.parse(coverKey, ledgerId) }
-    val customBitmap = draft ?: if (spec is LedgerCoverSpec.Custom) {
-        androidx.compose.runtime.key(spec) {
-            produceState<Bitmap?>(null) {
-                value = withContext(Dispatchers.IO) { loadLedgerCoverBitmap(context, spec.fileName) }
-            }.value
-        }
-    } else null
+    val customBitmap = draft ?: rememberCoverPhoto(spec)
 
     val effectivePreset = when {
         spec is LedgerCoverSpec.Preset -> spec
@@ -87,17 +79,22 @@ fun LedgerCoverPreview(
 
     val shape = OmniShapeTokens.medium
 
-    ElevatedCard(
+    Surface(
         shape = shape,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .aspectRatio(3f / 4f)
+            .clip(shape)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 if (customBitmap != null) {
                     drawCustomCoverImage(customBitmap)
+                    drawRect(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.58f)),
+                        ),
+                    )
                 } else if (gradient != null) {
                     drawRect(
                         brush = Brush.linearGradient(
@@ -172,7 +169,7 @@ fun LedgerCoverPreview(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .clickable(onClick = onEditClick)
-                        .padding(10.dp),
+                        .size(48.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -249,6 +246,17 @@ private fun DrawScope.drawCustomCoverImage(bitmap: Bitmap) {
         image = imageBitmap,
         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
     )
+}
+
+@Composable
+internal fun rememberCoverPhoto(spec: LedgerCoverSpec): Bitmap? {
+    if (spec !is LedgerCoverSpec.Custom) return null
+    val context = LocalContext.current
+    return androidx.compose.runtime.key(spec) {
+        produceState<Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) { loadLedgerCoverBitmap(context, spec.fileName) }
+        }.value
+    }
 }
 
 internal fun loadLedgerCoverBitmap(context: Context, fileName: String): Bitmap? = runCatching {

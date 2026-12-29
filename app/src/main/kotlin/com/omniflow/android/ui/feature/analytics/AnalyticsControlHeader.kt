@@ -1,11 +1,6 @@
 package com.omniflow.android.ui.feature.analytics
 
-import androidx.compose.material3.Surface
 import androidx.compose.animation.AnimatedVisibility
-import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +17,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.LedgerScopePill
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import com.omniflow.android.ui.designsystem.components.OmniDateRangeDialog
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.displayLabel
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.Ledger

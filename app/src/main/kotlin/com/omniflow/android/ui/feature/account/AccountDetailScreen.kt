@@ -2,10 +2,6 @@
 
 package com.omniflow.android.ui.feature.account
 
-import com.omniflow.android.ui.designsystem.components.OmniMetric
-import com.omniflow.android.ui.RecentTransactions
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +23,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -43,8 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.RecentTransactions
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.incomeColor
@@ -71,7 +72,7 @@ internal fun AccountDetailScreen(
     }
 
     val state by viewModel.detailState.collectAsState()
-    var showCalibrateDialog by remember { mutableStateOf(false) }
+    var showCalibration by remember { mutableStateOf(false) }
     var showEditSheet by remember { mutableStateOf(false) }
 
     val account = state.account
@@ -107,68 +108,68 @@ internal fun AccountDetailScreen(
                         .fillMaxSize()
                         .readableContentWidth()
                         .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-            item {
-                AccountOverviewCard(
-                    account = account,
-                    hideAmount = hideAmount,
-                    onCalibrateClick = { showCalibrateDialog = true },
-                    onEditClick = { showEditSheet = true },
-                )
-            }
-
-            item {
-                AccountTransactionSummaryRow(
-                    expenseTotal = state.summary.expenseTotal,
-                    incomeTotal = state.summary.incomeTotal,
-                    netIncome = state.summary.netIncome,
-                    hideAmount = hideAmount,
-                )
-            }
-
-            item {
-                Text(
-                    text = "账户明细",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-
-            if (state.transactions.isEmpty()) {
-                item {
-                    OmniEmptyState(
-                        message = "暂无交易记录",
-                    )
-                }
-            } else {
-                val recent = state.transactions
-                item {
-                    RecentTransactions(recent, onOpenTransaction, masked = hideAmount)
-                }
-
-                if (state.totalCount > recent.size) {
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    state.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                     item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            TextButton(onClick = { onSeeAll(accountId) }) {
-                                Text("查看全部明细")
+                        AccountOverviewCard(
+                            account = account,
+                            hideAmount = hideAmount,
+                            onCalibrateClick = { showCalibration = true },
+                            onEditClick = { showEditSheet = true },
+                        )
+                    }
+
+                    item {
+                        AccountTransactionSummaryRow(
+                            expenseTotal = state.summary.expenseTotal,
+                            incomeTotal = state.summary.incomeTotal,
+                            netIncome = state.summary.netIncome,
+                            hideAmount = hideAmount,
+                        )
+                    }
+
+                    item {
+                        Text(
+                            text = "账户明细",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+
+                    if (state.transactions.isEmpty()) {
+                        item {
+                            OmniEmptyState(
+                                message = "暂无交易记录",
+                            )
+                        }
+                    } else {
+                        val recent = state.transactions
+                        item {
+                            RecentTransactions(recent, onOpenTransaction, masked = hideAmount)
+                        }
+
+                        if (state.totalCount > recent.size) {
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                    TextButton(onClick = { onSeeAll(accountId) }) {
+                                        Text("查看全部明细")
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            item { Spacer(Modifier.height(88.dp)) }
-        }
+                    item { Spacer(Modifier.height(88.dp)) }
+                }
             }
         }
     }
 
-    if (showCalibrateDialog && account != null) {
-        CalibrateBalanceDialog(
+    if (showCalibration && account != null) {
+        BalanceAdjustmentSheet(
             account = account,
-            onDismiss = { showCalibrateDialog = false },
+            onDismiss = { showCalibration = false },
             onConfirm = { newBalance, newAvailableLimit ->
                 viewModel.calibrateAccountFinance(
                     accountId = accountId,
@@ -176,7 +177,7 @@ internal fun AccountDetailScreen(
                     availableLimit = newAvailableLimit,
                     profitLoss = account.profitLoss,
                 )
-                showCalibrateDialog = false
+                showCalibration = false
             },
         )
     }
@@ -271,10 +272,9 @@ private fun AccountOverviewCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
+                    AutoSizeAmount(
                         text = AccountAggregator.formatAmount(account.debt, hideAmount),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (account.debt.minor > 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
                     )
                 } else {
@@ -283,10 +283,9 @@ private fun AccountOverviewCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(
+                    AutoSizeAmount(
                         text = AccountAggregator.formatAmount(account.balance, hideAmount),
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                         color = if (account.balance.minor < 0L) expenseColor() else MaterialTheme.colorScheme.onSurface,
                     )
                 }

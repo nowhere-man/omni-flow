@@ -2,7 +2,6 @@
 
 package com.omniflow.android.ui.feature.ledger
 
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +10,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,6 +39,7 @@ internal fun LedgerDetailScreen(
     ledgerId: LedgerId,
     viewModel: LedgerViewModel,
     onBack: () -> Unit,
+    onFilter: () -> Unit,
     onOpenTransaction: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -41,10 +50,33 @@ internal fun LedgerDetailScreen(
 
     val state by viewModel.detailState.collectAsState()
     val ledger = state.ledger
+    var editing by remember(ledgerId) { mutableStateOf(false) }
+    if (editing && ledger != null) {
+        LedgerSheet(
+            ledger = ledger,
+            isDefault = state.isDefault,
+            onDismiss = { editing = false },
+            onSave = { name, cover, draft ->
+                viewModel.saveLedger(ledger, name, cover, draft)
+                editing = false
+            },
+            onSetDefault = {
+                viewModel.setDefaultLedger(ledgerId)
+                editing = false
+            },
+        )
+    }
 
     OmniSubPageScaffold(
         title = ledger?.name ?: "账本明细",
         onBack = onBack,
+        actions = {
+            if (ledger != null) {
+                OmniLedgerBadge(ledger.coverKey, ledgerId = ledger.id)
+                IconButton(onClick = { editing = true }) { Icon(Icons.Default.Edit, "编辑账本") }
+                IconButton(onClick = onFilter) { Icon(Icons.Default.Search, "搜索账本流水") }
+            }
+        },
         modifier = modifier,
     ) {
         when {

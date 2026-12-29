@@ -1,11 +1,8 @@
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
-import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
-import android.provider.OpenableColumns
-import android.net.Uri
 import android.content.Context
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,10 +51,13 @@ import com.omniflow.android.ui.LedgerScopePill
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
 import com.omniflow.android.ui.PendingImportFile
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.feature.account.RoleFilterRow
 import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.AccountRole
@@ -79,8 +79,8 @@ fun ImportPage(
     state: MoreUiState,
     viewModel: OmniFlowViewModel,
     onBack: () -> Unit,
-    onNavigateToAccounts: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onNavigateToAccounts: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -291,6 +291,10 @@ fun ImportPage(
                                 RecentImportReceiptCard(
                                     message = msg,
                                     onContinue = viewModel::cancelImport,
+                                    onFinish = {
+                                        viewModel.cancelImport()
+                                        onBack()
+                                    },
                                 )
                             }
                         }

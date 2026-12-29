@@ -1,8 +1,5 @@
 package com.omniflow.android.ui.feature.account
 
-import androidx.compose.foundation.layout.heightIn
-import com.omniflow.android.ui.designsystem.components.OmniEmptyState
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,7 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountAggregator
@@ -55,8 +55,6 @@ fun AccountPickerSheet(
     OmniSheetScaffold(
         title = title,
         onDismiss = onDismiss,
-        cancelText = "取消",
-        onCancel = onDismiss,
     ) {
         if (accounts.isEmpty() && onSelectAll == null) {
             OmniEmptyState(message = "暂无账户")

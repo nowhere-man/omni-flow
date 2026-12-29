@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.ledger
 
-import com.omniflow.android.ui.LocalSnackbar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.LocalSnackbar
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
@@ -53,6 +58,11 @@ internal fun LedgerListScreen(
 
     OmniSubPageScaffold(
         title = "账本管理",
+        actions = {
+            if (state.ledgers.isNotEmpty()) {
+                IconButton(onClick = { showNewSheet = true }) { Icon(Icons.Default.Add, "新建账本") }
+            }
+        },
         onBack = onBack,
         modifier = modifier,
     ) {
@@ -152,8 +162,10 @@ internal fun LedgerListScreen(
     }
 
     deletingLedger?.let { ledger ->
-        ConfirmDeleteLedgerDialog(
-            ledger = ledger,
+        OmniConfirmSheet(
+            title = "删除账本",
+            message = "确认删除账本“${ledger.name}”？\n\n将冲回该账本流水对账户余额的影响，并删除流水、分类、标签、规则、预算、分类记忆和本地封面图片。此操作无法撤销。",
+            confirmText = "确认删除",
             onDismiss = { deletingLedger = null },
             onConfirm = {
                 viewModel.deleteLedger(ledger.id)

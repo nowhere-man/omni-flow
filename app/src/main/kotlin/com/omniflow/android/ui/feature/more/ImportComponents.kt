@@ -2,7 +2,6 @@
 
 package com.omniflow.android.ui.feature.more
 
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -31,9 +30,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FileUpload
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -93,19 +93,21 @@ internal fun ImportStepperHeader(
             ImportStep.entries.forEachIndexed { index, step ->
                 val isActive = step == currentStep
                 val isCompleted = step.index < currentStep.index
+                val stepColor by animateColorAsState(
+                    when {
+                        isActive -> MaterialTheme.colorScheme.primary
+                        isCompleted -> importBadgeColors.container
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    label = "importStep",
+                )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
                             .size(24.dp)
                             .clip(CircleShape)
-                            .background(
-                                when {
-                                    isActive -> MaterialTheme.colorScheme.primary
-                                    isCompleted -> importBadgeColors.container
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
-                            ),
+                            .background(stepColor),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (isCompleted) {
@@ -284,17 +286,15 @@ internal fun ImportBatchQueueBanner(
 internal fun RecentImportReceiptCard(
     message: String,
     onContinue: () -> Unit,
+    onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val importBadgeColors = semanticBadgeColors(SemanticBadgeType.IMPORT_EXPORT)
 
-    ElevatedCard(
+    Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -329,18 +329,9 @@ internal fun RecentImportReceiptCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            Surface(
-                onClick = onContinue,
-                shape = OmniShapeTokens.button,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text(
-                    "继续导入",
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilledTonalButton(onClick = onFinish) { Text("完成") }
+                Button(onClick = onContinue) { Text("继续导入") }
             }
         }
     }
@@ -615,7 +606,7 @@ internal fun ImportProcessingStage(
             OutlinedButton(
                 onClick = onCancel,
                 shape = OmniShapeTokens.button,
-                modifier = Modifier.height(42.dp),
+                modifier = Modifier.height(48.dp),
             ) {
                 Text("取消处理", style = MaterialTheme.typography.labelLarge)
             }

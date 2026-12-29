@@ -1,8 +1,5 @@
 package com.omniflow.android.ui.feature.account
 
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.alpha
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -16,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.omniflow.android.R
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.tokens.BrandIcons
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.accountCardGradient
 import com.omniflow.android.ui.label
@@ -59,8 +59,8 @@ internal val ACCOUNT_CARD_HEIGHT = 80.dp
 @Composable
 internal fun AccountIconBadge(
     account: Account,
-    size: Dp = 36.dp,
     modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
 ) {
     val drawableRes = BrandIcons.findBrandDrawable(account.iconKey, account.name) ?: R.drawable.brand_wallet
     Image(
@@ -183,8 +183,8 @@ internal fun RoleSectionHeader(
 @Composable
 internal fun RoleBadge(
     roleId: RoleId,
-    roleName: String = AccountRole.displayNameFor(roleId, AccountRole.DefaultRoles),
     modifier: Modifier = Modifier,
+    roleName: String = AccountRole.displayNameFor(roleId, AccountRole.DefaultRoles),
 ) {
     val accent = roleAccentColor(roleId)
     Surface(

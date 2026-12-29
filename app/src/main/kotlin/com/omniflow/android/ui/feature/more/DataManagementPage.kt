@@ -1,7 +1,5 @@
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudQueue
 import androidx.compose.material.icons.filled.Refresh
@@ -36,8 +34,12 @@ import com.omniflow.android.WebDavCredentials
 import com.omniflow.android.WebDavSyncAdapter
 import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniFlowViewModel
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.core.domain.model.DEFAULT_BACKUP_RETENTION
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.SyncPhase
@@ -61,7 +63,7 @@ fun DataManagementPage(
     var confirmLocal by remember { mutableStateOf(false) }
     var retention by remember(initialRetention) { mutableIntStateOf(initialRetention) }
     var pendingRestore by remember { mutableStateOf<RemoteBackupMeta?>(null) }
-    var testStatus by remember { mutableStateOf<String?>(null) }
+    var testStatus by remember { mutableStateOf<ConnectionStatus?>(null) }
     var isTesting by remember { mutableStateOf(false) }
     var configExpanded by remember { mutableStateOf(endpoint.isBlank()) }
 
@@ -78,7 +80,7 @@ fun DataManagementPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(OmniSpacingTokens.intraGroupSpacing),
         ) {
             // 1. SyncStatusHubCard 状态中枢
             item {
@@ -92,6 +94,7 @@ fun DataManagementPage(
 
             // 2. WebDAV 渐进折叠配置卡
             item {
+                Spacer(Modifier.height(14.dp))
                 WebDavConfigCard(
                     endpoint = endpoint,
                     username = username,
@@ -114,15 +117,18 @@ fun DataManagementPage(
                         viewModel.configureSync(
                             retention,
                             saveConnection = { WebDavCredentials.save(context.applicationContext, address, user, secret) },
-                            onSaved = { testStatus = "配置已保存" },
+                            onSaved = { testStatus = ConnectionStatus("配置已保存") },
                         )
                     },
                     onTest = {
                         scope.launch {
                             isTesting = true
-                            testStatus = "正在测试连接…"
+                            testStatus = ConnectionStatus("正在测试连接…")
                             val res = WebDavSyncAdapter.testConnection(endpoint, username, password)
-                            testStatus = if (res.isSuccess) "连接成功！服务正常" else "连接失败: ${res.exceptionOrNull()?.message ?: "未知错误"}"
+                            testStatus = res.fold(
+                                onSuccess = { ConnectionStatus("连接成功") },
+                                onFailure = { ConnectionStatus(it.message ?: "连接失败", failed = true) },
+                            )
                             isTesting = false
                         }
                     },
@@ -144,7 +150,7 @@ fun DataManagementPage(
                     IconButton(
                         onClick = viewModel::loadBackups,
                         enabled = !busy && sync.config != null,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Default.Refresh,
@@ -165,8 +171,9 @@ fun DataManagementPage(
                     )
                 }
             } else {
-                items(sync.backups, key = { "${it.deviceId}-${it.backupId}" }) { backup ->
+                itemsIndexed(sync.backups, key = { _, it -> "${it.deviceId}-${it.backupId}" }) { index, backup ->
                     CloudSnapshotRow(
+                        shape = segmentedItemShape(index, sync.backups.lastIndex),
                         backup = backup,
                         enabled = !busy,
                         onRestore = { pendingRestore = backup },

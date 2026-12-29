@@ -6,22 +6,22 @@ import androidx.lifecycle.viewModelScope
 import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.search.SearchController
 import com.omniflow.android.ui.feature.search.SearchUiState
+import com.omniflow.android.ui.feature.search.searchForCategory
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AccountType
 import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AppPreferences
+import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.AppearanceMode
 import com.omniflow.core.domain.model.BatchOperationResult
 import com.omniflow.core.domain.model.BudgetProgress
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
+import com.omniflow.core.domain.model.CsvExportRequest
+import com.omniflow.core.domain.model.CsvExportResult
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.HomeQuery
 import com.omniflow.core.domain.model.HomeState
-import com.omniflow.core.domain.model.Ledger
-import com.omniflow.core.domain.model.LedgerScope
-import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.ImportAccountBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
@@ -29,19 +29,20 @@ import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
-import com.omniflow.core.domain.model.CsvExportRequest
-import com.omniflow.core.domain.model.CsvExportResult
-import com.omniflow.core.domain.model.RemoteBackupMeta
+import com.omniflow.core.domain.model.Ledger
+import com.omniflow.core.domain.model.LedgerScope
+import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.Reminder
 import com.omniflow.core.domain.model.ReminderSchedule
 import com.omniflow.core.domain.model.ReminderType
+import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.SyncConfig
 import com.omniflow.core.domain.model.SyncState
-import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.Tag
+import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.Transaction
 import com.omniflow.core.domain.model.TransactionDetailDisplayMode
 import com.omniflow.core.domain.model.TransactionListItem
@@ -52,16 +53,14 @@ import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.occurredDateBounds
 import com.omniflow.core.domain.usecase.CreateTransactionCommand
 import com.omniflow.core.parser.ImportFormat
-import java.time.LocalDate as JavaLocalDate
-import java.util.UUID
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
@@ -70,7 +69,9 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import java.time.LocalDate as JavaLocalDate
 
 data class HomeUiState(
     val home: HomeState? = null,
@@ -117,10 +118,10 @@ data class TransactionEditorUiState(
     val completed: Boolean = false,
 )
 
-enum class EntityDetailKind { ACCOUNT, CATEGORY }
-
-data class EntityDetailUiState(
-    val entityId: String = "",
+data class CategoryDetailUiState(
+    val category: Category? = null,
+    val children: List<Category> = emptyList(),
+    val searchQuery: TransactionSearchQuery? = null,
     val summary: TransactionSummary = TransactionSummary(Money.Zero, Money.Zero),
     val count: Int = 0,
     val items: List<TransactionListItem> = emptyList(),
@@ -175,8 +176,8 @@ class OmniFlowViewModel(
         _transactionRecordDetailUiState.asStateFlow()
     private val _transactionUiState = MutableStateFlow(TransactionEditorUiState())
     val transactionUiState: StateFlow<TransactionEditorUiState> = _transactionUiState.asStateFlow()
-    private val _entityDetailUiState = MutableStateFlow(EntityDetailUiState())
-    val entityDetailUiState: StateFlow<EntityDetailUiState> = _entityDetailUiState.asStateFlow()
+    private val _categoryDetailUiState = MutableStateFlow(CategoryDetailUiState())
+    val categoryDetailUiState: StateFlow<CategoryDetailUiState> = _categoryDetailUiState.asStateFlow()
     private val _moreUiState = MutableStateFlow(MoreUiState())
     val moreUiState: StateFlow<MoreUiState> = _moreUiState.asStateFlow()
 
@@ -198,7 +199,7 @@ class OmniFlowViewModel(
     private var batchTotalFiles: Int = 0
     private var batchCurrentIndex: Int = 0
     private var loadBackupsJob: Job? = null
-    private var entityDetailJob: Job? = null
+    private var categoryDetailJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -374,31 +375,33 @@ class OmniFlowViewModel(
         )
     }
 
-    fun showCategoryDetail(id: String) {
-        entityDetailJob?.cancel()
-        _entityDetailUiState.value = EntityDetailUiState(entityId = id, isLoading = true)
-        entityDetailJob = viewModelScope.launch {
-            sharedApp.management.categoryActivity(id, limit = 10).onSuccess { result ->
-                _entityDetailUiState.value = _entityDetailUiState.value.copy(
-                    summary = result.summary,
-                    count = result.count,
-                    items = result.recent,
-                    isLoading = false,
-                )
-            }.onFailure { error ->
-                _entityDetailUiState.value = _entityDetailUiState.value.copy(isLoading = false, error = error.message)
+    fun showCategoryDetail(id: String, selectedChild: String?) {
+        categoryDetailJob?.cancel()
+        _categoryDetailUiState.value = CategoryDetailUiState()
+        categoryDetailJob = viewModelScope.launch {
+            val categories = sharedApp.management.observeCategories(null).first().getOrElse { error ->
+                _categoryDetailUiState.value = CategoryDetailUiState(isLoading = false, error = error.message)
+                return@launch
             }
+            val category = categories.firstOrNull { it.id == id }
+            val children = categories.filter { it.parentId == id }
+            val selected = children.firstOrNull { it.id == selectedChild } ?: category
+            val query = selected?.let { categories.searchForCategory(it) }
+            val detail = CategoryDetailUiState(
+                category = category, children = children, searchQuery = query, isLoading = false,
+            )
+            sharedApp.management.categoryActivity(selected?.id ?: id, limit = 10).fold(
+                onSuccess = { result ->
+                    _categoryDetailUiState.value = detail.copy(
+                        summary = result.summary, count = result.count, items = result.recent,
+                    )
+                },
+                onFailure = { error -> _categoryDetailUiState.value = detail.copy(error = error.message) },
+            )
         }
     }
 
-    /** 详情页「查看全部」：把筛选条件推到搜索页再跳过去，这条路径要直接出结果。 */
-    fun openSearchFor(kind: EntityDetailKind, id: String) {
-        val query = when (kind) {
-            EntityDetailKind.ACCOUNT -> TransactionSearchQuery(accountId = id)
-            EntityDetailKind.CATEGORY -> TransactionSearchQuery(primaryCategoryId = id)
-        }
-        searchController.openSearchFor(query)
-    }
+    fun openSearchFor(query: TransactionSearchQuery) = searchController.openSearchFor(query)
 
     fun showTransactionRecordDetail(transactionId: String) {
         _transactionRecordDetailUiState.value = TransactionRecordDetailUiState(isLoading = true)

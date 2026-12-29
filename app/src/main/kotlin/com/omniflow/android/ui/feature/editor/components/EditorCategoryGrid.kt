@@ -1,9 +1,6 @@
 package com.omniflow.android.ui.feature.editor.components
 
 import androidx.compose.animation.core.animateDpAsState
-import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -49,11 +46,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
 import com.omniflow.core.domain.model.Category
-import kotlin.math.ceil
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 private val MaxCategoryCell = 78.dp
@@ -74,20 +72,11 @@ fun PagedCategoryGrid(
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val hapticEnabled = LocalOmniHapticEnabled.current
-    var ordered by remember { mutableStateOf(categories) }
-    val currentCategories by rememberUpdatedState(categories)
+    var ordered by remember(categories, resetSignal) { mutableStateOf(categories) }
     val currentOnReordered by rememberUpdatedState(onReordered)
-    var draggedId by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
-    var changed by remember { mutableStateOf(false) }
-
-    LaunchedEffect(categories, resetSignal) {
-        if (draggedId == null) {
-            ordered = categories
-        }
-    }
-
-    val pageCount = ceil(ordered.size / perPage.toFloat()).toInt().coerceAtLeast(1)
+    var dragged by remember(categories, resetSignal) { mutableStateOf<Category?>(null) }
+    var pointer by remember { mutableStateOf(Offset.Zero) }
+    val pageCount = ((categories.size + perPage - 1) / perPage).coerceAtLeast(1)
     val pagerState = rememberPagerState(pageCount = { pageCount })
 
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -95,110 +84,119 @@ fun PagedCategoryGrid(
         val dotsHeight = if (pageCount > 1) 16.dp else 0.dp
         val cellHeight = ((maxHeight - dotsHeight) / rowsPerPage).coerceIn(MinCategoryCell, MaxCategoryCell)
         val cellHeightPx = with(density) { cellHeight.toPx() }
+        val cellWidthPx = width.toFloat() / columns
+        val cellWidth = with(density) { cellWidthPx.toDp() }
+        val cellModifier = Modifier.width(cellWidth).height(cellHeight).padding(2.dp)
+
+        fun cellAt(position: Offset, page: Int): Int {
+            val col = (position.x / cellWidthPx).toInt().coerceIn(0, columns - 1)
+            val row = (position.y / cellHeightPx).toInt().coerceIn(0, rowsPerPage - 1)
+            return page * perPage + row * columns + col
+        }
+
+        fun moveTo(page: Int) {
+            val item = dragged ?: return
+            val from = ordered.indexOf(item)
+            val to = cellAt(pointer, page).coerceAtMost(ordered.lastIndex)
+            if (from == to) return
+            ordered = ordered.toMutableList().apply { add(to, removeAt(from)) }
+            if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+
+        val edge = with(density) { 20.dp.toPx() }
+        val direction = when {
+            dragged == null -> 0
+            pointer.x < edge -> -1
+            pointer.x > width - edge -> 1
+            else -> 0
+        }
+        LaunchedEffect(dragged, direction, pagerState.currentPage) {
+            val target = pagerState.currentPage + direction
+            if (direction != 0 && target in 0 until pageCount) {
+                delay(500)
+                moveTo(target)
+                pagerState.scrollToPage(target)
+            }
+        }
+
         Column(Modifier.fillMaxWidth()) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(cellHeight * rowsPerPage.toFloat()),
-                userScrollEnabled = draggedId == null,
-                verticalAlignment = Alignment.Top,
-            ) { page ->
-                val pageItems = ordered.drop(page * perPage).take(perPage)
-                val pageRows = ceil(pageItems.size / columns.toFloat()).toInt().coerceAtLeast(1)
-                Box(Modifier.fillMaxSize()) {
-                    if (width > 0) {
-                        val cellWidthPx = width.toFloat() / columns
-                        val cellWidth = with(density) { cellWidthPx.toDp() }
-                        fun position(index: Int) = IntOffset(
-                            x = ((index % columns) * cellWidthPx).roundToInt(),
-                            y = ((index / columns) * cellHeightPx).roundToInt(),
+            // 手势和拖动项都由翻页容器持有，换页时不会随原单元格销毁。
+            Box(
+                Modifier.fillMaxWidth().height(cellHeight * rowsPerPage)
+                    .pointerInput(categories, resetSignal, width, cellHeightPx, hapticEnabled) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { start ->
+                                pointer = start
+                                dragged = ordered.getOrNull(cellAt(start, pagerState.currentPage))
+                                if (dragged != null && hapticEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDrag = { change, _ ->
+                                if (dragged != null) {
+                                    change.consume()
+                                    pointer = change.position
+                                    moveTo(pagerState.currentPage)
+                                }
+                            },
+                            onDragCancel = {
+                                ordered = categories
+                                dragged = null
+                            },
+                            onDragEnd = {
+                                if (ordered != categories) currentOnReordered(ordered.map(Category::id))
+                                dragged = null
+                            },
                         )
-                        pageItems.forEachIndexed { indexInPage, category ->
-                            key(category.id) {
-                                val target = position(indexInPage)
-                                val animatedTarget by animateIntOffsetAsState(target, spring(), label = "category-position")
-                                val dragging = draggedId == category.id
-                                val scale by animateFloatAsState(if (dragging) 1.08f else 1f, spring(), label = "category-scale")
-                                CategoryTile(
-                                    category = category,
-                                    selected = selectedId == category.id,
-                                    dragging = dragging,
-                                    onClick = { onSelected(category.id) },
-                                    modifier = Modifier
-                                        .offset {
-                                            if (dragging) {
-                                                IntOffset(target.x + dragOffset.x.roundToInt(), target.y + dragOffset.y.roundToInt())
-                                            } else animatedTarget
-                                        }
-                                        .width(cellWidth)
-                                        .height(cellHeight)
-                                        .padding(2.dp)
-                                        .zIndex(if (dragging) 2f else 0f)
-                                        .graphicsLayer {
-                                            scaleX = scale
-                                            scaleY = scale
-                                            shape = OmniShapeTokens.medium
-                                            shadowElevation = if (dragging) 4.dp.toPx() else 0f
-                                        }
-                                        .pointerInput(category.id, width, page) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    draggedId = category.id
-                                                    dragOffset = Offset.Zero
-                                                    changed = false
-                                                    if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                },
-                                                onDragCancel = {
-                                                    ordered = currentCategories
-                                                    draggedId = null
-                                                    dragOffset = Offset.Zero
-                                                    changed = false
-                                                },
-                                                onDragEnd = {
-                                                    if (changed) {
-                                                        currentOnReordered(ordered.map(Category::id))
-                                                    } else {
-                                                        ordered = currentCategories
-                                                    }
-                                                    draggedId = null
-                                                    dragOffset = Offset.Zero
-                                                    changed = false
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    val pageOffset = page * perPage
-                                                    val currentPageItems = ordered.drop(pageOffset).take(perPage)
-                                                    val currentIndex = ordered.indexOfFirst { it.id == category.id }
-                                                    if (currentIndex < 0) return@detectDragGesturesAfterLongPress
-                                                    val currentInPage = currentIndex - pageOffset
-                                                    if (currentInPage !in currentPageItems.indices) return@detectDragGesturesAfterLongPress
-                                                    val currentPageRows = ceil(currentPageItems.size / columns.toFloat()).toInt().coerceAtLeast(1)
-                                                    dragOffset += amount
-                                                    val oldBase = position(currentInPage)
-                                                    val centerX = oldBase.x + dragOffset.x + cellWidthPx / 2f
-                                                    val centerY = oldBase.y + dragOffset.y + cellHeightPx / 2f
-                                                    val column = (centerX / cellWidthPx).toInt().coerceIn(0, columns - 1)
-                                                    val row = (centerY / cellHeightPx).toInt().coerceIn(0, currentPageRows - 1)
-                                                    val targetInPage = (row * columns + column).coerceIn(0, currentPageItems.lastIndex)
-                                                    if (targetInPage != currentInPage) {
-                                                        ordered = ordered.toMutableList()
-                                                            .apply { add(targetInPage + pageOffset, removeAt(currentIndex)) }
-                                                        val newBase = position(targetInPage)
-                                                        dragOffset += Offset(
-                                                            (oldBase.x - newBase.x).toFloat(),
-                                                            (oldBase.y - newBase.y).toFloat(),
-                                                        )
-                                                        changed = true
-                                                        if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    }
-                                                },
-                                            )
-                                        },
-                                )
+                    },
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = dragged == null,
+                    verticalAlignment = Alignment.Top,
+                ) { page ->
+                    Box(Modifier.fillMaxSize()) {
+                        ordered.drop(page * perPage).take(perPage).forEachIndexed { index, category ->
+                            if (category != dragged) {
+                                key(category.id) {
+                                    val target by animateIntOffsetAsState(
+                                        IntOffset(
+                                            ((index % columns) * cellWidthPx).roundToInt(),
+                                            ((index / columns) * cellHeightPx).roundToInt(),
+                                        ),
+                                        spring(),
+                                        label = "categoryPosition",
+                                    )
+                                    CategoryTile(
+                                        category = category,
+                                        selected = selectedId == category.id,
+                                        onClick = { onSelected(category.id) },
+                                        modifier = Modifier.offset { target }.then(cellModifier),
+                                    )
+                                }
                             }
                         }
                     }
+                }
+                dragged?.let { item ->
+                    CategoryTile(
+                        category = item,
+                        selected = true,
+                        dragging = true,
+                        onClick = {},
+                        modifier = Modifier.offset {
+                            IntOffset(
+                                (pointer.x - cellWidthPx / 2).roundToInt().coerceIn(0, (width - cellWidthPx).roundToInt()),
+                                (pointer.y - cellHeightPx / 2).roundToInt().coerceIn(0, ((rowsPerPage - 1) * cellHeightPx).roundToInt()),
+                            )
+                        }.then(cellModifier).graphicsLayer {
+                            scaleX = 1.08f
+                            scaleY = 1.08f
+                            shape = OmniShapeTokens.medium
+                            shadowElevation = 4.dp.toPx()
+                        },
+                    )
                 }
             }
             if (pageCount > 1) {

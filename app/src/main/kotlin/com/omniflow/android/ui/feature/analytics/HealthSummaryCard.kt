@@ -1,7 +1,5 @@
 package com.omniflow.android.ui.feature.analytics
 
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
-import com.omniflow.android.ui.designsystem.components.OmniMetric
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.FinancialHealthSummary

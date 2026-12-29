@@ -2,13 +2,10 @@
 
 package com.omniflow.android.ui
 
-import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
-import androidx.compose.foundation.layout.FlowRow
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +23,7 @@ import androidx.compose.material.icons.filled.SyncAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,11 +39,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.designsystem.components.OmniConfirmSheet
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.core.domain.model.TransactionSource
-import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.transactionDateTimeText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,13 +98,10 @@ internal fun TransactionRecordDetailSheet(
                                 }
                             }
                             Text(state.categoryDisplayName, style = OmniTypographyTokens.titleRow)
-                            Text(
-                                when (transaction.type) {
-                                    TransactionType.EXPENSE -> "-${transaction.amount.asPlainAmount()}"
-                                    TransactionType.INCOME -> "+${transaction.amount.asPlainAmount()}"
-                                },
+                            AmountText(
+                                amount = transaction.amount,
+                                type = transaction.type,
                                 style = OmniTypographyTokens.amountHero,
-                                color = amountColor(transaction.type),
                             )
                         }
                     }

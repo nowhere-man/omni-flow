@@ -3,17 +3,19 @@ package com.omniflow.android.ui
 import androidx.compose.ui.graphics.Color
 import com.omniflow.android.ui.feature.analytics.donutSlices
 import com.omniflow.android.ui.feature.search.findSelection
+import com.omniflow.android.ui.feature.search.searchAmountFilter
+import com.omniflow.android.ui.feature.search.searchForCategory
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.CategoryBreakdownItem
 import com.omniflow.core.domain.model.CategoryShareItem
+import com.omniflow.core.domain.model.LedgerScope
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.categoryShares
-import com.omniflow.android.ui.feature.search.searchAmountFilter
 import kotlin.test.Test
-import kotlin.test.assertTrue
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class UiRegressionTest {
     @Test
@@ -63,5 +65,19 @@ class UiRegressionTest {
         assertTrue(searchAmountFilter("0.123", "").isFailure)
         assertEquals(Money(2000), searchAmountFilter("20", "").getOrThrow().minimum)
         assertNull(searchAmountFilter("", "10").getOrThrow().minimum)
+    }
+
+    @Test
+    fun categoryDetailKeepsLedgerAndBothLevelsWhenOpeningSearch() {
+        val parent = Category("p", "book", null, "主分类", null, TransactionType.EXPENSE)
+        val child = parent.copy(id = "c", name = "子分类", parentId = parent.id)
+        val categories = listOf(parent.copy(id = "other", ledgerId = "other"), parent, child)
+        val query = categories.searchForCategory(child)
+        assertEquals(LedgerScope.Single("book"), query.scope)
+        assertEquals("p", query.primaryCategoryId)
+        assertEquals("主分类", query.primaryCategoryText)
+        assertEquals("c", query.secondaryCategoryId)
+        assertEquals("子分类", query.secondaryCategoryText)
+        assertNull(categories.searchForCategory(parent).secondaryCategoryId)
     }
 }

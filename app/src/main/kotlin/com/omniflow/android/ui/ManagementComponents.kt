@@ -1,8 +1,8 @@
 package com.omniflow.android.ui
 
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -14,9 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.CategoryIconOption
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
-import androidx.compose.ui.unit.dp
 
 /** 分类和封面共用的图标选择网格。 */
 @Composable

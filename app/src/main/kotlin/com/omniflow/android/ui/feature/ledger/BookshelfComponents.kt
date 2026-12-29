@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -9,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.tokens.getCategoryIcon
@@ -29,6 +33,16 @@ fun OmniLedgerBadge(
     contentDescription: String? = null,
 ) {
     val spec = remember(coverKey, ledgerId) { LedgerCoverSpec.parse(coverKey, ledgerId) }
+    val photo = rememberCoverPhoto(spec)
+    if (photo != null) {
+        Image(
+            bitmap = photo.asImageBitmap(),
+            contentDescription = contentDescription,
+            modifier = modifier.size(size).clip(CircleShape),
+            contentScale = ContentScale.Crop,
+        )
+        return
+    }
     val preset = when (spec) {
         is LedgerCoverSpec.Preset -> spec
         is LedgerCoverSpec.Custom -> LedgerCoverSpec.fallback(ledgerId)

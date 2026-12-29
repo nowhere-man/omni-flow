@@ -1,15 +1,5 @@
 package com.omniflow.android.ui
 
-import com.omniflow.core.domain.model.FinancialHealthSummary
-import com.omniflow.core.domain.model.MonthlyReconciliationMeta
-import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
-import com.omniflow.android.ui.designsystem.tokens.incomeColor
-import com.omniflow.android.ui.designsystem.tokens.expenseColor
-import com.omniflow.android.ui.designsystem.components.SideBySideBarChart
-import com.omniflow.android.ui.designsystem.components.SideBySideBarPoint
-import com.omniflow.android.ui.feature.reconciliation.NetWorthLadderChart
-import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
-import com.omniflow.android.ui.feature.analytics.HealthSummaryCard
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -19,26 +9,45 @@ import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
 import com.android.resources.Density
+import com.omniflow.android.ui.designsystem.components.SideBySideBarChart
+import com.omniflow.android.ui.designsystem.components.SideBySideBarPoint
+import com.omniflow.android.ui.designsystem.tokens.expenseColor
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.omniColorScheme
 import com.omniflow.android.ui.designsystem.tokens.omniTypography
+import com.omniflow.android.ui.feature.analytics.HealthSummaryCard
 import com.omniflow.android.ui.feature.batch.BatchActionBar
 import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.android.ui.feature.editor.components.EditorKeypad
+import com.omniflow.android.ui.feature.editor.components.TransactionEntryPanel
+import com.omniflow.android.ui.feature.reconciliation.NetWorthLadderChart
+import com.omniflow.core.domain.model.FinancialHealthSummary
 import com.omniflow.core.domain.model.Money
+import com.omniflow.core.domain.model.MonthlyReconciliationMeta
+import com.omniflow.core.domain.model.PeriodReconciliationSnapshot
 import com.omniflow.core.domain.model.ThemeColor
 import com.omniflow.core.domain.model.TransactionListItem
 import com.omniflow.core.domain.model.TransactionType
 import kotlinx.datetime.Instant
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-class CompactUiTest {
+@RunWith(Parameterized::class)
+class CompactUiTest(private val fontScale: Float) {
+    companion object {
+        @JvmStatic
+        @Parameterized.Parameters(name = "fontScale={0}")
+        fun sizes() = listOf(1f, 1.3f)
+    }
+
     @get:Rule
     val paparazzi = Paparazzi(
         deviceConfig = DeviceConfig.PIXEL_5.copy(
-            screenWidth = 1080, screenHeight = 2340, density = Density.XXHIGH, fontScale = 1.3f,
+            screenWidth = 1080, screenHeight = 2340, density = Density.XXHIGH, fontScale = fontScale,
         ),
         theme = "android:style/Theme.Material.Light.NoActionBar",
         showSystemUi = false,

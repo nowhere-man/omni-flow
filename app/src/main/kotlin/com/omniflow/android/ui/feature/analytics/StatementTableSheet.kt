@@ -1,30 +1,23 @@
 package com.omniflow.android.ui.feature.analytics
 
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.RowScope
-import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
-import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
-import com.omniflow.android.ui.designsystem.components.segmentedItemShape
-import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
-import com.omniflow.android.ui.designsystem.components.SideBySideBarPoint
-import com.omniflow.android.ui.designsystem.components.SideBySideBarChart
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
+import com.omniflow.android.ui.designsystem.components.SideBySideBarChart
+import com.omniflow.android.ui.designsystem.components.SideBySideBarPoint
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
+import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.core.domain.model.Money
@@ -51,6 +52,8 @@ private enum class StatementFilter(val label: String) { ALL("全部"), INCOME("�
 @Composable
 fun StatementTableSheet(
     table: StatementTable,
+    loading: Boolean,
+    error: String?,
     onYearChange: (Int) -> Unit,
     onMonthClick: (Int) -> Unit,
     onDismiss: () -> Unit,
@@ -76,14 +79,16 @@ fun StatementTableSheet(
         cancelText = "关闭",
         scrollable = false,
         trailingAction = {
-            IconButton(onClick = { onYearChange(table.year - 1) }) {
+            IconButton(enabled = !loading, onClick = { onYearChange(table.year - 1) }) {
                 Icon(Icons.Default.ArrowBackIosNew, "上一年")
             }
-            IconButton(onClick = { onYearChange(table.year + 1) }) {
+            IconButton(enabled = !loading, onClick = { onYearChange(table.year + 1) }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, "下一年")
             }
         },
     ) {
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
         OmniChoiceRow(Modifier.fillMaxWidth()) {
             StatementFilter.entries.forEachIndexed { index, item ->
                 OmniChoice(index, StatementFilter.entries.size, filter == item, onClick = { filter = item }) {

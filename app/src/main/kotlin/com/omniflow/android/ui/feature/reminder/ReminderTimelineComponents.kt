@@ -1,9 +1,5 @@
 package com.omniflow.android.ui.feature.reminder
 
-import androidx.compose.material.icons.filled.Autorenew
-import androidx.compose.material.icons.filled.CreditCard
-import com.omniflow.core.domain.model.ReminderType
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,12 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.omniflow.android.ui.asRmb
 import com.omniflow.android.ui.designsystem.components.OmniExpressiveSwitch
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.categoryBadgeColors
 import com.omniflow.android.ui.expenseColor
 import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.Reminder
 import com.omniflow.core.domain.model.ReminderSchedule
 import com.omniflow.core.domain.model.ReminderScheduleKind
+import com.omniflow.core.domain.model.ReminderType
 
 @Composable
 internal fun ReminderCountdownHero(

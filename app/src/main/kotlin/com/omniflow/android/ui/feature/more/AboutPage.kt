@@ -2,7 +2,6 @@ package com.omniflow.android.ui.feature.more
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +17,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
 import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
@@ -89,6 +92,7 @@ fun AboutPage(
                         title = "检查更新",
                         icon = Icons.Default.SystemUpdate,
                         badgeType = SemanticBadgeType.SYSTEM,
+                        trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, "外部链接") },
                         onClick = {
                             openUrl(context, "https://github.com/nowhere-man/omni-flow/releases")
                         },
@@ -99,6 +103,7 @@ fun AboutPage(
                         title = "意见反馈",
                         icon = Icons.Default.Feedback,
                         badgeType = SemanticBadgeType.SYSTEM,
+                        trailing = { Icon(Icons.AutoMirrored.Filled.OpenInNew, "外部链接") },
                         onClick = {
                             openUrl(context, "https://github.com/nowhere-man/omni-flow/issues")
                         },
@@ -109,6 +114,7 @@ fun AboutPage(
                         title = "用户协议",
                         icon = Icons.Default.Description,
                         badgeType = SemanticBadgeType.SYSTEM,
+                        trailing = { Icon(Icons.Default.ChevronRight, null) },
                         onClick = { activeSheet = AboutDialogType.TERMS },
                     )
                 }
@@ -117,6 +123,7 @@ fun AboutPage(
                         title = "隐私政策",
                         icon = Icons.Default.Security,
                         badgeType = SemanticBadgeType.SYSTEM,
+                        trailing = { Icon(Icons.Default.ChevronRight, null) },
                         onClick = { activeSheet = AboutDialogType.PRIVACY },
                     )
                 }
@@ -125,6 +132,7 @@ fun AboutPage(
                         title = "开源许可",
                         icon = Icons.Default.Code,
                         badgeType = SemanticBadgeType.SYSTEM,
+                        trailing = { Icon(Icons.Default.ChevronRight, null) },
                         onClick = { activeSheet = AboutDialogType.LICENSES },
                     )
                 }
@@ -225,7 +233,6 @@ private fun AboutTextSheet(
         title = title,
         onDismiss = onDismiss,
         cancelText = "关闭",
-        onCancel = onDismiss,
     ) {
         Text(
             text = content,
@@ -238,7 +245,7 @@ private fun AboutTextSheet(
 
 private fun openUrl(context: Context, url: String) {
     runCatching {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         context.startActivity(intent)

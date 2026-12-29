@@ -23,11 +23,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
 import kotlin.math.roundToInt
 
 /**

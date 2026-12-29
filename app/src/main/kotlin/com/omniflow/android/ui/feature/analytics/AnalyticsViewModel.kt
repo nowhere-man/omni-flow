@@ -5,8 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.facade.AnalyticsFacade
-import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.facade.AppPreferenceFacade
+import com.omniflow.core.domain.facade.ManagementFacade
 import com.omniflow.core.domain.model.AnalyticsDashboardState
 import com.omniflow.core.domain.model.AnalyticsDefaultRange
 import com.omniflow.core.domain.model.AnalyticsQuery
@@ -37,6 +37,8 @@ enum class AnalyticsRangeMode { WEEK, MONTH, YEAR, CUSTOM }
 data class AnalyticsUiState(
     val dashboard: AnalyticsDashboardState? = null,
     val statementTable: StatementTable? = null,
+    val loadingStatement: Boolean = false,
+    val statementError: String? = null,
     val ledgers: List<Ledger> = emptyList(),
     val scope: LedgerScope = LedgerScope.All,
     val rangeMode: AnalyticsRangeMode = AnalyticsRangeMode.YEAR,
@@ -104,6 +106,7 @@ class AnalyticsViewModel(
     }
 
     fun setScope(scope: LedgerScope) {
+        dismissStatementTable()
         _uiState.value = _uiState.value.copy(scope = scope)
         viewModelScope.launch {
             preferences.save(appPreferences.copy(analyticsLedgerScope = scope))
@@ -171,21 +174,22 @@ class AnalyticsViewModel(
         statementTableJob?.cancel()
         val current = _uiState.value.dashboard?.yearStatement
         if (current?.year == year) {
-            _uiState.value = _uiState.value.copy(statementTable = current)
+            _uiState.value = _uiState.value.copy(statementTable = current, loadingStatement = false, statementError = null)
             return
         }
+        _uiState.value = _uiState.value.copy(loadingStatement = true, statementError = null)
         statementTableJob = viewModelScope.launch {
             analytics.statementTable(_uiState.value.scope, year).onSuccess { table ->
-                _uiState.value = _uiState.value.copy(statementTable = table)
+                _uiState.value = _uiState.value.copy(statementTable = table, loadingStatement = false)
             }.onFailure { error ->
-                _uiState.value = _uiState.value.copy(error = error.message)
+                _uiState.value = _uiState.value.copy(loadingStatement = false, statementError = error.message ?: "加载失败")
             }
         }
     }
 
     fun dismissStatementTable() {
         statementTableJob?.cancel()
-        _uiState.value = _uiState.value.copy(statementTable = null)
+        _uiState.value = _uiState.value.copy(statementTable = null, loadingStatement = false, statementError = null)
     }
 
     fun retry() {
@@ -216,7 +220,7 @@ class AnalyticsViewModel(
                 ),
             ).collect { result ->
                 _uiState.value = _uiState.value.copy(
-                    dashboard = result.getOrNull() ?: current.dashboard?.takeIf {
+                    dashboard = result.getOrNull() ?: _uiState.value.dashboard?.takeIf {
                         it.query.scope == current.scope && it.query.range == current.range
                     },
                     isLoading = false,

@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +37,7 @@ import com.omniflow.android.ui.designsystem.components.OmniSettingsGroup
 import com.omniflow.android.ui.designsystem.components.OmniSettingsRow
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.readableContentWidth
 import com.omniflow.core.domain.model.AppTimeZone
@@ -342,8 +342,8 @@ private fun MoreOptionItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 page.badge(state, versionName)?.let { badgeText ->
                     Surface(
-                        shape = OmniShapeTokens.small,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
                             text = badgeText,

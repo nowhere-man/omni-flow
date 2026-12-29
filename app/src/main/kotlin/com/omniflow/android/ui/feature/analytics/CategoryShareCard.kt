@@ -1,11 +1,5 @@
 package com.omniflow.android.ui.feature.analytics
 
-import com.omniflow.android.ui.designsystem.components.segmentedItemShape
-import com.omniflow.android.ui.formatPercent
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.text.style.TextOverflow
-import com.omniflow.core.domain.model.categoryShares
-import com.omniflow.core.domain.model.CategoryShareItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -34,15 +29,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.CategoryIcon
 import com.omniflow.android.ui.asRmb
+import com.omniflow.android.ui.designsystem.components.AutoSizeAmount
 import com.omniflow.android.ui.designsystem.components.DonutChart
 import com.omniflow.android.ui.designsystem.components.DonutSliceData
+import com.omniflow.android.ui.designsystem.components.segmentedItemShape
 import com.omniflow.android.ui.designsystem.tokens.chartColors
+import com.omniflow.android.ui.formatPercent
 import com.omniflow.core.domain.model.CategoryBreakdownItem
+import com.omniflow.core.domain.model.CategoryShareItem
 import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.categoryShares
 
 internal fun List<CategoryShareItem>.donutSlices(palette: List<Color>): List<DonutSliceData> {
     val visible = if (size <= 8) size else 7
@@ -116,7 +117,7 @@ fun CategoryShareCard(
                     },
                     centerContent = {
                         Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
+                            AutoSizeAmount(
                                 text = (selected?.let { Money(it.value.toLong()) } ?: totalAmount).asRmb(),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,

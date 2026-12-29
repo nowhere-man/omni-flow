@@ -2,17 +2,13 @@
 
 package com.omniflow.android.ui.feature.more
 
-import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
-import androidx.compose.material3.LoadingIndicator
-import com.omniflow.android.ui.designsystem.components.OmniProgressRing
-import com.omniflow.android.ui.designsystem.components.OmniChoice
-import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,10 +33,8 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -47,6 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -54,8 +51,13 @@ import com.omniflow.android.ui.MoreUiState
 import com.omniflow.android.ui.OmniTextField
 import com.omniflow.android.ui.backupTimeText
 import com.omniflow.android.ui.designsystem.components.OmniBadgeIcon
+import com.omniflow.android.ui.designsystem.components.OmniChoice
+import com.omniflow.android.ui.designsystem.components.OmniChoiceRow
+import com.omniflow.android.ui.designsystem.components.OmniProgressRing
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
+import com.omniflow.android.ui.designsystem.tokens.incomeColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
 import com.omniflow.core.domain.model.RemoteBackupMeta
 import com.omniflow.core.domain.model.SyncOperation
@@ -84,13 +86,10 @@ internal fun SyncStatusHubCard(
     val sync = state.syncState
     val ready = !state.isLoadingBackups && sync.phase != SyncPhase.RUNNING && sync.config != null
 
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = OmniShapeTokens.card,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +134,7 @@ internal fun SyncStatusHubCard(
                 onClick = onSyncNow,
                 enabled = ready && (!sync.awaitingChoice || sync.backups.isNotEmpty()),
                 shape = OmniShapeTokens.button,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
                 Icon(Icons.Default.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -145,6 +144,8 @@ internal fun SyncStatusHubCard(
     }
 }
 
+internal data class ConnectionStatus(val message: String, val failed: Boolean = false)
+
 @Composable
 internal fun WebDavConfigCard(
     endpoint: String,
@@ -153,7 +154,7 @@ internal fun WebDavConfigCard(
     retention: Int,
     expanded: Boolean,
     isTesting: Boolean,
-    testStatus: String?,
+    testStatus: ConnectionStatus?,
     onToggleExpand: () -> Unit,
     onEndpointChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
@@ -163,17 +164,15 @@ internal fun WebDavConfigCard(
     onSave: () -> Unit,
     onTest: () -> Unit,
 ) {
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = OmniShapeTokens.card,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().clip(OmniShapeTokens.medium)
+                    .clickable(onClick = onToggleExpand).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OmniBadgeIcon(
@@ -191,13 +190,11 @@ internal fun WebDavConfigCard(
                         )
                     }
                 }
-                IconButton(onClick = onToggleExpand) {
-                    Icon(
-                        if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "折叠" else "展开",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "折叠" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             Text(
@@ -269,7 +266,7 @@ internal fun WebDavConfigCard(
                             onClick = onSave,
                             enabled = canSave,
                             shape = OmniShapeTokens.button,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                         ) {
                             Text("保存配置")
                         }
@@ -277,7 +274,7 @@ internal fun WebDavConfigCard(
                             onClick = onTest,
                             enabled = !isTesting && endpoint.isNotBlank(),
                             shape = OmniShapeTokens.button,
-                            modifier = Modifier.weight(1f).height(46.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
                         ) {
                             Text(if (isTesting) "测试中…" else "测试连接")
                         }
@@ -286,14 +283,22 @@ internal fun WebDavConfigCard(
                     testStatus?.let { status ->
                         Surface(
                             shape = OmniShapeTokens.small,
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = when {
+                                isTesting -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                status.failed -> MaterialTheme.colorScheme.errorContainer
+                                else -> incomeColor().copy(alpha = 0.12f)
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                status,
+                                status.message,
                                 style = OmniTypographyTokens.caption,
                                 modifier = Modifier.padding(10.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = when {
+                                    isTesting -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    status.failed -> MaterialTheme.colorScheme.onErrorContainer
+                                    else -> incomeColor()
+                                },
                             )
                         }
                     }
@@ -306,17 +311,15 @@ internal fun WebDavConfigCard(
 @Composable
 internal fun CloudSnapshotRow(
     backup: RemoteBackupMeta,
+    shape: Shape,
     enabled: Boolean,
     onRestore: () -> Unit,
 ) {
     val systemColors = semanticBadgeColors(SemanticBadgeType.SYSTEM)
-    ElevatedCard(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = OmniShapeTokens.medium,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -350,7 +353,7 @@ internal fun CloudSnapshotRow(
                 enabled = enabled,
                 shape = OmniShapeTokens.button,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                modifier = Modifier.height(34.dp),
+                modifier = Modifier.height(48.dp),
             ) {
                 Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))

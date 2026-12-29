@@ -2,14 +2,6 @@
 
 package com.omniflow.android.ui
 
-import com.omniflow.core.domain.model.AccountAggregator
-import com.omniflow.android.ui.designsystem.components.OmniMetric
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,21 +15,30 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
+import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
+import com.omniflow.core.domain.model.AccountAggregator
 import com.omniflow.core.domain.model.Category
+import com.omniflow.core.domain.model.TransactionSearchQuery
 
 /**
  * 分类详情独立页：概览 + 二级分类列表 + 最近明细 + 查看全部。
@@ -46,29 +47,18 @@ import com.omniflow.core.domain.model.Category
 @Composable
 internal fun CategoryDetailScreen(
     categoryId: String,
-    state: EntityDetailUiState,
-    moreState: MoreUiState,
+    state: CategoryDetailUiState,
     onBack: () -> Unit,
-    onLoad: () -> Unit,
+    onLoad: (String?) -> Unit,
     onOpenTransaction: (String) -> Unit,
-    onSeeAll: () -> Unit,
+    onSeeAll: (TransactionSearchQuery) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(categoryId) { onLoad() }
-    val category = moreState.categories.firstOrNull { it.id == state.entityId }
-        ?: state.items.firstOrNull()?.let { sample ->
-            Category(
-                id = state.entityId,
-                ledgerId = sample.ledgerId,
-                parentId = null,
-                name = sample.primaryCategoryName,
-                iconKey = sample.categoryIconKey,
-                type = sample.type,
-            )
-        }
-    val subcategories = moreState.categories.filter { it.parentId == state.entityId }
-    var selectedChild by remember(state.entityId) { mutableStateOf<String?>(null) }
-    val recent = state.items.filter { selectedChild == null || it.categoryId == selectedChild }
+    var selectedChild by rememberSaveable(categoryId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(categoryId, selectedChild) { onLoad(selectedChild) }
+    val category = state.category
+    val subcategories = state.children
+    val recent = state.items
 
     OmniSubPageScaffold(
         title = category?.name ?: "分类详情",
@@ -155,10 +145,10 @@ internal fun CategoryDetailScreen(
                             item {
                                 RecentTransactions(recent, onOpenTransaction)
                             }
-                            if (state.count > recent.size) {
+                            if (state.count > recent.size && state.searchQuery != null) {
                                 item {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                        TextButton(onClick = onSeeAll) { Text("查看全部流水") }
+                                        TextButton(onClick = { onSeeAll(state.searchQuery) }) { Text("查看全部流水") }
                                     }
                                 }
                             }

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Wallet
@@ -62,7 +63,7 @@ enum class MorePage(val label: String, val icon: ImageVector) {
     CATEGORIES("分类管理", Icons.Default.Category),
     TAGS("标签管理", Icons.AutoMirrored.Filled.Label),
     REMINDERS("提醒", Icons.Default.Notifications),
-    BUDGETS("预算管理", Icons.Default.Savings),
+    BUDGETS("预算管理", Icons.Default.PieChart),
     ABOUT("关于", Icons.Default.Info),
 }
 
@@ -79,11 +80,11 @@ internal fun MoreScreen(
     onOpenLedger: (String) -> Unit,
     onOpenAccount: (String) -> Unit,
     onOpenCategory: (String) -> Unit,
+    modifier: Modifier = Modifier,
     accountViewModel: AccountViewModel = viewModel(factory = AccountViewModelFactory(viewModel.sharedApp)),
     ledgerViewModel: LedgerViewModel = viewModel(factory = LedgerViewModelFactory(viewModel.sharedApp)),
     reconciliationViewModel: ReconciliationViewModel = viewModel(factory = ReconciliationViewModelFactory(viewModel.sharedApp)),
     assetViewModel: AssetViewModel = viewModel(factory = AssetViewModelFactory(viewModel.sharedApp)),
-    modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
         when (page) {

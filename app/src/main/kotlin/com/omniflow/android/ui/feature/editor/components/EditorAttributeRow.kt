@@ -1,17 +1,6 @@
 package com.omniflow.android.ui.feature.editor.components
 
-import com.omniflow.android.ui.designsystem.components.OmniTimePickerDialog
-import com.omniflow.core.domain.model.AppTimeZone
-import kotlinx.datetime.toLocalDateTime
-import kotlinx.datetime.toInstant
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.Instant
-import com.omniflow.core.domain.model.hourMinuteText
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import com.omniflow.android.ui.TagPickerSheet
-import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -19,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.LocalOffer
@@ -35,11 +26,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.omniflow.android.ui.TagPickerSheet
 import com.omniflow.android.ui.TransactionEditorUiState
+import com.omniflow.android.ui.designsystem.components.OmniTimePickerDialog
+import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.feature.account.AccountIconBadge
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.core.domain.model.Account
+import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.TransactionType
+import com.omniflow.core.domain.model.hourMinuteText
+import kotlinx.datetime.Instant
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 
 @Composable
 fun EditorAttributeRow(
