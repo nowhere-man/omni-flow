@@ -1,5 +1,12 @@
 package com.omniflow.android.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -9,12 +16,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
@@ -22,27 +33,32 @@ import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.feature.account.AccountPickerSheet
 import com.omniflow.android.ui.feature.rule.RuleDraft
 import com.omniflow.android.ui.feature.rule.RuleEditSheet
+import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportGroupMode
 import com.omniflow.core.domain.model.ImportItemBucket
+import com.omniflow.core.domain.model.ImportItemGroup
 import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleConditionType
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.bucket
+import com.omniflow.core.domain.model.dateOrNull
 import com.omniflow.core.domain.model.groupsMatching
 import com.omniflow.core.domain.model.itemsIn
 import com.omniflow.core.domain.model.occurredDateBounds
 import com.omniflow.core.domain.model.supportsSourceGrouping
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
-/** 顶部筛选分桶；「待导入」与底部「入账 N 笔」口径完全一致。 */
+/** 顶部筛选分桶；「待导入」与底部「确认入账 N 笔」口径完全一致。 */
 enum class ImportFilter(val label: String) {
     IMPORTABLE("待导入"),
     PENDING("待分类"),
-    SKIPPED("已跳过"),
+    AI_SUGGESTED("AI 建议"),
     SUSPECTED("疑似重复"),
+    SKIPPED("已跳过"),
     NEUTRAL("不计收支"),
     EXISTING("已存在"),
     ;
@@ -50,8 +66,9 @@ enum class ImportFilter(val label: String) {
     fun matches(item: ImportPreviewItem): Boolean = when (this) {
         IMPORTABLE -> !item.isSkipped
         PENDING -> item.requiresTypeSelection || item.requiresCategorySelection
-        SKIPPED -> item.bucket() == ImportItemBucket.SKIPPED
+        AI_SUGGESTED -> !item.isSkipped && item.categoryOrigin == ImportCategoryOrigin.AI
         SUSPECTED -> item.bucket() == ImportItemBucket.SUSPECTED_DUPLICATE
+        SKIPPED -> item.bucket() == ImportItemBucket.SKIPPED
         NEUTRAL -> item.bucket() == ImportItemBucket.NEUTRAL
         EXISTING -> item.bucket() == ImportItemBucket.EXISTING
     }
@@ -70,6 +87,7 @@ private data class PickerTarget(
     val type: TransactionType,
     val expenseItemIds: Set<String>? = null,
     val incomeItemIds: Set<String>? = null,
+    val exitSelectionAfter: Boolean = false,
 ) {
     val isMixedDirection: Boolean
         get() = !expenseItemIds.isNullOrEmpty() && !incomeItemIds.isNullOrEmpty()
@@ -79,15 +97,28 @@ private data class AccountPickerTarget(
     val itemIds: Set<String>,
     val title: String,
     val currentAccountId: String?,
+    val exitSelectionAfter: Boolean = false,
 )
 
+private data class GroupActionTarget(
+    val group: ImportItemGroup,
+    val counterparty: String?,
+    val canCreateRule: Boolean,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ImportPreviewSection(
     preview: ImportPreviewState,
     state: MoreUiState,
     viewModel: OmniFlowViewModel,
+    selectionMode: Boolean = false,
+    onSelectionModeChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
     // 日期筛选只影响展示与入账口径：会话里始终存全量，改区间即时生效、无需重新解析。
     val dateFilter = state.importDateFilter
     val dateBounds = remember(preview) { preview.occurredDateBounds() }
@@ -98,13 +129,21 @@ internal fun ImportPreviewSection(
     val mode = if (sourceGrouping) state.importGroupMode else ImportGroupMode.DATE
     val collapsed = rememberSaveable(preview.sessionId, saver = collapsedKeysSaver) { mutableStateOf(emptySet<String>()) }
 
-    // 勾选/取消勾选当前筛选下的条目时临时固定在原地（置灰/恢复），避免条目突然消失导致误触；切换筛选 Tab 后自动清空。
+    // 编辑/跳过当前筛选下的条目时临时固定在原地（置灰或就地更新），避免列表跳动引发误触；切换筛选 Tab 后自动清空。
     var pinnedIds by remember(preview.sessionId, state.importFilter) { mutableStateOf(emptySet<String>()) }
+    var selectedIds by remember(preview.sessionId, state.importFilter) { mutableStateOf(emptySet<String>()) }
     var picker by remember { mutableStateOf<PickerTarget?>(null) }
     var accountPicker by remember { mutableStateOf<AccountPickerTarget?>(null) }
+    var groupActionTarget by remember { mutableStateOf<GroupActionTarget?>(null) }
     var detailItemId by remember { mutableStateOf<String?>(null) }
     var showDateSheet by remember { mutableStateOf(false) }
     var ruleDraft by remember { mutableStateOf<RuleDraft?>(null) }
+
+    LaunchedEffect(selectionMode) {
+        if (!selectionMode) {
+            selectedIds = emptySet()
+        }
+    }
 
     val filterCounts = remember(scoped) {
         ImportFilter.entries.associateWith { filter -> scoped.items.count { filter.matches(it) } }
@@ -119,12 +158,24 @@ internal fun ImportPreviewSection(
             .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
             .mapTo(mutableSetOf()) { it.id }
     }
+    val missingAccountIds = remember(scoped.items) {
+        scoped.items
+            .filter { it.requiresAccountSelection && it.duplicateStatus != ImportDuplicateStatus.CONFIRMED }
+            .mapTo(mutableSetOf()) { it.id }
+    }
+    val visibleEditableIds = remember(groups) {
+        groups.asSequence()
+            .flatMap { it.items.asSequence() }
+            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .mapTo(mutableSetOf()) { it.id }
+    }
     val accountSummary = remember(scoped.items, state.accounts) {
         val activeItems = scoped.items.filterNot { it.isSkipped }.ifEmpty { scoped.items }
         val accountIds = activeItems.mapNotNull { it.accountId }.distinct()
         when {
             state.accounts.isEmpty() -> Triple("未创建账户", true, null)
             accountIds.isEmpty() -> Triple("选择账户", true, null)
+            scoped.missingAccountCount > 0 -> Triple("含 ${scoped.missingAccountCount} 笔未设", true, null)
             accountIds.size == 1 -> {
                 val acc = state.accounts.firstOrNull { it.id == accountIds.single() }
                 Triple(acc?.name ?: "选择账户", acc == null, acc?.id)
@@ -134,214 +185,390 @@ internal fun ImportPreviewSection(
     }
     val canPickAccount = state.accounts.isNotEmpty() && editableScopedIds.isNotEmpty()
     val readOnly = state.importFilter == ImportFilter.EXISTING
+    val effectiveSelectionMode = selectionMode && !readOnly
     val allCollapsed = groups.isNotEmpty() && groups.all { it.key in collapsed.value }
 
-    fun toggleSkipped(itemIds: Set<String>, skipped: Boolean) {
-        if (state.importFilter in setOf(ImportFilter.IMPORTABLE, ImportFilter.PENDING, ImportFilter.SKIPPED)) {
+    fun pinIfVolatileFilter(itemIds: Set<String>) {
+        if (state.importFilter in setOf(
+                ImportFilter.IMPORTABLE,
+                ImportFilter.PENDING,
+                ImportFilter.AI_SUGGESTED,
+                ImportFilter.SKIPPED,
+            )
+        ) {
             pinnedIds = pinnedIds + itemIds
         }
+    }
+
+    fun toggleSkipped(itemIds: Set<String>, skipped: Boolean) {
+        pinIfVolatileFilter(itemIds)
         viewModel.setImportSkipped(itemIds, skipped)
     }
 
-    Column(modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
-        ) {
-            item(key = "summary") {
-                ImportSummaryCard(
-                    preview = scoped,
-                    accountLabel = accountSummary.first,
-                    accountMissing = accountSummary.second,
-                    canPickAccount = canPickAccount,
-                    dateFilter = dateFilter,
-                    isImporting = state.isImporting,
-                    onPickAccount = {
-                        accountPicker = AccountPickerTarget(
-                            itemIds = editableScopedIds,
-                            title = "批量设置导入账户（${editableScopedIds.size} 笔）",
-                            currentAccountId = accountSummary.third,
-                        )
-                    },
-                    onOpenDateFilter = { showDateSheet = true },
-                    onResuggest = viewModel::resuggestImport,
+    fun openBatchCategoryPicker(
+        items: List<ImportPreviewItem>,
+        title: String,
+        exitSelectionAfter: Boolean = false,
+    ) {
+        val editableItems = items.filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+        if (editableItems.isEmpty()) return
+        val itemIds = editableItems.mapTo(mutableSetOf()) { it.id }
+        val expenseIds = editableItems
+            .filter { it.type == TransactionType.EXPENSE || it.type == null }
+            .mapTo(mutableSetOf()) { it.id }
+        val incomeIds = editableItems
+            .filter { it.type == TransactionType.INCOME }
+            .mapTo(mutableSetOf()) { it.id }
+        val mixed = expenseIds.isNotEmpty() && incomeIds.isNotEmpty()
+        val defaultType = if (mixed) {
+            val hasPendingExpense = editableItems.any { !it.isSkipped && it.id in expenseIds && it.categoryId == null }
+            val hasPendingIncome = editableItems.any { !it.isSkipped && it.id in incomeIds && it.categoryId == null }
+            when {
+                hasPendingExpense -> TransactionType.EXPENSE
+                hasPendingIncome -> TransactionType.INCOME
+                else -> TransactionType.EXPENSE
+            }
+        } else {
+            editableItems.firstOrNull { !it.isSkipped }?.type
+                ?: editableItems.firstOrNull()?.type
+                ?: TransactionType.EXPENSE
+        }
+        picker = PickerTarget(
+            itemIds = itemIds,
+            title = title,
+            type = defaultType,
+            expenseItemIds = expenseIds.takeIf { mixed },
+            incomeItemIds = incomeIds.takeIf { mixed },
+            exitSelectionAfter = exitSelectionAfter,
+        )
+    }
+
+    fun openRuleDraftForGroup(group: ImportItemGroup, counterparty: String?) {
+        val keyword = counterparty ?: group.label
+        val allSkipped = group.items.all(ImportPreviewItem::isSkipped)
+        val singleCategory = group.items
+            .filterNot(ImportPreviewItem::isSkipped)
+            .mapNotNull(ImportPreviewItem::categoryId)
+            .distinct()
+            .singleOrNull()
+        val actionType = if (allSkipped) {
+            RuleActionType.EXCLUDE
+        } else {
+            RuleActionType.SET_CATEGORY
+        }
+        ruleDraft = RuleDraft(
+            name = (if (allSkipped) "排除 $keyword" else "$keyword 自动归类").take(24),
+            conditionType = if (counterparty != null) {
+                RuleConditionType.COUNTERPARTY_CONTAINS
+            } else {
+                RuleConditionType.NOTE_CONTAINS
+            },
+            conditionValue = keyword,
+            actionType = actionType,
+            actionValue = if (actionType == RuleActionType.SET_CATEGORY) {
+                singleCategory.orEmpty()
+            } else {
+                ""
+            },
+        )
+    }
+
+    fun jumpToFilter(targetFilter: ImportFilter) {
+        if (selectionMode) onSelectionModeChange(false)
+        collapsed.value = emptySet()
+        viewModel.setImportFilter(targetFilter)
+        scope.launch {
+            listState.animateScrollToItem(index = 1)
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 预览页内重新运行 AI 分类时，顶部置顶实时进度条，绝不被滚出屏幕
+            AnimatedVisibility(
+                visible = state.isResuggestingAi,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                ImportAiResuggestBanner(
+                    modifier = Modifier.padding(
+                        horizontal = OmniSpacingTokens.pageHorizontal,
+                        vertical = 6.dp,
+                    ),
                 )
             }
 
-            item(key = "filters") {
-                ImportFilterBar(
-                    selected = state.importFilter,
-                    counts = filterCounts,
-                    onSelect = viewModel::setImportFilter,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-            }
-
-            item(key = "toolbar") {
-                ImportGroupToolbar(
-                    mode = mode,
-                    sourceGroupingAvailable = sourceGrouping,
-                    allCollapsed = allCollapsed,
-                    hasGroups = groups.isNotEmpty(),
-                    onMode = viewModel::setImportGroupMode,
-                    onToggleCollapseAll = {
-                        collapsed.value = if (allCollapsed) {
-                            emptySet()
-                        } else {
-                            groups.mapTo(mutableSetOf()) { it.key }
-                        }
-                    },
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-
-            if (groups.isEmpty()) {
-                item(key = "empty") {
-                    OmniEmptyState(
-                        message = emptyMessage(state.importFilter),
-                        modifier = Modifier.padding(top = 24.dp),
-                    )
-                }
-            }
-
-            groups.forEach { group ->
-                val isCollapsed = group.key in collapsed.value
-                val groupItemIds = group.items.mapTo(mutableSetOf()) { it.id }
-                val groupCounterparty = group.items
-                    .mapNotNull { it.raw.counterparty?.trim()?.takeIf(String::isNotEmpty) }
-                    .distinct()
-                    .singleOrNull()
-                val canCreateRule = !readOnly && (groupCounterparty != null || mode == ImportGroupMode.SOURCE)
-
-                item(key = "spacer-${group.key}") {
-                    Spacer(Modifier.height(12.dp))
-                }
-
-                item(key = "header-${group.key}") {
-                    ImportGroupHeader(
-                        group = group,
-                        mode = mode,
-                        categories = state.categories,
-                        collapsed = isCollapsed,
-                        readOnly = readOnly,
-                        canCreateRule = canCreateRule,
-                        canPickAccount = state.accounts.isNotEmpty(),
-                        onToggleCollapse = {
-                            collapsed.value = if (isCollapsed) {
-                                collapsed.value - group.key
-                            } else {
-                                collapsed.value + group.key
-                            }
-                        },
-                        onToggleGroupInclude = { include ->
-                            toggleSkipped(groupItemIds, skipped = !include)
-                        },
-                        onPickCategory = {
-                            val expenseIds = group.items
-                                .filter { it.type == TransactionType.EXPENSE || it.type == null }
-                                .mapTo(mutableSetOf()) { it.id }
-                            val incomeIds = group.items
-                                .filter { it.type == TransactionType.INCOME }
-                                .mapTo(mutableSetOf()) { it.id }
-                            val mixed = expenseIds.isNotEmpty() && incomeIds.isNotEmpty()
-                            val defaultType = if (mixed) {
-                                val hasPendingExpense = group.items.any {
-                                    !it.isSkipped && it.id in expenseIds && it.categoryId == null
-                                }
-                                val hasPendingIncome = group.items.any {
-                                    !it.isSkipped && it.id in incomeIds && it.categoryId == null
-                                }
-                                when {
-                                    hasPendingExpense -> TransactionType.EXPENSE
-                                    hasPendingIncome -> TransactionType.INCOME
-                                    else -> TransactionType.EXPENSE
-                                }
-                            } else {
-                                group.items.firstOrNull { !it.isSkipped }?.type
-                                    ?: group.items.firstOrNull()?.type
-                                    ?: TransactionType.EXPENSE
-                            }
-                            picker = PickerTarget(
-                                itemIds = groupItemIds,
-                                title = "整组「${group.label}」",
-                                type = defaultType,
-                                expenseItemIds = expenseIds.takeIf { mixed },
-                                incomeItemIds = incomeIds.takeIf { mixed },
-                            )
-                        },
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
+            ) {
+                item(key = "summary") {
+                    ImportSummaryCard(
+                        preview = scoped,
+                        accountLabel = accountSummary.first,
+                        accountMissing = accountSummary.second,
+                        canPickAccount = canPickAccount,
+                        dateFilter = dateFilter,
+                        isBusy = state.isImporting || state.isResuggestingAi,
                         onPickAccount = {
-                            val currentAccId = group.items.mapNotNull { it.accountId }.distinct().singleOrNull()
                             accountPicker = AccountPickerTarget(
-                                itemIds = groupItemIds,
-                                title = "整组「${group.label}」改账户",
-                                currentAccountId = currentAccId,
+                                itemIds = editableScopedIds,
+                                title = "批量设置入账账户（${editableScopedIds.size} 笔）",
+                                currentAccountId = accountSummary.third,
                             )
                         },
-                        onCreateRule = {
-                            val keyword = groupCounterparty ?: group.label
-                            val allSkipped = group.items.all(ImportPreviewItem::isSkipped)
-                            val singleCategory = group.items
-                                .filterNot(ImportPreviewItem::isSkipped)
-                                .mapNotNull(ImportPreviewItem::categoryId)
-                                .distinct()
-                                .singleOrNull()
-                            val actionType = if (allSkipped) {
-                                RuleActionType.EXCLUDE
-                            } else {
-                                RuleActionType.SET_CATEGORY
+                        onOpenDateFilter = { showDateSheet = true },
+                        onReviewAi = { jumpToFilter(ImportFilter.AI_SUGGESTED) },
+                        onResuggest = viewModel::resuggestImport,
+                    )
+                }
+
+                stickyHeader(key = "sticky-controls") {
+                    ImportStickyControlBar(
+                        selected = state.importFilter,
+                        counts = filterCounts,
+                        mode = mode,
+                        sourceGroupingAvailable = sourceGrouping,
+                        allCollapsed = allCollapsed,
+                        hasGroups = groups.isNotEmpty(),
+                        groupCount = groups.size,
+                        onSelectFilter = { filter ->
+                            if (selectionMode && filter == ImportFilter.EXISTING) {
+                                onSelectionModeChange(false)
                             }
-                            ruleDraft = RuleDraft(
-                                name = (if (allSkipped) "排除 $keyword" else "$keyword 自动归类").take(24),
-                                conditionType = if (groupCounterparty != null) {
-                                    RuleConditionType.COUNTERPARTY_CONTAINS
-                                } else {
-                                    RuleConditionType.NOTE_CONTAINS
-                                },
-                                conditionValue = keyword,
-                                actionType = actionType,
-                                actionValue = if (actionType == RuleActionType.SET_CATEGORY) {
-                                    singleCategory.orEmpty()
-                                } else {
-                                    ""
-                                },
-                            )
+                            viewModel.setImportFilter(filter)
+                        },
+                        onMode = viewModel::setImportGroupMode,
+                        onToggleCollapseAll = {
+                            collapsed.value = if (allCollapsed) {
+                                emptySet()
+                            } else {
+                                groups.mapTo(mutableSetOf()) { it.key }
+                            }
                         },
                     )
                 }
 
-                if (!isCollapsed) {
-                    itemsIndexed(group.items, key = { _, item -> item.id }) { index, item ->
-                        ImportPreviewItemRow(
-                            item = item,
+                if (groups.isEmpty()) {
+                    item(key = "empty") {
+                        OmniEmptyState(
+                            message = emptyMessage(state.importFilter),
+                            modifier = Modifier.padding(top = 24.dp),
+                        )
+                    }
+                }
+
+                groups.forEach { group ->
+                    val isCollapsed = group.key in collapsed.value
+                    val groupItemIds = group.items.mapTo(mutableSetOf()) { it.id }
+                    val groupEditableIds = group.items
+                        .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+                        .mapTo(mutableSetOf()) { it.id }
+                    val groupCounterparty = group.items
+                        .mapNotNull { it.raw.counterparty?.trim()?.takeIf(String::isNotEmpty) }
+                        .distinct()
+                        .singleOrNull()
+                    val canCreateRule = !readOnly && (groupCounterparty != null || mode == ImportGroupMode.SOURCE)
+
+                    item(key = "spacer-${group.key}") {
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    item(key = "header-${group.key}") {
+                        val selectedInGroup = if (effectiveSelectionMode) {
+                            groupEditableIds.count { it in selectedIds }
+                        } else {
+                            0
+                        }
+                        ImportGroupHeader(
+                            group = group,
+                            mode = mode,
                             categories = state.categories,
-                            isLastInGroup = index == group.items.lastIndex,
+                            collapsed = isCollapsed,
                             readOnly = readOnly,
+                            selectionMode = effectiveSelectionMode,
+                            selectedCountInGroup = selectedInGroup,
+                            selectableCountInGroup = groupEditableIds.size,
+                            onToggleCollapse = {
+                                collapsed.value = if (isCollapsed) {
+                                    collapsed.value - group.key
+                                } else {
+                                    collapsed.value + group.key
+                                }
+                            },
+                            onToggleGroupSelect = {
+                                selectedIds = if (selectedInGroup == groupEditableIds.size) {
+                                    selectedIds - groupEditableIds
+                                } else {
+                                    selectedIds + groupEditableIds
+                                }
+                            },
                             onPickCategory = {
-                                picker = PickerTarget(
-                                    itemIds = setOf(item.id),
-                                    title = item.raw.counterparty ?: item.note ?: "这一笔",
-                                    type = item.type ?: TransactionType.EXPENSE,
+                                openBatchCategoryPicker(
+                                    items = group.items,
+                                    title = "整组「${group.label}」",
                                 )
                             },
-                            onOpenDetail = { detailItemId = item.id },
-                            onToggleInclude = { include ->
-                                toggleSkipped(setOf(item.id), skipped = !include)
+                            onOpenGroupActions = {
+                                groupActionTarget = GroupActionTarget(
+                                    group = group,
+                                    counterparty = groupCounterparty,
+                                    canCreateRule = canCreateRule,
+                                )
                             },
-                            modifier = Modifier.padding(top = OmniSpacingTokens.intraGroupSpacing),
                         )
+                    }
+
+                    if (!isCollapsed) {
+                        itemsIndexed(group.items, key = { _, item -> item.id }) { index, item ->
+                            val isItemEditable = !readOnly && item.duplicateStatus != ImportDuplicateStatus.CONFIRMED
+                            ImportPreviewItemRow(
+                                item = item,
+                                categories = state.categories,
+                                isLastInGroup = index == group.items.lastIndex,
+                                readOnly = !isItemEditable,
+                                selectionMode = effectiveSelectionMode,
+                                isSelected = item.id in selectedIds,
+                                onToggleSelect = {
+                                    if (isItemEditable) {
+                                        selectedIds = if (item.id in selectedIds) {
+                                            selectedIds - item.id
+                                        } else {
+                                            selectedIds + item.id
+                                        }
+                                    }
+                                },
+                                onStartSelection = {
+                                    if (isItemEditable) {
+                                        onSelectionModeChange(true)
+                                        selectedIds = selectedIds + item.id
+                                    }
+                                },
+                                onPickCategory = {
+                                    picker = PickerTarget(
+                                        itemIds = setOf(item.id),
+                                        title = item.raw.counterparty ?: item.note ?: "这一笔",
+                                        type = item.type ?: TransactionType.EXPENSE,
+                                    )
+                                },
+                                onOpenDetail = { detailItemId = item.id },
+                                onToggleInclude = { include ->
+                                    toggleSkipped(setOf(item.id), skipped = !include)
+                                },
+                                modifier = Modifier.padding(top = OmniSpacingTokens.intraGroupSpacing),
+                            )
+                        }
                     }
                 }
             }
         }
 
-        ImportActionBar(
+        // 底部 M3 Expressive 悬浮操作底座（普通状态感知 CTA / 多选批量工具条）
+        val selectedItems = remember(scoped.items, selectedIds) {
+            if (selectedIds.isEmpty()) emptyList() else scoped.items.filter { it.id in selectedIds }
+        }
+        ImportFloatingDock(
             preview = scoped,
             state = state,
-            onJumpToPending = { viewModel.setImportFilter(ImportFilter.PENDING) },
-            onCancel = viewModel::cancelImport,
+            selectionMode = effectiveSelectionMode,
+            selectedCount = selectedIds.size,
+            allVisibleSelected = visibleEditableIds.isNotEmpty() && visibleEditableIds.all { it in selectedIds },
+            allSelectedSkipped = selectedItems.isNotEmpty() && selectedItems.all(ImportPreviewItem::isSkipped),
+            canPickAccount = canPickAccount,
+            onToggleSelectAllVisible = {
+                selectedIds = if (visibleEditableIds.all { it in selectedIds }) {
+                    emptySet()
+                } else {
+                    visibleEditableIds
+                }
+            },
+            onExitSelection = { onSelectionModeChange(false) },
+            onBatchCategory = {
+                openBatchCategoryPicker(
+                    items = selectedItems,
+                    title = "批量设置分类（${selectedItems.size} 笔）",
+                    exitSelectionAfter = true,
+                )
+            },
+            onBatchAccount = {
+                if (selectedIds.isNotEmpty()) {
+                    val currentAccId = selectedItems.mapNotNull { it.accountId }.distinct().singleOrNull()
+                    accountPicker = AccountPickerTarget(
+                        itemIds = selectedIds,
+                        title = "批量改账户（${selectedIds.size} 笔）",
+                        currentAccountId = currentAccId,
+                        exitSelectionAfter = true,
+                    )
+                }
+            },
+            onBatchToggleSkip = {
+                if (selectedIds.isNotEmpty()) {
+                    val shouldRestore = selectedItems.all(ImportPreviewItem::isSkipped)
+                    toggleSkipped(selectedIds, skipped = !shouldRestore)
+                    onSelectionModeChange(false)
+                }
+            },
+            onFixMissingAccount = {
+                val targetIds = missingAccountIds.ifEmpty { editableScopedIds }
+                if (targetIds.isNotEmpty()) {
+                    accountPicker = AccountPickerTarget(
+                        itemIds = targetIds,
+                        title = "为 ${targetIds.size} 笔明细选择入账账户",
+                        currentAccountId = null,
+                    )
+                }
+            },
+            onJumpToPending = { jumpToFilter(ImportFilter.PENDING) },
+            onJumpToSkipped = { jumpToFilter(ImportFilter.SKIPPED) },
             onCommit = viewModel::commitImport,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    groupActionTarget?.let { target ->
+        val groupItemIds = target.group.items
+            .filterNot { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED }
+            .mapTo(mutableSetOf()) { it.id }
+        val groupLabel = if (mode == ImportGroupMode.DATE) {
+            target.group.dateOrNull()?.displayName() ?: target.group.label
+        } else {
+            target.group.label
+        }
+        ImportGroupActionSheet(
+            group = target.group,
+            displayLabel = groupLabel,
+            categories = state.categories,
+            canPickAccount = state.accounts.isNotEmpty() && groupItemIds.isNotEmpty(),
+            canCreateRule = target.canCreateRule,
+            ruleKeywordPreview = target.counterparty ?: target.group.label,
+            onDismiss = { groupActionTarget = null },
+            onPickCategory = {
+                groupActionTarget = null
+                openBatchCategoryPicker(
+                    items = target.group.items,
+                    title = "整组「$groupLabel」",
+                )
+            },
+            onPickAccount = {
+                groupActionTarget = null
+                val currentAccId = target.group.items.mapNotNull { it.accountId }.distinct().singleOrNull()
+                accountPicker = AccountPickerTarget(
+                    itemIds = groupItemIds,
+                    title = "整组「$groupLabel」改账户",
+                    currentAccountId = currentAccId,
+                )
+            },
+            onToggleGroupInclude = { include ->
+                groupActionTarget = null
+                toggleSkipped(groupItemIds, skipped = !include)
+            },
+            onCreateRule = {
+                groupActionTarget = null
+                openRuleDraftForGroup(target.group, target.counterparty)
+            },
         )
     }
 
@@ -372,7 +599,11 @@ internal fun ImportPreviewSection(
                     target.itemIds
                 }
                 if (targetIds.isNotEmpty()) {
+                    pinIfVolatileFilter(targetIds)
                     viewModel.setImportCategory(targetIds, categoryId, type)
+                }
+                if (target.exitSelectionAfter) {
+                    onSelectionModeChange(false)
                 }
                 picker = null
             },
@@ -387,6 +618,9 @@ internal fun ImportPreviewSection(
             onDismiss = { accountPicker = null },
             onSelectAccount = { account ->
                 viewModel.setImportAccount(target.itemIds, account.id)
+                if (target.exitSelectionAfter) {
+                    onSelectionModeChange(false)
+                }
                 accountPicker = null
             },
         )
@@ -401,10 +635,8 @@ internal fun ImportPreviewSection(
                 accounts = state.accounts,
                 onDismiss = { detailItemId = null },
                 onSave = { type, categoryId, accountId, note, isExcluded, isSkipped ->
-                    if (isSkipped != currentItem.isSkipped &&
-                        state.importFilter in setOf(ImportFilter.IMPORTABLE, ImportFilter.PENDING, ImportFilter.SKIPPED)
-                    ) {
-                        pinnedIds = pinnedIds + currentItem.id
+                    if (isSkipped != currentItem.isSkipped || categoryId != currentItem.categoryId) {
+                        pinIfVolatileFilter(setOf(currentItem.id))
                     }
                     viewModel.editImportItem(
                         itemId = currentItem.id,

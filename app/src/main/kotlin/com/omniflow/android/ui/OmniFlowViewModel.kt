@@ -154,6 +154,7 @@ data class MoreUiState(
     val importMessage: String? = null,
     val exportPreview: CsvExportResult? = null,
     val isImporting: Boolean = false,
+    val isResuggestingAi: Boolean = false,
     val isExporting: Boolean = false,
     val isLoadingBackups: Boolean = false,
     val error: String? = null,
@@ -1066,13 +1067,19 @@ class OmniFlowViewModel(
     fun resuggestImport() {
         val state = _moreUiState.value
         val preview = state.importPreview ?: return
-        if (state.isImporting) return
-        _moreUiState.value = state.copy(isImporting = true)
+        if (state.isImporting || state.isResuggestingAi) return
+        _moreUiState.value = state.copy(isResuggestingAi = true, error = null)
         importJob = viewModelScope.launch {
             sharedApp.imports.resuggest(preview.sessionId).onSuccess { updated ->
-                _moreUiState.value = _moreUiState.value.copy(importPreview = updated, isImporting = false)
+                _moreUiState.value = _moreUiState.value.copy(
+                    importPreview = updated,
+                    isResuggestingAi = false,
+                )
             }.onFailure { error ->
-                _moreUiState.value = _moreUiState.value.copy(isImporting = false, error = error.message)
+                _moreUiState.value = _moreUiState.value.copy(
+                    isResuggestingAi = false,
+                    error = error.message,
+                )
             }
         }
     }
@@ -1111,6 +1118,7 @@ class OmniFlowViewModel(
             importQueueRemaining = 0,
             importMessage = null,
             isImporting = false,
+            isResuggestingAi = false,
             error = null,
         )
         if (preview != null) {

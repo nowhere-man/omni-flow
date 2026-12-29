@@ -1,6 +1,25 @@
 package com.omniflow.android.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -19,62 +39,77 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.omniflow.android.ui.designsystem.components.OmniBarSegment
+import com.omniflow.android.ui.designsystem.components.OmniProgressRing
+import com.omniflow.android.ui.designsystem.components.OmniSegmentBar
+import com.omniflow.android.ui.designsystem.tokens.LocalOmniHapticEnabled
+import com.omniflow.android.ui.designsystem.tokens.OmniColorTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniTypographyTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.listItemContainerColor
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
+import com.omniflow.android.ui.designsystem.tokens.warningColor
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportDuplicateStatus
@@ -86,11 +121,115 @@ import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.dateOrNull
 import com.omniflow.core.domain.model.hourMinuteText
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 /**
- * 顶部 M3 Expressive 汇总卡片：
- * 三列等宽核心指标（待入账笔数 / 总支出 / 总收入）+ 账户/日期筛选紧凑信息条 + AI 提示条。
+ * 柔和琥珀警告色对（用于「待分类」「缺账户」「疑似重复」），与「总支出」的珊瑚红彻底区隔。
+ */
+internal data class WarningSurfaceColors(
+    val container: Color,
+    val content: Color,
+)
+
+@Composable
+internal fun warningSurfaceColors(): WarningSurfaceColors {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return if (isDark) {
+        WarningSurfaceColors(
+            container = Color(0xFF423214),
+            content = OmniColorTokens.WarningDark,
+        )
+    } else {
+        WarningSurfaceColors(
+            container = Color(0xFFFEF3D6),
+            content = OmniColorTokens.WarningLight,
+        )
+    }
+}
+
+/**
+ * 预览页内重新运行 AI 分类时的置顶 M3 Expressive 实时进度条。
+ */
+@Composable
+internal fun ImportAiResuggestBanner(
+    modifier: Modifier = Modifier,
+) {
+    val aiBadge = semanticBadgeColors(SemanticBadgeType.AI)
+    var elapsedSeconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000L)
+            elapsedSeconds++
+        }
+    }
+    val pulse = rememberInfiniteTransition(label = "ai-resuggest-pulse")
+    val iconScale by pulse.animateFloat(
+        initialValue = 0.9f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ai-icon-scale",
+    )
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = OmniShapeTokens.medium,
+        color = aiBadge.container.copy(alpha = 0.72f),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = aiBadge.content,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .scale(iconScale),
+                )
+                Text(
+                    text = if (elapsedSeconds > 0) {
+                        "AI 正在重新分析并推荐分类… ${elapsedSeconds}s"
+                    } else {
+                        "AI 正在重新分析并推荐分类…"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = aiBadge.content,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(CircleShape),
+                color = aiBadge.content,
+                trackColor = aiBadge.content.copy(alpha = 0.16f),
+                strokeCap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/**
+ * 顶部 M3 Expressive Hero 准备度总览卡片：
+ * - 上层：大号表现力待入账计数 + 收支等宽汇总 + 环形准备度仪表 + 收支构成条；
+ * - 中层：双 52dp 大触控 Tonal 配置块（入账账户 / 日期范围），去分割线；
+ * - 下层：可点击 AI 建议抽查横幅或失败重试条。
  */
 @Composable
 internal fun ImportSummaryCard(
@@ -99,12 +238,29 @@ internal fun ImportSummaryCard(
     accountMissing: Boolean,
     canPickAccount: Boolean,
     dateFilter: ImportDateFilterState?,
-    isImporting: Boolean,
+    isBusy: Boolean,
     onPickAccount: () -> Unit,
     onOpenDateFilter: () -> Unit,
+    onReviewAi: () -> Unit,
     onResuggest: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val warningColors = warningSurfaceColors()
+    val readinessProgress = if (preview.importableCount == 0) {
+        0f
+    } else {
+        preview.readyCount.toFloat() / preview.importableCount.toFloat()
+    }
+    val allReady = preview.isReadyToCommit && preview.importableCount > 0
+    val ringColor by animateColorAsState(
+        targetValue = when {
+            allReady -> incomeColor()
+            preview.pendingCount > 0 || preview.missingAccountCount > 0 -> warningColor()
+            else -> MaterialTheme.colorScheme.primary
+        },
+        label = "import-readiness-ring-color",
+    )
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -114,96 +270,136 @@ internal fun ImportSummaryCard(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 三列等宽汇总数字，采用 tnum 等宽自适应字号，防止大额互相挤压遮挡
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ImportMetricColumn(
-                    label = "待入账",
-                    value = "${preview.importableCount} 笔",
-                    valueColor = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(0.85f),
-                )
-                ImportMetricColumn(
-                    label = "总支出",
-                    value = preview.expenseTotal.asRmb(),
-                    valueColor = expenseColor(),
-                    modifier = Modifier.weight(1.1f),
-                )
-                ImportMetricColumn(
-                    label = "总收入",
-                    value = preview.incomeTotal.asRmb(),
-                    valueColor = incomeColor(),
-                    modifier = Modifier.weight(1.05f),
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-
-            // 账户选择胶囊 + 日期筛选触发胶囊
+            // 第一层：Hero 计数 + 收支汇总 + 准备度圆环
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    onClick = onPickAccount,
-                    enabled = canPickAccount,
-                    shape = OmniShapeTokens.button,
-                    color = if (accountMissing) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier.weight(1f, fill = false),
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountBalanceWallet,
-                            contentDescription = "切换账户",
-                            modifier = Modifier.size(14.dp),
-                            tint = if (accountMissing) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
+                        Text(
+                            text = "${preview.importableCount}",
+                            style = OmniTypographyTokens.amountHero,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
                         )
                         Text(
-                            text = accountLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            text = "笔待入账",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Medium,
-                            color = if (accountMissing) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            color = mutedContent(),
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
-                        if (canPickAccount) {
-                            Icon(
-                                imageVector = Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = if (accountMissing) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val expenseText = preview.expenseTotal.asRmb()
+                        val incomeText = preview.incomeTotal.asRmb()
+                        val compactFont = (expenseText.length + incomeText.length) > 18
+                        SummaryFlowStat(
+                            prefix = "支",
+                            value = expenseText,
+                            color = expenseColor(),
+                            compact = compactFont,
+                        )
+                        SummaryFlowStat(
+                            prefix = "收",
+                            value = incomeText,
+                            color = incomeColor(),
+                            compact = compactFont,
+                        )
                     }
                 }
 
-                Spacer(Modifier.weight(1f))
+                OmniProgressRing(
+                    progress = readinessProgress,
+                    color = ringColor,
+                    strokeWidth = 5.dp,
+                    size = 54.dp,
+                ) {
+                    if (allReady) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "全部就绪",
+                            tint = incomeColor(),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    } else {
+                        Text(
+                            text = if (preview.importableCount == 0) {
+                                "0%"
+                            } else {
+                                "${(readinessProgress * 100).toInt()}%"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                            ),
+                            color = if (preview.pendingCount > 0 || preview.missingAccountCount > 0) {
+                                warningColor()
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            // 收支比例构成条（有金额时展示）
+            if (preview.expenseTotal.minor > 0L || preview.incomeTotal.minor > 0L) {
+                OmniSegmentBar(
+                    segments = listOf(
+                        OmniBarSegment(
+                            key = "expense",
+                            weight = preview.expenseTotal.minor.toFloat(),
+                            color = expenseColor(),
+                        ),
+                        OmniBarSegment(
+                            key = "income",
+                            weight = preview.incomeTotal.minor.toFloat(),
+                            color = incomeColor(),
+                        ),
+                    ),
+                    height = 6.dp,
+                    gap = 3.dp,
+                )
+            }
+
+            // 第二层：双 52dp 大触控 Tonal 配置块（入账账户 + 日期范围）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SummaryConfigTile(
+                    icon = Icons.Default.AccountBalanceWallet,
+                    caption = "入账账户",
+                    value = accountLabel,
+                    containerColor = if (accountMissing) {
+                        warningColors.container
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    iconTint = if (accountMissing) warningColors.content else MaterialTheme.colorScheme.primary,
+                    valueColor = if (accountMissing) warningColors.content else MaterialTheme.colorScheme.onSurface,
+                    enabled = canPickAccount,
+                    showChevron = canPickAccount,
+                    onClick = onPickAccount,
+                    modifier = Modifier.weight(1f),
+                )
 
                 dateFilter?.let { filter ->
                     val label = if (filter.enabled) {
@@ -211,81 +407,84 @@ internal fun ImportSummaryCard(
                     } else {
                         "全部日期"
                     }
-                    Surface(
-                        onClick = onOpenDateFilter,
-                        shape = OmniShapeTokens.button,
-                        color = if (filter.enabled) {
+                    SummaryConfigTile(
+                        icon = Icons.Default.DateRange,
+                        caption = "日期范围",
+                        value = label,
+                        containerColor = if (filter.enabled) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerHigh
                         },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.DateRange,
-                                contentDescription = "按日期筛选",
-                                modifier = Modifier.size(14.dp),
-                                tint = if (filter.enabled) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = if (filter.enabled) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                            )
-                        }
-                    }
+                        iconTint = if (filter.enabled) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        valueColor = if (filter.enabled) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        enabled = true,
+                        showChevron = true,
+                        onClick = onOpenDateFilter,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            // AI 建议提示或失败重试条（仅在存在时展示，不占多余空行）
+            // 第三层：可点击 AI 建议抽查横幅 / 失败重试条
             if (preview.aiSuggestedCount > 0 || preview.suggestionError != null) {
                 val isError = preview.suggestionError != null
                 val aiBadge = semanticBadgeColors(SemanticBadgeType.AI)
                 Surface(
-                    shape = OmniShapeTokens.mediumSmall,
+                    onClick = { if (!isError) onReviewAi() },
+                    enabled = !isError,
+                    shape = OmniShapeTokens.medium,
                     color = if (isError) {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
                     } else {
-                        aiBadge.container.copy(alpha = 0.45f)
+                        aiBadge.container.copy(alpha = 0.55f)
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Icon(
+                            imageVector = if (isError) Icons.Default.ErrorOutline else Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (isError) MaterialTheme.colorScheme.onErrorContainer else aiBadge.content,
+                            modifier = Modifier.size(18.dp),
+                        )
                         Text(
                             text = preview.suggestionError
-                                ?: "AI 已建议 ${preview.aiSuggestedCount} 笔分类，入账前请抽查确认",
-                            style = OmniText.caption,
+                                ?: "AI 已建议 ${preview.aiSuggestedCount} 笔分类，点击抽查确认",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
                             color = if (isError) MaterialTheme.colorScheme.onErrorContainer else aiBadge.content,
                             modifier = Modifier.weight(1f),
                         )
                         if (isError) {
-                            TextButton(
+                            FilledTonalButton(
                                 onClick = onResuggest,
-                                enabled = !isImporting,
+                                enabled = !isBusy,
                                 shape = OmniShapeTokens.button,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                modifier = Modifier.height(28.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp),
                             ) {
                                 Text("重试", style = MaterialTheme.typography.labelMedium)
                             }
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = "抽查 AI 建议",
+                                tint = aiBadge.content,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
@@ -295,47 +494,150 @@ internal fun ImportSummaryCard(
 }
 
 @Composable
-private fun ImportMetricColumn(
-    label: String,
+private fun SummaryFlowStat(
+    prefix: String,
     value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
+    color: Color,
+    compact: Boolean,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = label,
+            text = prefix,
             style = OmniText.caption,
             color = mutedContent(),
-            maxLines = 1,
         )
         Text(
             text = value,
-            style = adaptiveSummaryAmountStyle(value.length),
-            color = valueColor,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = if (compact) 12.5.sp else 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+            ),
+            color = color,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun adaptiveSummaryAmountStyle(length: Int): TextStyle = MaterialTheme.typography.titleMedium.copy(
-    fontWeight = FontWeight.Bold,
-    fontSize = when {
-        length <= 8 -> 17.sp
-        length <= 10 -> 15.sp
-        length <= 12 -> 13.5.sp
-        else -> 12.sp
-    },
-    lineHeight = 22.sp,
-    fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
-)
+private fun SummaryConfigTile(
+    icon: ImageVector,
+    caption: String,
+    value: String,
+    containerColor: Color,
+    iconTint: Color,
+    valueColor: Color,
+    enabled: Boolean,
+    showChevron: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = OmniShapeTokens.medium,
+        color = containerColor,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = caption,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = valueColor.copy(alpha = 0.72f),
+                    maxLines = 1,
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (showChevron) {
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = valueColor.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
 
 /**
- * 单行横向滚动筛选栏：清晰展示各分桶实时计数，告别多行堆叠占屏。
+ * 吸顶控制区（stickyHeader）：
+ * - 上行：M3 Expressive 全圆角胶囊筛选分桶（滚动列表时随时可切「待分类」「AI 建议」等）；
+ * - 下行：M3E 连通式胶囊分组切换 + 独立 40dp 圆形展开/收起图标钮。
+ */
+@Composable
+internal fun ImportStickyControlBar(
+    selected: ImportFilter,
+    counts: Map<ImportFilter, Int>,
+    mode: ImportGroupMode,
+    sourceGroupingAvailable: Boolean,
+    allCollapsed: Boolean,
+    hasGroups: Boolean,
+    groupCount: Int,
+    onSelectFilter: (ImportFilter) -> Unit,
+    onMode: (ImportGroupMode) -> Unit,
+    onToggleCollapseAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ImportFilterBar(
+                selected = selected,
+                counts = counts,
+                onSelect = onSelectFilter,
+            )
+
+            ImportGroupToolbar(
+                mode = mode,
+                sourceGroupingAvailable = sourceGroupingAvailable,
+                allCollapsed = allCollapsed,
+                hasGroups = hasGroups,
+                groupCount = groupCount,
+                onMode = onMode,
+                onToggleCollapseAll = onToggleCollapseAll,
+            )
+        }
+    }
+}
+
+/**
+ * 单行横向滚动 M3E 胶囊筛选栏：统一全 App 胶囊美学，待处理项使用柔和琥珀语义色高亮。
  */
 @Composable
 internal fun ImportFilterBar(
@@ -350,6 +652,9 @@ internal fun ImportFilterBar(
             filter == ImportFilter.IMPORTABLE || filter == selected || count > 0
         }
     }
+    val warningColors = warningSurfaceColors()
+    val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
+
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = OmniSpacingTokens.pageHorizontal),
@@ -357,31 +662,76 @@ internal fun ImportFilterBar(
     ) {
         items(visibleFilters, key = { it.name }) { filter ->
             val count = counts[filter] ?: 0
-            val isPendingAlert = filter == ImportFilter.PENDING && count > 0
-            FilterChip(
-                selected = selected == filter,
+            val isSelected = selected == filter
+            val isWarningPill = (filter == ImportFilter.PENDING || filter == ImportFilter.SUSPECTED) && count > 0
+            val isAiPill = filter == ImportFilter.AI_SUGGESTED && count > 0
+
+            val targetContainer = when {
+                isSelected && isWarningPill -> warningColors.content
+                isSelected -> MaterialTheme.colorScheme.primary
+                isWarningPill -> warningColors.container
+                isAiPill -> aiColors.container.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            val targetContent = when {
+                isSelected && isWarningPill -> MaterialTheme.colorScheme.surface
+                isSelected -> MaterialTheme.colorScheme.onPrimary
+                isWarningPill -> warningColors.content
+                isAiPill -> aiColors.content
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val containerColor by animateColorAsState(targetContainer, label = "filter-pill-bg")
+            val contentColor by animateColorAsState(targetContent, label = "filter-pill-fg")
+
+            Surface(
                 onClick = { onSelect(filter) },
-                label = {
+                shape = CircleShape,
+                color = containerColor,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (isAiPill && !isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    } else if (isWarningPill && !isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(contentColor),
+                        )
+                    }
                     Text(
-                        text = "${filter.label} $count",
+                        text = filter.label,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected == filter) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (isSelected || isWarningPill) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
                     )
-                },
-                colors = if (isPendingAlert && selected != filter) {
-                    FilterChipDefaults.filterChipColors(
-                        labelColor = MaterialTheme.colorScheme.error,
+                    Text(
+                        text = "$count",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                        ),
+                        color = contentColor.copy(alpha = if (isSelected) 0.92f else 0.8f),
+                        maxLines = 1,
                     )
-                } else {
-                    FilterChipDefaults.filterChipColors()
-                },
-            )
+                }
+            }
         }
     }
 }
 
 /**
- * 分组维度切换与全量折叠控制条。
+ * M3E 连通式胶囊分组切换 + 独立 40dp 圆形折叠图标按钮。
  */
 @Composable
 internal fun ImportGroupToolbar(
@@ -389,6 +739,7 @@ internal fun ImportGroupToolbar(
     sourceGroupingAvailable: Boolean,
     allCollapsed: Boolean,
     hasGroups: Boolean,
+    groupCount: Int,
     onMode: (ImportGroupMode) -> Unit,
     onToggleCollapseAll: () -> Unit,
     modifier: Modifier = Modifier,
@@ -401,34 +752,39 @@ internal fun ImportGroupToolbar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (sourceGroupingAvailable) {
-            SingleChoiceSegmentedButtonRow(
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier
                     .weight(1f)
-                    .height(36.dp),
+                    .height(40.dp),
             ) {
-                val options = listOf(
-                    ImportGroupMode.SOURCE to "按分类 / 商户",
-                    ImportGroupMode.DATE to "按日期",
-                )
-                options.forEachIndexed { index, (groupMode, label) ->
-                    SegmentedButton(
-                        selected = mode == groupMode,
-                        onClick = { onMode(groupMode) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                        label = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GroupModePillOption(
+                        label = "按商户 / 分类",
+                        icon = Icons.Default.Storefront,
+                        selected = mode == ImportGroupMode.SOURCE,
+                        onClick = { onMode(ImportGroupMode.SOURCE) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    GroupModePillOption(
+                        label = "按日期",
+                        icon = Icons.Default.CalendarToday,
+                        selected = mode == ImportGroupMode.DATE,
+                        onClick = { onMode(ImportGroupMode.DATE) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
         } else {
             Text(
-                text = "按日期分组",
+                text = if (hasGroups) "按日期分组 · $groupCount 组" else "按日期分组",
                 style = MaterialTheme.typography.labelLarge,
                 color = mutedContent(),
                 modifier = Modifier.weight(1f),
@@ -436,32 +792,76 @@ internal fun ImportGroupToolbar(
         }
 
         if (hasGroups) {
-            TextButton(
+            Surface(
                 onClick = onToggleCollapseAll,
-                shape = OmniShapeTokens.button,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.height(36.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.size(40.dp),
             ) {
-                Icon(
-                    imageVector = if (allCollapsed) Icons.Default.UnfoldMore else Icons.Default.UnfoldLess,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = if (allCollapsed) "展开全部" else "收起全部",
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (allCollapsed) Icons.Default.UnfoldMore else Icons.Default.UnfoldLess,
+                        contentDescription = if (allCollapsed) "展开全部" else "收起全部",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
 }
 
+@Composable
+private fun GroupModePillOption(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) listItemContainerColor() else Color.Transparent,
+        label = "group-mode-bg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "group-mode-fg",
+    )
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = containerColor,
+        tonalElevation = if (selected) 1.dp else 0.dp,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /**
- * M3E 分段组头：
- * - 左侧三态 Checkbox：一眼看清全选/部分选/全跳过，一键实现整组排除或整组导入；
- * - 中间组标题、条数、归类状态及收支小计；
- * - 右侧胶囊形「归类」按钮 + 更多菜单（整组跳过/导入、设为自动规则）+ 折叠箭头。
+ * 重构后的 M3 Expressive 分段组头：
+ * - 移走常驻 Checkbox 与紧贴的「⋮」「v」三钮堵车，横向空间释放 60%+；
+ * - 左侧旋转折叠箭头（多选态平滑切换为三态 Checkbox）+ 完整组标题与笔数徽标；
+ * - 右侧为标准 M3E Split Action Pill：左半「归类」1 步直达分类选择，右半「⋯」打开宽敞的整组操作 BottomSheet。
  */
 @Composable
 internal fun ImportGroupHeader(
@@ -470,15 +870,16 @@ internal fun ImportGroupHeader(
     categories: List<Category>,
     collapsed: Boolean,
     readOnly: Boolean,
-    canCreateRule: Boolean,
-    canPickAccount: Boolean,
+    selectionMode: Boolean,
+    selectedCountInGroup: Int,
+    selectableCountInGroup: Int,
     onToggleCollapse: () -> Unit,
-    onToggleGroupInclude: (include: Boolean) -> Unit,
+    onToggleGroupSelect: () -> Unit,
     onPickCategory: () -> Unit,
-    onPickAccount: () -> Unit,
-    onCreateRule: () -> Unit,
+    onOpenGroupActions: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val warningColors = warningSurfaceColors()
     val label = if (mode == ImportGroupMode.DATE) {
         group.dateOrNull()?.displayName() ?: group.label
     } else {
@@ -486,11 +887,6 @@ internal fun ImportGroupHeader(
     }
     val includedCount = group.items.count { !it.isSkipped }
     val totalCount = group.items.size
-    val triState = when {
-        includedCount == 0 -> ToggleableState.Off
-        includedCount == totalCount -> ToggleableState.On
-        else -> ToggleableState.Indeterminate
-    }
     val activeCategories = group.items.filterNot { it.isSkipped }.mapTo(mutableSetOf()) { it.categoryId }
     val assignmentText = when {
         includedCount == 0 -> "整组已跳过"
@@ -502,7 +898,14 @@ internal fun ImportGroupHeader(
     }
     val assignmentIsWarning = includedCount > 0 && activeCategories.contains(null)
 
-    var showMenu by remember { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (collapsed) -90f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "group-chevron-rotation",
+    )
 
     val shape: Shape = if (collapsed || group.items.isEmpty()) {
         RoundedCornerShape(OmniShapeTokens.listItemOuterRadius)
@@ -521,29 +924,44 @@ internal fun ImportGroupHeader(
             .padding(horizontal = OmniSpacingTokens.pageHorizontal),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        onClick = onToggleCollapse,
+        onClick = if (selectionMode && !readOnly) onToggleGroupSelect else onToggleCollapse,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(top = 10.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // 第一行：三态勾选 + 组标题与笔数 + 胶囊归类按钮 + 更多菜单 + 折叠箭头
+            // 第一行：左侧折叠指示 / 多选框 + 宽敞组标题 + 右侧 M3E Split Action Pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = if (readOnly) 14.dp else 4.dp, end = 8.dp),
+                    .padding(
+                        start = if (selectionMode && !readOnly) 4.dp else 12.dp,
+                        end = 12.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!readOnly) {
+                if (selectionMode && !readOnly) {
+                    val selectState = when {
+                        selectableCountInGroup == 0 || selectedCountInGroup == 0 -> ToggleableState.Off
+                        selectedCountInGroup >= selectableCountInGroup -> ToggleableState.On
+                        else -> ToggleableState.Indeterminate
+                    }
                     TriStateCheckbox(
-                        state = triState,
-                        onClick = {
-                            // 全选态点击 -> 整组跳过；未选或部分选态点击 -> 整组纳入导入
-                            onToggleGroupInclude(triState != ToggleableState.On)
-                        },
+                        state = selectState,
+                        onClick = onToggleGroupSelect,
                     )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.ExpandMore,
+                        contentDescription = if (collapsed) "展开" else "收起",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = chevronRotation },
+                    )
+                    Spacer(Modifier.width(6.dp))
                 }
 
                 Row(
@@ -574,149 +992,96 @@ internal fun ImportGroupHeader(
                             } else {
                                 "$includedCount/$totalCount"
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
                 }
 
-                if (!readOnly) {
-                    Spacer(Modifier.width(6.dp))
-                    FilledTonalButton(
-                        onClick = onPickCategory,
-                        shape = OmniShapeTokens.button,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp),
+                if (!readOnly && !selectionMode) {
+                    Spacer(Modifier.width(10.dp))
+                    val splitContainer = if (assignmentIsWarning) {
+                        warningColors.container
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    }
+                    val splitContent = if (assignmentIsWarning) {
+                        warningColors.content
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                    // M3 Expressive Split Button：左主动作「归类」，右段「⋯」打开完整整组操作抽屉
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "归类",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-
-                    Box {
-                        IconButton(
-                            onClick = { showMenu = true },
-                            modifier = Modifier.size(32.dp),
+                        Surface(
+                            onClick = onPickCategory,
+                            shape = RoundedCornerShape(
+                                topStart = 18.dp,
+                                bottomStart = 18.dp,
+                                topEnd = 4.dp,
+                                bottomEnd = 4.dp,
+                            ),
+                            color = splitContainer,
+                            modifier = Modifier.height(34.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "整组更多操作",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "归类",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = splitContent,
+                                    maxLines = 1,
+                                )
+                            }
                         }
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false },
+                        Surface(
+                            onClick = onOpenGroupActions,
+                            shape = RoundedCornerShape(
+                                topStart = 4.dp,
+                                bottomStart = 4.dp,
+                                topEnd = 18.dp,
+                                bottomEnd = 18.dp,
+                            ),
+                            color = splitContainer,
+                            modifier = Modifier.size(width = 34.dp, height = 34.dp),
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("整组归类") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Category,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    showMenu = false
-                                    onPickCategory()
-                                },
-                            )
-                            if (canPickAccount) {
-                                DropdownMenuItem(
-                                    text = { Text("整组改账户") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.AccountBalanceWallet,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onPickAccount()
-                                    },
-                                )
-                            }
-                            if (includedCount > 0) {
-                                DropdownMenuItem(
-                                    text = { Text("整组跳过") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.RemoveCircleOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onToggleGroupInclude(false)
-                                    },
-                                )
-                            }
-                            if (includedCount < totalCount) {
-                                DropdownMenuItem(
-                                    text = { Text("整组导入") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircleOutline,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onToggleGroupInclude(true)
-                                    },
-                                )
-                            }
-                            if (canCreateRule) {
-                                DropdownMenuItem(
-                                    text = { Text("设为自动规则") },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.AutoFixHigh,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showMenu = false
-                                        onCreateRule()
-                                    },
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreHoriz,
+                                    contentDescription = "整组更多操作",
+                                    tint = splitContent,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
                 }
-
-                Icon(
-                    imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                    contentDescription = if (collapsed) "展开" else "收起",
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
-            // 第二行：独占整行宽度展示归类状态与收支小计，即使大额双向收支也绝不挤压
+            // 第二行：归类状态与收支小计，完整通栏不挤压
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = if (readOnly) 14.dp else 52.dp, end = 12.dp),
+                    .padding(
+                        start = if (selectionMode && !readOnly) 52.dp else 38.dp,
+                        end = 14.dp,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = assignmentText,
                     style = OmniText.caption,
-                    color = if (assignmentIsWarning) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        mutedContent()
-                    },
+                    fontWeight = if (assignmentIsWarning) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (assignmentIsWarning) warningColor() else mutedContent(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -749,10 +1114,11 @@ internal fun ImportGroupHeader(
 }
 
 /**
- * 导入预览专用明细行（M3E 分段列表项）：
- * - 左侧 Checkbox 取代原 64dp「排除/加回」文字按钮，把横向空间全部释放给标题、备注与大额金额；
- * - 右侧金额采用 tnum 自适应字号，并在次行展示时间与详情入口，即使百万级金额也不遮挡不截断；
- * - 点击行主体直接快选分类，点次行「⋯」或长按行打开完整详情与「设为自动规则」。
+ * 重构后的 M3 Expressive 导入明细行：
+ * - 移走常驻 Checkbox 与 22dp 微型「⋯」按钮，释放 70dp 横向宽度；
+ * - 主行展示「商户/账单摘要」（符合核对账单第一直觉），副行展示「可点击分类胶囊」+ 来源/状态徽章；
+ * - 点击分类图标或分类胶囊 1 步快选分类；点击行主体进完整详情（对齐首页心智）；
+ * - 左滑跳过 / 右滑恢复（带弹性回弹与触觉反馈）；长按进入批量多选模式。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -761,28 +1127,39 @@ internal fun ImportPreviewItemRow(
     categories: List<Category>,
     isLastInGroup: Boolean,
     readOnly: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
+    onStartSelection: () -> Unit,
     onPickCategory: () -> Unit,
     onOpenDetail: () -> Unit,
     onToggleInclude: (include: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val hapticEnabled = LocalOmniHapticEnabled.current
+    val warningColors = warningSurfaceColors()
     val info = categories.displayInfo(item.categoryId)
     val dimmed = item.isSkipped
-    val alpha = if (dimmed) 0.45f else 1f
-    val description = remember(item.note, item.raw.counterparty, item.raw.note) {
-        val noteText = item.note?.trim()?.takeIf(String::isNotEmpty) ?: item.raw.note?.trim()
+    val alpha = if (dimmed) 0.48f else 1f
+
+    val headline = remember(item.note, item.raw.counterparty, item.raw.note, item.raw.sourceCategory, info.name) {
+        val noteText = item.note?.trim()?.takeIf(String::isNotEmpty) ?: item.raw.note?.trim()?.takeIf(String::isNotEmpty)
         val party = item.raw.counterparty?.trim()?.takeIf(String::isNotEmpty)
         when {
-            noteText != null && party != null && !noteText.contains(party, ignoreCase = true) -> "$party · $noteText"
-            noteText != null -> noteText
+            party != null && noteText != null && !noteText.contains(party, ignoreCase = true) -> "$party · $noteText"
             party != null -> party
-            else -> null
+            noteText != null -> noteText
+            !item.raw.sourceCategory.isNullOrBlank() -> item.raw.sourceCategory!!.trim()
+            else -> info.name
         }
     }
+
     val statusBadge = when {
-        item.duplicateStatus == ImportDuplicateStatus.CONFIRMED -> "已存在"
-        item.duplicateStatus == ImportDuplicateStatus.SUSPECTED -> "疑似重复"
-        item.isExcluded -> "不计收支"
+        item.duplicateStatus == ImportDuplicateStatus.CONFIRMED -> Triple("已存在", false, false)
+        item.duplicateStatus == ImportDuplicateStatus.SUSPECTED -> Triple("疑似重复", true, false)
+        item.isSkipped -> Triple("已跳过", false, true)
+        item.isExcluded -> Triple("不计收支", false, false)
         else -> null
     }
 
@@ -793,144 +1170,315 @@ internal fun ImportPreviewItemRow(
         bottomEnd = if (isLastInGroup) OmniShapeTokens.listItemOuterRadius else OmniShapeTokens.listItemInnerRadius,
     )
 
-    Surface(
-        shape = shape,
-        color = listItemContainerColor(),
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = OmniSpacingTokens.pageHorizontal),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = if (readOnly) onOpenDetail else onPickCategory,
-                    onLongClick = onOpenDetail,
-                )
-                .padding(
-                    start = if (readOnly) 14.dp else 4.dp,
-                    end = 12.dp,
-                    top = 10.dp,
-                    bottom = 10.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
+    val rowContainerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        } else {
+            listItemContainerColor()
+        },
+        label = "import-row-bg",
+    )
+
+    val rowCard: @Composable () -> Unit = {
+        Surface(
+            shape = shape,
+            color = rowContainerColor,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            if (!readOnly) {
-                Checkbox(
-                    checked = !item.isSkipped,
-                    onCheckedChange = onToggleInclude,
-                )
-            }
-
-            CategoryIcon(info.iconKey, dimmed = dimmed, size = 36)
-            Spacer(Modifier.width(10.dp))
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {
+                            if (selectionMode && !readOnly) {
+                                onToggleSelect()
+                            } else {
+                                onOpenDetail()
+                            }
+                        },
+                        onLongClick = {
+                            if (!readOnly && !selectionMode) {
+                                if (hapticEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                onStartSelection()
+                            }
+                        },
+                    )
+                    .padding(
+                        start = if (selectionMode && !readOnly) 4.dp else 14.dp,
+                        end = 14.dp,
+                        top = 12.dp,
+                        bottom = 12.dp,
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                AnimatedVisibility(
+                    visible = selectionMode && !readOnly,
+                    enter = expandHorizontally() + fadeIn(),
+                    exit = shrinkHorizontally() + fadeOut(),
+                ) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelect() },
+                    )
+                }
+
+                // 左侧 40dp 分类图标：非多选态下点击直接 1 步改分类
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .then(
+                            if (!readOnly && !selectionMode) {
+                                Modifier.clickable(onClick = onPickCategory)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     if (item.categoryId == null) {
-                        InlinePillBadge(
-                            text = "待分类",
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = alpha),
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = alpha),
-                        )
-                    } else {
-                        Text(
-                            text = info.name,
-                            style = OmniText.bodyRow.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-
-                    when (item.categoryOrigin) {
-                        ImportCategoryOrigin.AI -> {
-                            val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
-                            InlinePillBadge(
-                                text = "AI",
-                                containerColor = aiColors.container.copy(alpha = alpha),
-                                contentColor = aiColors.content.copy(alpha = alpha),
-                            )
-                        }
-                        ImportCategoryOrigin.RULE -> {
-                            val ruleColors = semanticBadgeColors(SemanticBadgeType.PLANNING)
-                            InlinePillBadge(
-                                text = "规则",
-                                containerColor = ruleColors.container.copy(alpha = alpha),
-                                contentColor = ruleColors.content.copy(alpha = alpha),
-                            )
-                        }
-                        else -> Unit
-                    }
-
-                    statusBadge?.let { badge ->
-                        InlinePillBadge(
-                            text = badge,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha),
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                        )
-                    }
-                }
-
-                description?.let { desc ->
-                    Text(
-                        text = desc,
-                        style = OmniText.caption,
-                        color = mutedContent().copy(alpha = alpha),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            // 右侧列：上行自适应等宽金额，下行时间 + 详情入口（不占用额外水平宽度）
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                ImportRowAmountText(
-                    amount = item.raw.amount,
-                    type = item.type,
-                    dimmed = dimmed,
-                    strikeThrough = item.isSkipped,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = item.raw.occurredAt.hourMinuteText(),
-                        style = OmniText.caption,
-                        color = mutedContent().copy(alpha = alpha),
-                    )
-                    if (!readOnly) {
                         Surface(
-                            onClick = onOpenDetail,
+                            modifier = Modifier.size(40.dp),
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(22.dp),
+                            color = warningColors.container.copy(alpha = alpha),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreHoriz,
-                                    contentDescription = "编辑明细与规则",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp),
+                                    imageVector = Icons.Default.Category,
+                                    contentDescription = "选择分类",
+                                    tint = warningColors.content.copy(alpha = alpha),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
+                    } else {
+                        CategoryIcon(info.iconKey, dimmed = dimmed, size = 40)
+                    }
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            textDecoration = if (item.isSkipped) TextDecoration.LineThrough else TextDecoration.None,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    // 副行：可点击分类胶囊 + 来源/状态微标
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        val isUncategorized = item.categoryId == null
+                        val pillContainer = if (isUncategorized) {
+                            warningColors.container.copy(alpha = alpha)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha)
+                        }
+                        val pillContent = if (isUncategorized) {
+                            warningColors.content.copy(alpha = alpha)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
+                        }
+
+                        Surface(
+                            onClick = onPickCategory,
+                            enabled = !readOnly && !selectionMode,
+                            shape = CircleShape,
+                            color = pillContainer,
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(
+                                    start = 8.dp,
+                                    end = if (!readOnly && !selectionMode) 5.dp else 8.dp,
+                                    top = 2.dp,
+                                    bottom = 2.dp,
+                                ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = if (isUncategorized) "待分类" else info.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isUncategorized) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = pillContent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (!readOnly && !selectionMode) {
+                                    Icon(
+                                        imageVector = Icons.Default.ExpandMore,
+                                        contentDescription = "快速修改分类",
+                                        tint = pillContent.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        when (item.categoryOrigin) {
+                            ImportCategoryOrigin.AI -> {
+                                val aiColors = semanticBadgeColors(SemanticBadgeType.AI)
+                                InlinePillBadge(
+                                    text = "AI",
+                                    containerColor = aiColors.container.copy(alpha = alpha),
+                                    contentColor = aiColors.content.copy(alpha = alpha),
+                                )
+                            }
+                            ImportCategoryOrigin.RULE -> {
+                                val ruleColors = semanticBadgeColors(SemanticBadgeType.PLANNING)
+                                InlinePillBadge(
+                                    text = "规则",
+                                    containerColor = ruleColors.container.copy(alpha = alpha),
+                                    contentColor = ruleColors.content.copy(alpha = alpha),
+                                )
+                            }
+                            else -> Unit
+                        }
+
+                        statusBadge?.let { (badgeText, isWarn, isMuted) ->
+                            InlinePillBadge(
+                                text = badgeText,
+                                containerColor = when {
+                                    isWarn -> warningColors.container.copy(alpha = alpha)
+                                    isMuted -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)
+                                },
+                                contentColor = when {
+                                    isWarn -> warningColors.content.copy(alpha = alpha)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isMuted) 0.85f else alpha)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.width(10.dp))
+
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    ImportRowAmountText(
+                        amount = item.raw.amount,
+                        type = item.type,
+                        dimmed = dimmed,
+                        strikeThrough = item.isSkipped,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (item.requiresAccountSelection) {
+                            Text(
+                                text = "缺账户",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                fontWeight = FontWeight.SemiBold,
+                                color = warningColor(),
+                                maxLines = 1,
+                            )
+                        }
+                        Text(
+                            text = item.raw.occurredAt.hourMinuteText(),
+                            style = OmniText.caption.copy(
+                                fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                            ),
+                            color = mutedContent().copy(alpha = alpha),
+                        )
                     }
                 }
             }
+        }
+    }
+
+    if (!readOnly && !selectionMode) {
+        val swipeScope = rememberCoroutineScope()
+        val dismissState = rememberSwipeToDismissBoxState()
+        SwipeToDismissBox(
+            state = dismissState,
+            enableDismissFromEndToStart = !item.isSkipped,
+            enableDismissFromStartToEnd = item.isSkipped,
+            onDismiss = { direction ->
+                when {
+                    direction == SwipeToDismissBoxValue.EndToStart && !item.isSkipped -> {
+                        if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleInclude(false)
+                    }
+                    direction == SwipeToDismissBoxValue.StartToEnd && item.isSkipped -> {
+                        if (hapticEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleInclude(true)
+                    }
+                }
+                swipeScope.launch { dismissState.reset() }
+            },
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = OmniSpacingTokens.pageHorizontal),
+            backgroundContent = {
+                val isSwipingSkip = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart ||
+                    (!item.isSkipped && dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart)
+                val bgColor = if (isSwipingSkip) {
+                    warningColors.container
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                }
+                val fgColor = if (isSwipingSkip) {
+                    warningColors.content
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(shape)
+                        .background(bgColor)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = if (isSwipingSkip) Alignment.CenterEnd else Alignment.CenterStart,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isSwipingSkip) {
+                                Icons.Default.RemoveCircleOutline
+                            } else {
+                                Icons.Default.CheckCircleOutline
+                            },
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = if (isSwipingSkip) "跳过此笔" else "恢复入账",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fgColor,
+                        )
+                    }
+                }
+            },
+            content = { rowCard() },
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = OmniSpacingTokens.pageHorizontal),
+        ) {
+            rowCard()
         }
     }
 }
@@ -942,7 +1490,7 @@ private fun ImportRowAmountText(
     dimmed: Boolean,
     strikeThrough: Boolean,
 ) {
-    val alpha = if (dimmed) 0.45f else 1f
+    val alpha = if (dimmed) 0.48f else 1f
     val sign = when (type) {
         TransactionType.EXPENSE -> "-"
         TransactionType.INCOME -> "+"
@@ -980,7 +1528,7 @@ private fun InlinePillBadge(
     Surface(shape = CircleShape, color = containerColor) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
             color = contentColor,
             maxLines = 1,
@@ -989,112 +1537,349 @@ private fun InlinePillBadge(
 }
 
 /**
- * 全宽贴底确认栏：胶囊按钮 + 状态汇总（有待分类时点击直达「待分类」分桶）。
+ * 底部 M3 Expressive 悬浮操作底座：
+ * - 普通态：状态感知型饱满大胶囊主按钮（缺账户 → 引导选账户；有待分类 → 引导直达待分类；全部就绪 → 主题色一键入账），零死按钮、零挤压；
+ * - 多选态：弹性形变为 M3E 悬浮批量操作工具条（改分类 / 改账户 / 跳过或恢复）。
  */
 @Composable
-internal fun ImportActionBar(
+internal fun ImportFloatingDock(
     preview: ImportPreviewState,
     state: MoreUiState,
+    selectionMode: Boolean,
+    selectedCount: Int,
+    allVisibleSelected: Boolean,
+    allSelectedSkipped: Boolean,
+    canPickAccount: Boolean,
+    onToggleSelectAllVisible: () -> Unit,
+    onExitSelection: () -> Unit,
+    onBatchCategory: () -> Unit,
+    onBatchAccount: () -> Unit,
+    onBatchToggleSkip: () -> Unit,
+    onFixMissingAccount: () -> Unit,
     onJumpToPending: () -> Unit,
-    onCancel: () -> Unit,
+    onJumpToSkipped: () -> Unit,
     onCommit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 6.dp,
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val warningColors = warningSurfaceColors()
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.32f to backgroundColor.copy(alpha = 0.92f),
+                    1f to backgroundColor,
+                ),
+            )
+            .navigationBarsPadding()
+            .padding(
+                start = OmniSpacingTokens.pageHorizontal,
+                end = OmniSpacingTokens.pageHorizontal,
+                top = 18.dp,
+                bottom = 12.dp,
+            ),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-            if (state.isImporting) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(
-                    text = "正在入账，请稍候…",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             state.error?.let { error ->
-                Text(
-                    text = error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                Surface(
+                    shape = OmniShapeTokens.medium,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (preview.pendingCount > 0) {
-                        Surface(
-                            onClick = onJumpToPending,
-                            shape = OmniShapeTokens.small,
-                            color = Color.Transparent,
+
+            AnimatedContent(
+                targetState = selectionMode,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "import-floating-dock-mode",
+            ) { isMultiSelect ->
+                if (isMultiSelect) {
+                    Surface(
+                        shape = OmniShapeTokens.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 4.dp,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = "还有 ${preview.pendingCount} 笔待分类",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    text = if (selectedCount > 0) "已选 $selectedCount 笔" else "点击条目进行多选",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.error,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = onToggleSelectAllVisible,
+                                    shape = OmniShapeTokens.button,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(34.dp),
+                                ) {
+                                    Text(if (allVisibleSelected) "取消全选" else "全选当前")
+                                }
+                                IconButton(
+                                    onClick = onExitSelection,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "退出多选",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilledTonalButton(
+                                    onClick = onBatchCategory,
+                                    enabled = selectedCount > 0,
+                                    shape = OmniShapeTokens.button,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Category,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("改分类", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                }
+
+                                if (canPickAccount) {
+                                    FilledTonalButton(
+                                        onClick = onBatchAccount,
+                                        enabled = selectedCount > 0,
+                                        shape = OmniShapeTokens.button,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(40.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AccountBalanceWallet,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("改账户", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+
+                                FilledTonalButton(
+                                    onClick = onBatchToggleSkip,
+                                    enabled = selectedCount > 0,
+                                    shape = OmniShapeTokens.button,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (allSelectedSkipped) {
+                                            Icons.Default.CheckCircleOutline
+                                        } else {
+                                            Icons.Default.RemoveCircleOutline
+                                        },
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = if (allSelectedSkipped) "恢复" else "跳过",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (state.isImporting) {
+                    Surface(
+                        shape = OmniShapeTokens.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = 3.dp,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "正在入账 ${preview.importableCount} 笔明细，请稍候…",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(CircleShape),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        }
+                    }
+                } else {
+                    when {
+                        preview.importableCount == 0 -> {
+                            FilledTonalButton(
+                                onClick = onJumpToSkipped,
+                                enabled = preview.skippedCount > 0,
+                                shape = OmniShapeTokens.button,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                            ) {
+                                Text(
+                                    text = if (preview.skippedCount > 0) {
+                                        "暂无待入账 · 查看已跳过 (${preview.skippedCount} 笔)"
+                                    } else {
+                                        "当前范围没有可入账明细"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        }
+
+                        preview.missingAccountCount > 0 -> {
+                            Button(
+                                onClick = onFixMissingAccount,
+                                enabled = canPickAccount && !state.isResuggestingAi,
+                                shape = OmniShapeTokens.button,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = warningColors.container,
+                                    contentColor = warningColors.content,
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                            ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "查看待分类",
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp),
+                                    imageVector = Icons.Default.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "先选择入账账户（${preview.missingAccountCount} 笔未设）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text = if (preview.importableCount > 0) "全部已归类" else "未选择入账明细",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                    }
-                    if (preview.skippedCount > 0) {
-                        Text(
-                            text = "已跳过 ${preview.skippedCount} 笔",
-                            style = OmniText.caption,
-                            color = mutedContent(),
-                            maxLines = 1,
-                        )
-                    }
-                }
 
-                OutlinedButton(
-                    onClick = onCancel,
-                    shape = OmniShapeTokens.button,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.height(42.dp),
-                ) {
-                    Text("取消")
-                }
+                        preview.pendingCount > 0 -> {
+                            Button(
+                                onClick = onJumpToPending,
+                                enabled = !state.isResuggestingAi,
+                                shape = OmniShapeTokens.button,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = warningColors.container,
+                                    contentColor = warningColors.content,
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                            ) {
+                                Text(
+                                    text = "去处理 ${preview.pendingCount} 笔待分类",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
 
-                Button(
-                    onClick = onCommit,
-                    enabled = preview.isReadyToCommit && !state.isImporting && preview.importableCount > 0,
-                    shape = OmniShapeTokens.button,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
-                    modifier = Modifier.height(42.dp),
-                ) {
-                    Text(
-                        text = if (preview.importableCount > 0) "入账 ${preview.importableCount} 笔" else "确认入账",
-                        maxLines = 1,
-                    )
+                        else -> {
+                            Button(
+                                onClick = onCommit,
+                                enabled = preview.isReadyToCommit && !state.isResuggestingAi,
+                                shape = OmniShapeTokens.button,
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = buildString {
+                                        append("确认入账 ${preview.importableCount} 笔")
+                                        if (preview.skippedCount > 0) {
+                                            append(" · 跳过 ${preview.skippedCount}")
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontFeatureSettings = OmniTypographyTokens.FontFeatureSettingsTnum,
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1104,6 +1889,7 @@ internal fun ImportActionBar(
 internal fun emptyMessage(filter: ImportFilter): String = when (filter) {
     ImportFilter.IMPORTABLE -> "没有待导入的明细"
     ImportFilter.PENDING -> "所有待导入明细均已归类"
+    ImportFilter.AI_SUGGESTED -> "当前没有 AI 建议的明细"
     ImportFilter.SKIPPED -> "没有已跳过的明细"
     ImportFilter.SUSPECTED -> "没有疑似重复的明细"
     ImportFilter.NEUTRAL -> "没有不计收支的明细"

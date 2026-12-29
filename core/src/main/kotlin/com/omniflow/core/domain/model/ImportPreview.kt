@@ -34,6 +34,8 @@ data class ImportPreviewItem(
 ) {
     val requiresTypeSelection: Boolean get() = !isSkipped && type == null
     val requiresCategorySelection: Boolean get() = !isSkipped && categoryId == null
+    val requiresAccountSelection: Boolean get() = !isSkipped && accountId == null
+    val isReadyForCommit: Boolean get() = !isSkipped && type != null && categoryId != null && accountId != null
 }
 
 data class ImportPreviewState(
@@ -59,9 +61,11 @@ data class ImportPreviewState(
     val pendingCount: Int get() = items.count {
         it.requiresTypeSelection || it.requiresCategorySelection
     }
+    val missingAccountCount: Int get() = items.count(ImportPreviewItem::requiresAccountSelection)
+    val readyCount: Int get() = items.count(ImportPreviewItem::isReadyForCommit)
     val skippedCount: Int get() = items.count(ImportPreviewItem::isSkipped)
     val isReadyToCommit: Boolean get() = phase == ImportPreviewPhase.READY && items.none {
-        !it.isSkipped && (it.type == null || it.categoryId == null || it.accountId == null)
+        !it.isSkipped && !it.isReadyForCommit
     }
 }
 
