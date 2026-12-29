@@ -186,7 +186,7 @@ internal fun SummaryCardRow(
 ) {
     val net = income - expense
     val texts = listOf(expense, income, net).map(Money::asWholeAmount)
-    // 字号按最长的那个数算，三张卡共用：各算各的会让并排的三个数字大小不一
+    // 按最长金额统一字号。
     val style = OmniTypographyTokens.amountCard(texts.maxOf(String::length))
     Surface(modifier.fillMaxWidth(), shape = OmniShapeTokens.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

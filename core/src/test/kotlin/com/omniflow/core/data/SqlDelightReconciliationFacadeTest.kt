@@ -522,6 +522,31 @@ class SqlDelightReconciliationFacadeTest {
     }
 
     @Test
+    fun historicalSnapshotKeepsItsOwnCreditTerms() = runBlocking {
+        for (hadCredit in listOf(true, false)) {
+            val (facade, repo, accounts) = setupTestEnvironment()
+            val original = createTestAccount(accounts, "测试", AccountType.BANK,
+                if (hadCredit) Money.Zero else Money(-5000),
+                if (hadCredit) Money(10000) else Money.Zero,
+                if (hadCredit) Money(5000) else null)
+            val period = "2025-11"
+            facade.recordAccountUpdate(original.id, period, original.balance, original.availableLimit, Money.Zero, false).getOrThrow()
+            val live = original.copy(balance = Money(1234), creditLimit = if (hadCredit) Money.Zero else Money(10000),
+                availableLimit = if (hadCredit) null else Money(10000))
+            accounts.update(live)
+            val entry = repo.entriesForPeriod(period).single()
+            val form = entry.restoreAccount(live).balance
+            assertEquals(original.balance, form)
+            facade.recordAccountUpdate(original.id, period, form, entry.availableLimit, Money.Zero, true).getOrThrow()
+            val saved = repo.entriesForPeriod(period).single()
+            assertEquals(entry.creditLimit, saved.creditLimit)
+            assertEquals(entry.availableLimit, saved.availableLimit)
+            assertEquals(entry.netValue, saved.netValue)
+            assertEquals(live.balance, accounts.account(live.id)!!.balance)
+        }
+    }
+
+    @Test
     fun restoredBalancePreservesNegativeNonCreditBalance() {
         val entry = ReconciliationEntry(
             id = "neg-1",
@@ -537,8 +562,7 @@ class SqlDelightReconciliationFacadeTest {
             ownerRole = AccountRole.DEFAULT_HUSBAND_ID,
             createdAt = Instant.fromEpochMilliseconds(1_000),
         )
-        assertEquals(Money(-5_000), entry.restoredBalance(isInvestment = false, hasCredit = false))
-        assertEquals(Money(-5_000), entry.restoredBalance(isInvestment = true, hasCredit = false))
-        assertEquals(Money.Zero, entry.restoredBalance(isInvestment = false, hasCredit = true))
+        assertEquals(Money(-5_000), entry.restoredBalance)
+        assertEquals(Money.Zero, entry.copy(creditLimit = Money(10_000)).restoredBalance)
     }
 }

@@ -5,7 +5,7 @@ import com.omniflow.core.SharedApp
 import com.omniflow.core.createAndroidSharedApp
 
 class OmniFlowApplication : Application() {
-    internal val aiCredentials: AiCredentials by lazy { AiCredentials(this) }
+    internal val aiCredentials: AiCredentials by lazy { AiCredentials.open(this) }
 
     val sharedApp: SharedApp by lazy {
         createAndroidSharedApp(

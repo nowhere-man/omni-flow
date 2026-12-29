@@ -54,8 +54,8 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
-      - name: Verify core logic, migrations, and Android lint
-        run: ./gradlew :core:testDebugUnitTest :core:verifySqlDelightMigration :app:lintRelease -PversionName="$APP_VERSION" -PversionCode="$APP_VERSION_CODE" --stacktrace
+      - name: Verify core and app tests, migrations, and Android lint
+        run: ./gradlew :core:testDebugUnitTest :app:testDebugUnitTest :core:verifySqlDelightMigration :app:lintRelease -PversionName="$APP_VERSION" -PversionCode="$APP_VERSION_CODE" --stacktrace
 
       - name: Decode Android keystore
         env:

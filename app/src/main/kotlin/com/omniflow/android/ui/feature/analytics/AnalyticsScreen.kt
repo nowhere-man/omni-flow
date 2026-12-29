@@ -39,7 +39,7 @@ fun AnalyticsScreen(
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
 ) {
-    val dashboard = state.dashboard
+    val dashboard = state.currentDashboard
 
     LazyColumn(
         modifier = modifier
@@ -49,7 +49,7 @@ fun AnalyticsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
     ) {
-        item(key = "controls") {
+        stickyHeader(key = "controls") {
             Column(Modifier.background(MaterialTheme.colorScheme.background)) {
                 AnalyticsControlHeader(
                     scope = state.scope,

@@ -81,16 +81,9 @@ class SqlDelightBatchTransactionFacade(
             require(database.ledgerQueries.activeLedgerId(targetLedgerId).executeAsOneOrNull() != null) { "目标账本不存在" }
             val moved = rows.filter { it.ledger_id != targetLedgerId }
             val targets = database.categoryQueries.activeCategoriesForLedger(targetLedgerId).executeAsList()
-            val targetById = targets.associateBy { it.id }
-            val primaryByKey = targets.filter { it.parent_id == null }
-                .distinctBy { it.type to it.name }
-                .associate { (it.type to it.name) to it.id }
-            val secondaryByPath = targets.mapNotNull { target ->
-                val parent = target.parent_id?.let(targetById::get) ?: return@mapNotNull null
-                Triple(target.type, parent.name, target.name) to target.id
-            }.toMap()
-            val fallback = targets.filter { it.parent_id == null }.distinctBy { it.type }
-                .associateTo(mutableMapOf()) { it.type to it.id }
+            val byPath = targets.associateTo(mutableMapOf()) {
+                Triple(it.type, it.parent_id, it.name) to it.id
+            }
             val sourceIds = moved.mapTo(mutableSetOf()) { it.category_id }
             val sources = sourceIds.chunked(SQL_BATCH_SIZE)
                 .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }
@@ -99,23 +92,19 @@ class SqlDelightBatchTransactionFacade(
             missingParents.chunked(SQL_BATCH_SIZE)
                 .flatMap { database.categoryQueries.categoriesByIds(it).executeAsList() }
                 .forEach { sources[it.id] = it }
-            moved.groupBy { it.category_id }.forEach { (sourceId, group) ->
+            fun resolve(sourceId: String): String {
                 val source = sources.getValue(sourceId)
-                val parent = source.parent_id?.let(sources::get)
-                val targetId = if (parent != null) {
-                    secondaryByPath[Triple(source.type, parent.name, source.name)]
-                        ?: primaryByKey[source.type to parent.name]
-                } else {
-                    primaryByKey[source.type to source.name]
-                } ?: fallback.getOrPut(source.type) {
+                val parentId = source.parent_id?.let(::resolve)
+                return byPath.getOrPut(Triple(source.type, parentId, source.name)) {
                     ids.next().also { id ->
-                        val fallbackName = parent?.name ?: source.name
-                        val fallbackIcon = parent?.icon_key ?: source.icon_key ?: "tag"
                         database.categoryQueries.insertCategory(
-                            id, targetLedgerId, null, fallbackName, fallbackIcon, source.type, timestamp, timestamp,
+                            id, targetLedgerId, parentId, source.name, source.icon_key, source.type, timestamp, timestamp,
                         )
                     }
                 }
+            }
+            moved.groupBy { it.category_id }.forEach { (sourceId, group) ->
+                val targetId = resolve(sourceId)
                 group.map { it.id }.chunked(SQL_BATCH_SIZE).forEach {
                     database.transactionQueries.moveTransactions(targetLedgerId, targetId, timestamp, it)
                 }

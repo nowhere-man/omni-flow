@@ -181,23 +181,16 @@ fun TransactionEditorContent(
             }
         }
 
-        val outerHeight = maxHeight
-        if (compactHeight) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                topContent(Modifier.fillMaxWidth(), outerHeight)
-                bottomContent()
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
+        val scroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().then(if (compactHeight) Modifier.verticalScroll(scroll) else Modifier)) {
+            if (compactHeight) {
+                topContent(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxHeight)
+            } else {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     topContent(Modifier.verticalScroll(rememberScrollState()), maxHeight)
                 }
-                bottomContent()
             }
+            bottomContent()
         }
     }
 }

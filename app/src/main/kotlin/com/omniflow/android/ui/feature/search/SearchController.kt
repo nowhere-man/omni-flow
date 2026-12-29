@@ -1,7 +1,10 @@
 package com.omniflow.android.ui.feature.search
 
+import com.omniflow.core.domain.model.Tag
+import com.omniflow.core.domain.model.SearchResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.ensureActive
 import com.omniflow.android.ui.toMoneyOrNull
-import com.omniflow.core.SharedApp
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AmountFilter
 import com.omniflow.core.domain.model.Category
@@ -21,7 +24,9 @@ import kotlinx.coroutines.launch
 
 class SearchController(
     private val scope: CoroutineScope,
-    private val sharedApp: SharedApp,
+    private val search: suspend (TransactionSearchQuery) -> Result<SearchResult>,
+    private val categoriesFor: (String?) -> Flow<Result<List<Category>>>,
+    private val tagsFor: (String?) -> Flow<Result<List<Tag>>>,
 ) {
     private val _searchUiState = MutableStateFlow(SearchUiState())
     val searchUiState: StateFlow<SearchUiState> = _searchUiState.asStateFlow()
@@ -120,8 +125,8 @@ class SearchController(
             minimumAmountText = "",
             maximumAmountText = "",
         )
-        observeSearchScope(query.scope)
         runQuery(query)
+        observeSearchScope(query.scope)
     }
 
     private fun updateDraft(query: TransactionSearchQuery) {
@@ -135,9 +140,12 @@ class SearchController(
             _searchUiState.value = _searchUiState.value.copy(result = null, isLoading = false, error = null)
             return
         }
+        _searchUiState.value = _searchUiState.value.copy(result = null, isLoading = true, error = null)
         searchJob = scope.launch {
-            _searchUiState.value = _searchUiState.value.copy(isLoading = true, error = null)
-            sharedApp.search(query).onSuccess { result ->
+            val response = search(query)
+            ensureActive()
+            if (_searchUiState.value.query != query) return@launch
+            response.onSuccess { result ->
                 _searchUiState.value = _searchUiState.value.copy(result = result, isLoading = false)
             }.onFailure { error ->
                 _searchUiState.value = _searchUiState.value.copy(isLoading = false, error = error.message)
@@ -153,15 +161,16 @@ class SearchController(
         _searchUiState.value = _searchUiState.value.copy(categories = emptyList(), tags = emptyList())
         val ledgerId = (scope as? LedgerScope.Single)?.ledgerId
         searchCategoriesJob = this.scope.launch {
-            sharedApp.management.observeCategories(ledgerId).collect { result ->
+            categoriesFor(ledgerId).collect { result ->
                 val available = result.getOrDefault(emptyList())
                 val categories = if (ledgerId == null) available.searchCategories() else available
                 _searchUiState.value = _searchUiState.value.copy(categories = categories)
             }
         }
         searchTagsJob = this.scope.launch {
-            sharedApp.management.observeTags(ledgerId).collect { result ->
-                val tags = result.getOrDefault(emptyList()).distinctBy { it.name }
+            tagsFor(ledgerId).collect { result ->
+                ensureActive()
+                val tags = result.getOrNull()?.distinctBy { it.name } ?: return@collect
                 val allowedNames = tags.mapTo(mutableSetOf()) { it.name }
                 val currentQuery = _searchUiState.value.query
                 val prunedNames = currentQuery.tagNames.filterTo(mutableSetOf()) { it in allowedNames }
@@ -174,7 +183,12 @@ class SearchController(
                 } else {
                     currentQuery
                 }
-                _searchUiState.value = _searchUiState.value.copy(tags = tags, query = prunedQuery)
+                val state = _searchUiState.value
+                if (prunedQuery != currentQuery) {
+                    updateDraft(prunedQuery)
+                    if (state.isLoading || state.result != null) runQuery(prunedQuery)
+                }
+                _searchUiState.value = _searchUiState.value.copy(tags = tags)
             }
         }
     }

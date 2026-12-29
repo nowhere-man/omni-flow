@@ -398,14 +398,7 @@ internal fun ReconciliationScreen(
             initialIndex = auditInitialIndex,
             existingItemsByAccountId = itemsByAccount,
             onDismiss = { auditTargetAccounts = null },
-            onSaveAccount = { accountId, balance, availableLimit, profitLoss ->
-                viewModel.recordAccountAudit(
-                    accountId = accountId,
-                    balance = balance,
-                    availableLimit = availableLimit,
-                    profitLoss = profitLoss,
-                )
-            },
+            onSaveAccount = viewModel::recordAccountAudit,
         )
     }
 

@@ -2,6 +2,7 @@
 
 package com.omniflow.android.ui
 
+import com.omniflow.android.ui.feature.home.CalendarMinWidth
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
@@ -680,14 +681,15 @@ private fun HomeScreen(
 ) {
     val home = state.home
     Column(modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val margin = ((maxWidth - CalendarMinWidth) / 2).coerceIn(0.dp, OmniSpacingTokens.pageHorizontal)
             when {
                 state.isLoading && home == null -> LoadingState()
                 state.error != null && home == null -> ErrorState(state.error)
                 home != null -> LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = OmniSpacingTokens.pageHorizontal)
+                        .padding(horizontal = margin)
                         .widthIn(max = 1040.dp)
                         .wrapContentWidth(Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

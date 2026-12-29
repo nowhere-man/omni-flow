@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.appDates
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -60,8 +61,8 @@ class ReconciliationViewModel(
     private val sharedApp: SharedApp,
 ) : ViewModel() {
 
-    private val today = Clock.System.now().toLocalDateTime(AppTimeZone).date
-    private val currentPeriod = "${today.year}-${today.monthNumber.toString().padStart(2, '0')}"
+    private val today get() = Clock.System.now().toLocalDateTime(AppTimeZone).date
+    private val currentPeriod get() = today.toString().take(7)
 
     private data class QueryParams(
         val year: Int,
@@ -90,6 +91,16 @@ class ReconciliationViewModel(
     private var ledgerIncomeRefJob: kotlinx.coroutines.Job? = null
 
     init {
+        viewModelScope.launch {
+            appDates.collect { date ->
+                _state.update { state ->
+                    state.copy(
+                        currentPeriod = date.toString().take(7),
+                        availableYears = (state.availableYears + date.year).distinct().sortedDescending(),
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             val history = queryFlow.map { it.roleId }.distinctUntilChanged()
                 .flatMapLatest { roleId -> sharedApp.reconciliation.observeHistory(roleId).map { roleId to it } }
@@ -174,26 +185,16 @@ class ReconciliationViewModel(
         _state.update { it.copy(showUnrecordedMonthsInAnnual = !it.showUnrecordedMonthsInAnnual) }
     }
 
-    fun recordAccountAudit(
+    suspend fun recordAccountAudit(
         accountId: AccountId,
         balance: Money,
         availableLimit: Money?,
         profitLoss: Money,
-        syncToLiveAccount: Boolean = _state.value.isCurrentPeriod,
-    ) {
-        val period = _state.value.selectedPeriod
-        viewModelScope.launch {
-            sharedApp.reconciliation.recordAccountUpdate(
-                accountId = accountId,
-                period = period,
-                balance = balance,
-                availableLimit = availableLimit,
-                profitLoss = profitLoss,
-                syncToLiveAccount = syncToLiveAccount,
-            ).onFailure { err ->
-                _state.update { it.copy(error = err.message) }
-            }
-        }
+    ): Result<Unit> {
+        val state = _state.value
+        return sharedApp.reconciliation.recordAccountUpdate(
+            accountId, state.selectedPeriod, balance, availableLimit, profitLoss, state.isCurrentPeriod,
+        )
     }
 
     fun loadLedgerIncomeReference() {

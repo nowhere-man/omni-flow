@@ -1,7 +1,8 @@
 package com.omniflow.android
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import android.content.Context
-import androidx.core.content.edit
 import com.omniflow.core.data.ai.OpenAiChatProtocol
 import com.omniflow.core.domain.ai.CategorySuggester
 import com.omniflow.core.domain.ai.CategorySuggestionRequest
@@ -23,10 +24,10 @@ import java.util.UUID
 class AiCategoryAdapter(context: Context) : CategorySuggester {
     private val credentials = (context.applicationContext as OmniFlowApplication).aiCredentials
 
-    override suspend fun isConfigured(): Boolean = runCatching { credentials.load().isUsable }.getOrDefault(false)
+    override suspend fun isConfigured(): Boolean = runCatching { credentials.settings.value.isUsable }.getOrDefault(false)
 
     override suspend fun suggest(request: CategorySuggestionRequest): Result<Map<String, CategoryId>> = networkResult {
-        val settings = credentials.load()
+        val settings = credentials.settings.value
         val provider = settings.activeProvider
         require(settings.enabled && provider != null && provider.isUsable) { "还没有配置 AI 服务" }
         buildMap {
@@ -101,27 +102,47 @@ data class AiSettings(
 }
 
 /** 本机加密保存整个配置，备份导出原始 JSON，恢复时用当前设备的密钥重新加密。 */
-internal class AiCredentials(private val app: OmniFlowApplication) : AiSettingsBackup {
-    private val prefs = app.getSharedPreferences("ai", Context.MODE_PRIVATE)
-    private val cipher = CredentialCipher("omniflow-ai")
+internal class AiCredentials(
+    private val read: () -> String,
+    private val write: (String) -> Unit,
+) : AiSettingsBackup {
+    private val current by lazy { MutableStateFlow(Json.decodeFromString(AiSettings.serializer(), read())) }
+    val settings get() = current.asStateFlow()
 
-    override fun exportSettings(): String =
-        prefs.getString("settings", null)?.let(cipher::decryptRequired) ?: "{}"
+    @Synchronized
+    override fun exportSettings(): String = read()
 
-    fun load(): AiSettings = Json.decodeFromString(AiSettings.serializer(), exportSettings())
-
-    fun save(settings: AiSettings) {
-        val json = Json.encodeToString(AiSettings.serializer(), settings)
-        prefs.edit { putString("settings", cipher.encrypt(json)) }
+    @Synchronized
+    fun update(expected: AiSettings? = null, transform: (AiSettings) -> AiSettings) {
+        val latest = current.value
+        if (expected != null && expected != latest) return
+        val updated = transform(latest)
+        write(Json.encodeToString(AiSettings.serializer(), updated))
+        current.value = updated
     }
 
+    @Synchronized
     override fun restoreSettings(json: String) {
-        try {
+        val restored = try {
             Json.decodeFromString(AiSettings.serializer(), json)
         } catch (_: IllegalArgumentException) {
             error("备份中的 AI 配置无效")
         }
-        val encrypted = if (json == "{}") null else cipher.encrypt(json)
-        check(prefs.edit().putString("settings", encrypted).commit()) { "保存 AI 配置失败" }
+        write(json)
+        current.value = restored
+    }
+
+    companion object {
+        fun open(context: Context): AiCredentials {
+            val prefs = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
+            val cipher = CredentialCipher("omniflow-ai")
+            return AiCredentials(
+                read = { prefs.getString("settings", null)?.let(cipher::decryptRequired) ?: "{}" },
+                write = { json ->
+                    val encrypted = if (json == "{}") null else cipher.encrypt(json)
+                    check(prefs.edit().putString("settings", encrypted).commit()) { "保存 AI 配置失败" }
+                },
+            )
+        }
     }
 }

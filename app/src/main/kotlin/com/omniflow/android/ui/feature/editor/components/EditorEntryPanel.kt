@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.editor.components
 
+import com.omniflow.android.ui.appToday
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,7 +55,6 @@ import com.omniflow.android.ui.feature.category.CategoryEditSheet
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
 import kotlinx.coroutines.launch
-import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
@@ -74,7 +74,7 @@ fun TransactionEntryPanel(
     modifier: Modifier = Modifier,
 ) {
     val dateTime = state.occurredAt.toLocalDateTime(AppTimeZone)
-    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val today = appToday()
     val dateLabel = if (dateTime.date == today) "今天" else dateTime.date.toString()
     val amountColor = amountColor(state.type)
     var showDatePicker by remember { mutableStateOf(false) }

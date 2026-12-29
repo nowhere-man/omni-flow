@@ -1,5 +1,6 @@
 package com.omniflow.core.data.facade
 
+import kotlinx.datetime.toLocalDateTime
 import com.omniflow.core.data.local.databaseResult
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.ManagementFacade
@@ -69,9 +70,14 @@ class SqlDelightReconciliationFacade(
     ): Result<Unit> = databaseResult {
         database.transaction {
             val account = accountRepository.account(accountId) ?: error("账户不存在")
-            val updated = account.copy(balance = balance, availableLimit = availableLimit, profitLoss = profitLoss)
-            if (syncToLiveAccount) {
-                accountRepository.quickUpdateFinance(accountId, balance, availableLimit, profitLoss)
+            val current = period == now().toLocalDateTime(AppTimeZone).date.toString().take(7)
+            val basis = if (current) account else {
+                reconciliationRepository.latestAccountEntry(accountId, period)?.restoreAccount(account) ?: account
+            }
+            require(!basis.hasCredit || Account.creditDebtOrNull(basis.creditLimit, availableLimit) != null) { "可用额度无效" }
+            val updated = basis.copy(balance = balance, availableLimit = availableLimit.takeIf { basis.hasCredit }, profitLoss = profitLoss)
+            if (current && syncToLiveAccount) {
+                accountRepository.quickUpdateFinance(accountId, balance, updated.availableLimit, profitLoss)
             }
             reconciliationRepository.recordEntry(buildEntryForAccount(updated, period))
         }

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.ledger
 
+import com.omniflow.android.ui.rememberSheetSaveState
 import android.graphics.Bitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,24 +43,25 @@ import com.omniflow.core.domain.model.LedgerCoverSpec
 internal fun LedgerSheet(
     ledger: Ledger?,
     onDismiss: () -> Unit,
-    onSave: (name: String, cover: String, draft: Bitmap?) -> Unit,
+    onSave: suspend (name: String, cover: String, draft: Bitmap?) -> Result<Unit>,
     modifier: Modifier = Modifier,
     isDefault: Boolean = false,
     onSetDefault: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
-    var name by remember(ledger) { mutableStateOf(ledger?.name.orEmpty()) }
-    var coverKey by remember(ledger) {
+    val save = rememberSheetSaveState(ledger?.id)
+    var name by remember(ledger?.id) { mutableStateOf(ledger?.name.orEmpty()) }
+    var coverKey by remember(ledger?.id) {
         mutableStateOf(ledger?.coverKey ?: LedgerCoverSpec.fallback(ledger?.id.orEmpty()).encode())
     }
-    var draft by remember(ledger) { mutableStateOf<Bitmap?>(null) }
+    var draft by remember(ledger?.id) { mutableStateOf<Bitmap?>(null) }
     var showCoverStudio by remember { mutableStateOf(false) }
 
     OmniSheetScaffold(
         title = if (ledger == null) "新建账本" else "编辑账本",
-        onDismiss = onDismiss,
-        onSave = { onSave(name.trim(), coverKey, draft) },
-        saveEnabled = name.isNotBlank(),
+        onDismiss = { if (!save.saving) onDismiss() },
+        onSave = { save.submit({ onSave(name.trim(), coverKey, draft) }, onDismiss) },
+        saveEnabled = !save.saving && name.isNotBlank(),
         saveText = "保存",
         modifier = modifier,
     ) {
@@ -67,7 +69,7 @@ internal fun LedgerSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(modifier = Modifier.width(110.dp).clip(OmniShapeTokens.medium).clickable { showCoverStudio = true }) {
+            Box(modifier = Modifier.width(110.dp).clip(OmniShapeTokens.medium).clickable(enabled = !save.saving) { showCoverStudio = true }) {
                 LedgerCoverPreview(
                     name = name.ifBlank { "新账本" },
                     coverKey = coverKey,
@@ -79,6 +81,7 @@ internal fun LedgerSheet(
             Spacer(Modifier.height(OmniSpacingTokens.medium))
 
             OutlinedButton(
+                enabled = !save.saving,
                 onClick = { showCoverStudio = true },
                 shape = OmniShapeTokens.button,
             ) {
@@ -91,11 +94,12 @@ internal fun LedgerSheet(
 
             OmniTextField(
                 value = name,
-                onValueChange = { name = it.take(20) },
+                onValueChange = { if (!save.saving) name = it.take(20) },
                 label = "账本名称",
             )
 
-            if (ledger != null && ((!isDefault && onSetDefault != null) || onDelete != null)) {
+            save.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (!save.saving && ledger != null && ((!isDefault && onSetDefault != null) || onDelete != null)) {
                 Spacer(Modifier.height(OmniSpacingTokens.large))
                 Column(
                     modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reconciliation
 
+import com.omniflow.android.ui.rememberSheetSaveState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +74,7 @@ internal fun AccountAuditSheet(
     initialIndex: Int,
     existingItemsByAccountId: Map<AccountId, AccountSnapshotItem>,
     onDismiss: () -> Unit,
-    onSaveAccount: (accountId: AccountId, balance: Money, availableLimit: Money?, profitLoss: Money) -> Unit,
+    onSaveAccount: suspend (accountId: AccountId, balance: Money, availableLimit: Money?, profitLoss: Money) -> Result<Unit>,
     roles: List<AccountRole> = AccountRole.DefaultRoles,
 ) {
     if (accounts.isEmpty()) return
@@ -82,20 +83,23 @@ internal fun AccountAuditSheet(
     var currentIndex by remember(accounts, initialIndex) {
         mutableIntStateOf(initialIndex.coerceIn(0, accounts.lastIndex))
     }
-    val account = accounts[currentIndex]
-    val existing = existingItemsByAccountId[account.id]
+    val live = accounts[currentIndex]
+    val existing = existingItemsByAccountId[live.id]
+    val entry = existing?.entry
+    val account = if (!isCurrentPeriod && entry != null) entry.restoreAccount(live) else live
     val hasCredit = account.hasCredit
     val isInvest = account.type == AccountType.INVESTMENT
-
-    // Pre-fill from existing snapshot entry if present, otherwise from live account
-    val initialAvail = existing?.entry?.availableLimit ?: account.availableLimit ?: account.creditLimit
-    val initialBal = existing?.entry?.restoredBalance(isInvest, hasCredit) ?: account.balance
-    val initialPl = existing?.entry?.profitLoss ?: account.profitLoss
+    val initialAvail = account.availableLimit ?: account.creditLimit
+    val initialBal = if (isCurrentPeriod && entry != null && entry.creditLimit == live.creditLimit) {
+        entry.restoredBalance
+    } else account.balance
+    val initialPl = entry?.profitLoss ?: account.profitLoss
 
     var availText by remember(account.id, currentIndex) { mutableStateOf(initialAvail.toDecimal()) }
     var balanceText by remember(account.id, currentIndex) { mutableStateOf(initialBal.toDecimal()) }
     var plText by remember(account.id, currentIndex) { mutableStateOf(initialPl.toDecimal()) }
 
+    val save = rememberSheetSaveState(account.id)
     val isLast = currentIndex >= accounts.lastIndex
     val balance = if (balanceText.isBlank() && hasCredit) Money.Zero else balanceText.toMoneyOrNull()
     val available = if (hasCredit) availText.toMoneyOrNull() else null
@@ -106,8 +110,8 @@ internal fun AccountAuditSheet(
 
     OmniSheetScaffold(
         title = if (isBatchMode) "逐项核对 ($period)" else "核对账户 ($period)",
-        onDismiss = onDismiss,
-        saveEnabled = balance != null && profit != null && !invalidLimit,
+        onDismiss = { if (!save.saving) onDismiss() },
+        saveEnabled = !save.saving && balance != null && profit != null && !invalidLimit,
         saveText = when {
             !isBatchMode -> "确认保存"
             isLast -> "保存并完成"
@@ -115,8 +119,9 @@ internal fun AccountAuditSheet(
         },
         onSave = {
             if (balance != null && profit != null && !invalidLimit) {
-                onSaveAccount(account.id, balance, available, profit)
-                if (isLast) onDismiss() else currentIndex++
+                save.submit({ onSaveAccount(account.id, balance, available, profit) }) {
+                    if (isLast) onDismiss() else currentIndex++
+                }
             }
         },
         trailingAction = {
@@ -136,10 +141,11 @@ internal fun AccountAuditSheet(
             }
         },
     ) {
+        save.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (isBatchMode) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { currentIndex-- }, enabled = currentIndex > 0) { Text("上一项") }
-                if (!isLast) TextButton(onClick = { currentIndex++ }) { Text("跳过") }
+                TextButton(onClick = { currentIndex-- }, enabled = !save.saving && currentIndex > 0) { Text("上一项") }
+                if (!isLast) TextButton(enabled = !save.saving, onClick = { currentIndex++ }) { Text("跳过") }
             }
             LinearProgressIndicator(
                 progress = { (currentIndex + 1).toFloat() / accounts.size.toFloat() },

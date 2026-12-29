@@ -58,7 +58,6 @@ internal fun LedgerDetailScreen(
             onDismiss = { editing = false },
             onSave = { name, cover, draft ->
                 viewModel.saveLedger(ledger, name, cover, draft)
-                editing = false
             },
             onSetDefault = {
                 viewModel.setDefaultLedger(ledgerId)

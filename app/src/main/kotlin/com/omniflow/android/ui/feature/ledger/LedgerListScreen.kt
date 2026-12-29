@@ -135,7 +135,6 @@ internal fun LedgerListScreen(
             onDismiss = { showNewSheet = false },
             onSave = { name, cover, draft ->
                 viewModel.saveLedger(null, name, cover, draft)
-                showNewSheet = false
             },
         )
     }
@@ -147,7 +146,6 @@ internal fun LedgerListScreen(
             onDismiss = { editingLedger = null },
             onSave = { name, cover, draft ->
                 viewModel.saveLedger(ledger, name, cover, draft)
-                editingLedger = null
             },
             onSetDefault = {
                 viewModel.setDefaultLedger(ledger.id)

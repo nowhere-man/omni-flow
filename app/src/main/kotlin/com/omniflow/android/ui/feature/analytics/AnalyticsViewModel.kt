@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.analytics
 
+import kotlinx.coroutines.ensureActive
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -50,7 +51,13 @@ data class AnalyticsUiState(
     val rankingType: TransactionType = TransactionType.EXPENSE,
     val isLoading: Boolean = true,
     val error: String? = null,
-)
+) {
+    val currentDashboard: AnalyticsDashboardState?
+        get() = dashboard?.takeIf {
+            it.query.scope == scope && it.query.range == range &&
+                it.query.rankingType == rankingType && it.query.categoryShareType == categoryShareType
+        }
+}
 
 class AnalyticsViewModel(
     private val analytics: AnalyticsFacade,
@@ -87,6 +94,7 @@ class AnalyticsViewModel(
                     } else {
                         _uiState.value.rangeMode
                     }
+                    if (scopeChanged) dismissStatementTable()
                     if (scopeChanged || weekChanged || monthChanged || defaultRangeChanged) {
                         val updatedRange = if (targetMode == AnalyticsRangeMode.CUSTOM) {
                             _uiState.value.range
@@ -163,14 +171,18 @@ class AnalyticsViewModel(
 
     fun loadStatementTable(year: Int) {
         statementTableJob?.cancel()
-        val current = _uiState.value.dashboard?.yearStatement
+        val current = _uiState.value.currentDashboard?.yearStatement
         if (current?.year == year) {
             _uiState.value = _uiState.value.copy(statementTable = current, loadingStatement = false, statementError = null)
             return
         }
-        _uiState.value = _uiState.value.copy(loadingStatement = true, statementError = null)
+        val scope = _uiState.value.scope
+        _uiState.value = _uiState.value.copy(statementTable = null, loadingStatement = true, statementError = null)
         statementTableJob = viewModelScope.launch {
-            analytics.statementTable(_uiState.value.scope, year).onSuccess { table ->
+            val result = analytics.statementTable(scope, year)
+            ensureActive()
+            if (_uiState.value.scope != scope) return@launch
+            result.onSuccess { table ->
                 _uiState.value = _uiState.value.copy(statementTable = table, loadingStatement = false)
             }.onFailure { error ->
                 _uiState.value = _uiState.value.copy(loadingStatement = false, statementError = error.message ?: "加载失败")
@@ -197,7 +209,7 @@ class AnalyticsViewModel(
             } else current.range
             AnalyticsRangeMode.CUSTOM, AnalyticsRangeMode.WEEK -> current.range
         }
-        _uiState.value = current.copy(isLoading = true, error = null)
+        _uiState.value = current.copy(isLoading = true, error = null, dashboard = current.currentDashboard)
         observeJob = viewModelScope.launch {
             analytics.observeDashboard(
                 AnalyticsQuery(
@@ -210,10 +222,9 @@ class AnalyticsViewModel(
                     trendRange = tRange,
                 ),
             ).collect { result ->
+                ensureActive()
                 _uiState.value = _uiState.value.copy(
-                    dashboard = result.getOrNull() ?: _uiState.value.dashboard?.takeIf {
-                        it.query.scope == current.scope && it.query.range == current.range
-                    },
+                    dashboard = result.getOrNull() ?: current.currentDashboard,
                     isLoading = false,
                     error = result.exceptionOrNull()?.message,
                 )

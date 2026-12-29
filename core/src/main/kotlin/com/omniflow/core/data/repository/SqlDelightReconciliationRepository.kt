@@ -23,6 +23,9 @@ class SqlDelightReconciliationRepository(
     private val database: OmniFlowDatabase,
     private val now: () -> Instant = { Clock.System.now() },
 ) : ReconciliationRepository {
+    override fun latestAccountEntry(accountId: String, period: String): ReconciliationEntry? =
+        database.reconciliationQueries.latestAccountEntry(accountId, period).executeAsOneOrNull()?.let(::toDomainEntry)
+
     override fun recordEntry(entry: ReconciliationEntry) {
         database.reconciliationQueries.insertEntry(
             id = entry.id,

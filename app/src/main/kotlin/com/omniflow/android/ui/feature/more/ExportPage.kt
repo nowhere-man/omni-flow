@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import com.omniflow.android.ui.appToday
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,9 +68,7 @@ import com.omniflow.core.domain.model.TransactionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toLocalDateTime
 
 /**
  * 导出账单（CSV，默认带 UTF-8 BOM）：
@@ -84,7 +83,7 @@ fun ExportPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val today = appToday()
 
     var timeSpan by remember { mutableStateOf(ExportTimeSpan.ALL) }
     var showRangePicker by remember { mutableStateOf(false) }

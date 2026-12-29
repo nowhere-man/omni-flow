@@ -603,22 +603,6 @@ internal fun ImportPreviewSection(
             initialType = target.type,
             expenseLabel = target.expenseItemIds?.let { "支出 (${it.size}笔)" } ?: "支出",
             incomeLabel = target.incomeItemIds?.let { "收入 (${it.size}笔)" } ?: "收入",
-            header = {
-                if (target.isMixedDirection) {
-                    androidx.compose.material3.Surface(
-                        shape = com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens.medium,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        androidx.compose.material3.Text(
-                            text = "本组同时包含支出与收入，当前仅归类所选收支方向的明细，不会改写另一方向",
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-            },
             onDismiss = { picker = null },
             onSelected = { categoryId, type ->
                 val targetIds = if (target.isMixedDirection) {

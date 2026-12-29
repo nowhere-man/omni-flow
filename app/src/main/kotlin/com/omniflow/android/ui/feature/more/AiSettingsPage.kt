@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.more
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,11 +47,10 @@ internal fun AiSettingsPage(
     modifier: Modifier = Modifier,
     viewModel: AiSettingsViewModel = viewModel(),
 ) {
-    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel.reload() }
-    val settings = viewModel.settings
-    var deleting by remember { mutableStateOf<AiProviderProfile?>(null) }
-    var showAddSheet by remember { mutableStateOf(false) }
-    var editingProvider by remember { mutableStateOf<AiProviderProfile?>(null) }
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var deleting by remember(settings) { mutableStateOf<AiProviderProfile?>(null) }
+    var showAddSheet by remember(settings) { mutableStateOf(false) }
+    var editingProvider by remember(settings) { mutableStateOf<AiProviderProfile?>(null) }
 
     OmniSubPageScaffold(
         title = "智能分类",
@@ -129,7 +129,7 @@ internal fun AiSettingsPage(
                                 AiProviderCard(
                                     provider = provider,
                                     selected = settings.activeProvider?.id == provider.id,
-                                    onSelect = { viewModel.select(provider.id) },
+                                    onSelect = { viewModel.select(provider.id, settings) },
                                     onEdit = { editingProvider = provider },
                                     onDelete = { deleting = provider },
                                 )
@@ -149,7 +149,7 @@ internal fun AiSettingsPage(
         AiProviderEditSheet(
             initial = editingProvider,
             onDismiss = ::close,
-            onSave = { viewModel.save(it); close() },
+            onSave = { viewModel.save(it, settings); close() },
         )
     }
 
@@ -158,7 +158,7 @@ internal fun AiSettingsPage(
             title = "移除「${target.name}」？",
             confirmText = "移除",
             onDismiss = { deleting = null },
-            onConfirm = { viewModel.remove(target.id); deleting = null },
+            onConfirm = { viewModel.remove(target.id, settings); deleting = null },
         )
     }
 }

@@ -69,7 +69,6 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.minus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 
@@ -170,7 +169,9 @@ class OmniFlowViewModel(
 ) : ViewModel() {
     private val _homeUiState = MutableStateFlow(HomeUiState())
     val homeUiState: StateFlow<HomeUiState> = _homeUiState.asStateFlow()
-    private val searchController = SearchController(viewModelScope, sharedApp)
+    private val searchController = SearchController(
+        viewModelScope, sharedApp.search::invoke, sharedApp.management::observeCategories, sharedApp.management::observeTags,
+    )
     val searchUiState: StateFlow<SearchUiState> = searchController.searchUiState
     private val _transactionRecordDetailUiState = MutableStateFlow(TransactionRecordDetailUiState())
     val transactionRecordDetailUiState: StateFlow<TransactionRecordDetailUiState> =

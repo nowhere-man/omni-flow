@@ -23,7 +23,6 @@ import com.omniflow.core.domain.model.ImportPreviewPhase
 import com.omniflow.core.domain.model.ImportPreviewState
 import com.omniflow.core.domain.model.ImportRequest
 import com.omniflow.core.domain.model.ImportSessionId
-import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleActionType
 import com.omniflow.core.domain.model.RuleId
 import com.omniflow.core.domain.model.Transaction

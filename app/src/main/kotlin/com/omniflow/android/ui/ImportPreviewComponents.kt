@@ -734,7 +734,7 @@ internal fun ImportFilterBar(
 }
 
 /**
- * M3E 连通式胶囊分组切换 + 独立 40dp 圆形折叠图标按钮。
+ * 分组切换与折叠按钮。
  */
 @Composable
 internal fun ImportGroupToolbar(

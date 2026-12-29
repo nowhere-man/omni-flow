@@ -1,5 +1,8 @@
 package com.omniflow.android.ui.feature.analytics
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -175,7 +178,13 @@ fun CategoryShareCard(
                             },
                         ),
                         leadingContent = {
-                            CategoryIcon(iconKey = item.iconKey, size = 32)
+                            IconToggleButton(
+                                checked = isSelected,
+                                onCheckedChange = { selectedSliceId = if (it) slice.id else null },
+                                modifier = Modifier.semantics { contentDescription = "选中${item.categoryName}占比" },
+                            ) {
+                                CategoryIcon(iconKey = item.iconKey, size = 32)
+                            }
                         },
                         headlineContent = {
                             Text(

@@ -66,7 +66,7 @@ internal fun roleAccentColor(roleId: RoleId): Color {
 }
 
 /**
- * 公共角色筛选条（Material 3 Expressive 全圆角胶囊样式）：账户管理、家庭资产、对账中心三页复用。
+ * 公共角色筛选条。
  * 仅当传入 [onManageRoles] 时才展示末尾的「管理角色」入口（全 App 统一收口在账户管理）。
  */
 @Composable

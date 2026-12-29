@@ -44,12 +44,9 @@ import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.OmniSpacingTokens
 import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.BudgetProgress
 import com.omniflow.core.domain.model.TransactionType
 import com.omniflow.core.domain.model.calculateDailyAllowance
-import kotlinx.datetime.Clock
-import kotlinx.datetime.toLocalDateTime
 
 internal enum class NewBudget { OVERALL, CATEGORY }
 
@@ -176,7 +173,7 @@ private fun BudgetHeroRingCard(
     progress: BudgetProgress,
     onClick: () -> Unit,
 ) {
-    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val today = appToday()
     val dailyAllowance = remember(progress.remaining, today) {
         calculateDailyAllowance(progress.remaining, today)
     }

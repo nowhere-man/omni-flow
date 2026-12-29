@@ -149,6 +149,31 @@ class SqlDelightBatchTransactionFacadeTest {
         assertEquals(balanceBefore, database.accountQueries.accountBalance("account-a").executeAsOne())
     }
 
+    @Test
+    fun missingPathsAreCreatedSeparatelyAndTagsFollowTransactions() = runBlocking {
+        val db = createJvmDatabase()
+        seed(db)
+        val repo = SqlDelightTransactionRepository(db)
+        val batch = SqlDelightBatchTransactionFacade(db)
+        db.tagQueries.insertTag("tag", "ledger-1", "测试", 1, 1)
+        val ids = listOf("公交", "地铁")
+        ids.forEach { name ->
+            db.categoryQueries.insertCategory(name, "ledger-1", "cat-expense-2", name, null, "EXPENSE", 1, 1)
+            repo.create(transaction(name, TransactionType.EXPENSE, Money(100), name).copy(tagIds = setOf("tag")))
+        }
+        db.ledgerQueries.insertLedger("empty", "空账本", null, 1, 1)
+        for (ledger in listOf("ledger-2", "empty")) {
+            assertEquals(2, batch.updateLedger(ids, ledger).getOrThrow().processedCount)
+            ids.forEach { id ->
+                val detail = repo.recordDetail(id).getOrThrow()!!
+                assertEquals("交通", detail.primaryCategoryName)
+                assertEquals(id, detail.secondaryCategoryName)
+                assertEquals(listOf("测试"), detail.tagNames)
+            }
+            assertEquals(-200L, db.accountQueries.accountBalance("account-a").executeAsOne())
+        }
+    }
+
     private fun seed(database: com.omniflow.core.db.OmniFlowDatabase) {
         database.ledgerQueries.insertLedger("ledger-1", "日常账本", null, 1, 1)
         database.ledgerQueries.insertLedger("ledger-2", "旅游账本", null, 1, 1)

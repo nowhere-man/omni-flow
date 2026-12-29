@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.reminder
 
+import com.omniflow.android.ui.appToday
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -49,12 +50,9 @@ import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Reminder
 import java.time.LocalDate as JavaLocalDate
 import java.time.temporal.ChronoUnit
-import kotlinx.datetime.Clock
-import kotlinx.datetime.toLocalDateTime
 
 @Composable
 internal fun ReminderScreen(
@@ -96,7 +94,7 @@ internal fun ReminderScreen(
         state.reminders.filter { it.paused }
     }
 
-    val today = remember { Clock.System.now().toLocalDateTime(AppTimeZone).date }
+    val today = appToday()
     val scheduler = remember(context) { ReminderScheduler(context) }
     val daysUntilMap = remember(activeReminders, today) {
         val todayJava = JavaLocalDate.of(today.year, today.monthNumber, today.dayOfMonth)

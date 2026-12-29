@@ -57,6 +57,7 @@ interface AccountRoleRepository {
 }
 
 interface ReconciliationRepository {
+    fun latestAccountEntry(accountId: AccountId, period: String): ReconciliationEntry?
     fun recordEntry(entry: ReconciliationEntry)
     suspend fun entriesForPeriod(period: String): List<ReconciliationEntry>
     suspend fun allDistinctPeriods(): List<String>

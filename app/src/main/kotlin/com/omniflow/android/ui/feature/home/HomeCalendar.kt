@@ -1,5 +1,6 @@
 package com.omniflow.android.ui.feature.home
 
+import com.omniflow.android.ui.appToday
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,18 +38,13 @@ import com.omniflow.android.ui.designsystem.components.AutoSizeNumber
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.expenseColor
 import com.omniflow.android.ui.designsystem.tokens.incomeColor
-import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.CalendarDaySummary
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.WeekStartDay
 import com.omniflow.core.domain.model.calendarAmountText
-import kotlinx.coroutines.delay
-import kotlinx.datetime.Clock
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
 
 private val CalendarCellHeight = 58.dp
 internal val CalendarMinWidth = 48.dp * 7
@@ -72,13 +67,7 @@ internal fun CalendarMonth(
     weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
 ) {
     val totals = remember(summaries) { summaries.associateBy(CalendarDaySummary::date) }
-    val today by produceState(Clock.System.now().toLocalDateTime(AppTimeZone).date) {
-        while (true) {
-            val now = Clock.System.now()
-            value = now.toLocalDateTime(AppTimeZone).date
-            delay((value.plus(1, DateTimeUnit.DAY).atStartOfDayIn(AppTimeZone) - now).inWholeMilliseconds + 1)
-        }
-    }
+    val today = appToday()
     val weekdays = when (weekStartDay) {
         WeekStartDay.MONDAY -> listOf("一", "二", "三", "四", "五", "六", "日")
         WeekStartDay.SUNDAY -> listOf("日", "一", "二", "三", "四", "五", "六")

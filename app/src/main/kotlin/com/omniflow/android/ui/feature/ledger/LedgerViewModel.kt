@@ -111,22 +111,17 @@ class LedgerViewModel(
         _listState.update { it.copy(error = null) }
     }
 
-    fun saveLedger(original: Ledger?, name: String, cover: String, draft: Bitmap?) {
-        viewModelScope.launch(Dispatchers.IO) {
+    suspend fun saveLedger(original: Ledger?, name: String, cover: String, draft: Bitmap?): Result<Unit> =
+        withContext(Dispatchers.IO) {
             runCatching {
                 val key = draft?.let(covers::save) ?: cover
                 val ledger = Ledger(original?.id ?: java.util.UUID.randomUUID().toString(), name, key)
                 val result = if (original == null) sharedApp.createLedger(ledger) else sharedApp.updateLedger(ledger)
                 if (result.isFailure && draft != null) covers.delete(key)
                 result.getOrThrow()
-            }.onFailure { err ->
-                _listState.update { it.copy(error = err.message) }
-                if (original != null && _detailState.value.ledger?.id == original.id) {
-                    _detailState.update { it.copy(error = err.message) }
-                }
+                Unit
             }
         }
-    }
 
     fun setDefaultLedger(id: LedgerId) {
         viewModelScope.launch(Dispatchers.IO) {
