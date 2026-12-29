@@ -29,8 +29,8 @@ class SqlDelightTransactionDedupeRepositoryTest {
             TransactionType.EXPENSE, false, null, "星巴克咖啡", null, null,
         )
         val statuses = SqlDelightTransactionDedupeRepository(database).check(
-            "ledger", listOf(raw, raw.copy(occurredAt = Instant.fromEpochMilliseconds(8_000_000))),
+            "ledger", listOf(raw, raw.copy(occurredAt = Instant.fromEpochMilliseconds(8_000_000))), listOf("HUSBAND", "HUSBAND"),
         )
-        assertEquals(listOf(ImportDuplicateStatus.SUSPECTED, ImportDuplicateStatus.NONE), statuses)
+        assertEquals(listOf(ImportDuplicateStatus.SUSPECTED, ImportDuplicateStatus.NONE), statuses.map { it.status })
     }
 }

@@ -1,5 +1,17 @@
 package com.omniflow.android.ui
 
+import com.omniflow.core.domain.model.ImportPreviewItem
+import com.omniflow.core.domain.model.ImportCategoryOrigin
+import com.omniflow.core.domain.model.ImportReason
+import com.omniflow.core.domain.model.ImportReasonKind
+import com.omniflow.core.domain.model.TransactionSource
+import com.omniflow.core.domain.model.Category
+import com.omniflow.core.parser.ImportFormat
+import com.omniflow.core.parser.RawTransaction
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -109,6 +121,44 @@ class CompactUiTest(private val fontScale: Float) {
                             SearchSummary(2, income, expense)
                             ExportPreviewSummaryCard(CsvExportResult(0, income.minor, listOf(row)))
                             ExportPreviewRowItem(row, OmniShapeTokens.card)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun importReasonsAndCalendarFitPhone() {
+        val date = LocalDate(2026, 12, 1)
+        val raw = RawTransaction(
+            ImportFormat.WECHAT, Instant.fromEpochSeconds(0), Money(9900), TransactionType.EXPENSE,
+            false, "零钱", "测试商品", "order", "商户消费", counterparty = "京东商城",
+        )
+        val category = Category("category", "ledger", null, "日用百货", null, TransactionType.EXPENSE)
+        val item = ImportPreviewItem("item", raw, raw.type, category.id, ImportCategoryOrigin.NONE,
+            "account", raw.note, emptyList())
+        val linked = item.copy(exclusionReason = ImportReason(ImportReasonKind.CROSS_PLATFORM,
+            linkedId = "original", linkedSource = TransactionSource.JD))
+        val skipped = item.copy(skipReason = ImportReason(ImportReasonKind.REPAYMENT))
+        val excluded = item.copy(exclusionReason = ImportReason(ImportReasonKind.RULE, "测试规则"))
+        assertEquals("不计收支 · 京东已记", linked.statusLabel())
+        assertEquals("已跳过 · 信用卡还款", skipped.statusLabel())
+        assertEquals("不计收支 · 规则", excluded.statusLabel())
+        assertTrue(ImportFilter.NEUTRAL.matches(linked))
+        assertTrue(ImportFilter.SKIPPED.matches(skipped))
+        paparazzi.snapshot(name = "import-reasons") {
+            MaterialExpressiveTheme(colorScheme = omniColorScheme(ThemeColor.MIST_BLUE, false), typography = omniTypography) {
+                Surface(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = homePageMargin(360.dp))) {
+                        CalendarMonth(
+                            DateRange.ofMonth(date),
+                            List(31) { CalendarDaySummary(LocalDate(2026, 12, it + 1), Money(12345678), Money.Zero) },
+                            {},
+                        )
+                        listOf(linked, skipped, excluded).forEach { row ->
+                            ImportPreviewItemRow(row, listOf(category), row == excluded, false, false, false,
+                                {}, {}, {}, {}, {})
                         }
                     }
                 }

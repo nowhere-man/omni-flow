@@ -18,4 +18,5 @@ data class RawTransaction(
     val sourceLedgerName: String? = null,
     val tags: List<String> = emptyList(),
     val tradeStatus: String? = null,
+    val merchantOrder: String? = null,
 )

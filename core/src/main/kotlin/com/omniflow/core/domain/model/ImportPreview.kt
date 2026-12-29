@@ -6,7 +6,35 @@ import com.omniflow.core.parser.RawTransaction
 typealias ImportSessionId = String
 typealias ImportPreviewItemId = String
 
-enum class ImportDuplicateStatus { NONE, CONFIRMED, SUSPECTED }
+enum class ImportDuplicateStatus { NONE, CONFIRMED, SUSPECTED, CROSS_PLATFORM }
+
+data class ImportMatch(
+    val status: ImportDuplicateStatus,
+    val transactionId: TransactionId? = null,
+    val source: TransactionSource? = null,
+    val categoryId: CategoryId? = null,
+    val ownerRole: RoleId? = null,
+)
+
+enum class ImportReasonKind {
+    EXISTING, ZERO_AMOUNT, NEUTRAL, REFUNDED, REFUND, CLOSED, FAILED, REPAYMENT, RULE, MANUAL, CROSS_PLATFORM,
+}
+
+data class ImportReason(
+    val kind: ImportReasonKind,
+    val ruleName: String? = null,
+    val linkedId: TransactionId? = null,
+    val linkedSource: TransactionSource? = null,
+)
+
+data class TransactionImport(
+    val merchantOrder: String?,
+    val relatedSource: TransactionSource?,
+    val exclusion: ImportReason?,
+    val syncBalance: Boolean,
+) {
+    val affectsBalance: Boolean get() = syncBalance && exclusion?.kind != ImportReasonKind.CROSS_PLATFORM
+}
 
 enum class ImportCategoryOrigin { NONE, RULE, MEMORY, AI, USER }
 
@@ -29,10 +57,16 @@ data class ImportPreviewItem(
     val accountId: AccountId?,
     val note: String?,
     val tags: List<String>,
-    val isExcluded: Boolean,
-    val isSkipped: Boolean,
-    val duplicateStatus: ImportDuplicateStatus,
+    val skipReason: ImportReason? = null,
+    val exclusionReason: ImportReason? = null,
+    val match: ImportMatch = ImportMatch(ImportDuplicateStatus.NONE),
+    val matchedRule: Rule? = null,
+    val skipOverridden: Boolean = false,
+    val exclusionOverridden: Boolean = false,
 ) {
+    val isExcluded: Boolean get() = exclusionReason != null
+    val isSkipped: Boolean get() = skipReason != null
+    val duplicateStatus: ImportDuplicateStatus get() = match.status
     val isImportLocked: Boolean get() = duplicateStatus == ImportDuplicateStatus.CONFIRMED || raw.amount.minor <= 0L
     val requiresTypeSelection: Boolean get() = !isSkipped && type == null
     val requiresCategorySelection: Boolean get() = !isSkipped && categoryId == null
@@ -102,5 +136,5 @@ data class ImportAccountBatchEdit(
 
 data class ImportCommitResult(
     val importedCount: Int,
-    val excludedCount: Int,
+    val skippedCount: Int,
 )

@@ -197,7 +197,7 @@ class OmniFlowViewModel(
     private var importJob: Job? = null
     private val pendingImportQueue = ArrayDeque<PendingImportFile>()
     private var batchImportedTotal: Int = 0
-    private var batchExcludedTotal: Int = 0
+    private var batchSkippedTotal: Int = 0
     private var batchTotalFiles: Int = 0
     private var batchCurrentIndex: Int = 0
     private var loadBackupsJob: Job? = null
@@ -400,26 +400,26 @@ class OmniFlowViewModel(
 
     fun openSearchFor(query: TransactionSearchQuery) = searchController.openSearchFor(query)
 
+    suspend fun loadTransactionDetail(id: String): TransactionRecordDetailUiState {
+        val result = sharedApp.getTransactionRecordDetail(id)
+        val detail = result.getOrNull() ?: return TransactionRecordDetailUiState(
+            error = result.exceptionOrNull()?.message ?: "交易不存在或已删除",
+        )
+        return TransactionRecordDetailUiState(
+            transaction = detail.transaction,
+            ledgerName = detail.ledgerName,
+            accountName = detail.accountName,
+            primaryCategoryName = detail.primaryCategoryName,
+            secondaryCategoryName = detail.secondaryCategoryName,
+            categoryIconKey = detail.categoryIconKey,
+            tagNames = detail.tagNames,
+        )
+    }
+
     fun showTransactionRecordDetail(transactionId: String) {
         _transactionRecordDetailUiState.value = TransactionRecordDetailUiState(isLoading = true)
         viewModelScope.launch {
-            val result = sharedApp.getTransactionRecordDetail(transactionId)
-            val detail = result.getOrNull()
-            if (detail == null) {
-                _transactionRecordDetailUiState.value = TransactionRecordDetailUiState(
-                    error = result.exceptionOrNull()?.message ?: "交易不存在或已删除",
-                )
-                return@launch
-            }
-            _transactionRecordDetailUiState.value = TransactionRecordDetailUiState(
-                transaction = detail.transaction,
-                ledgerName = detail.ledgerName,
-                accountName = detail.accountName,
-                primaryCategoryName = detail.primaryCategoryName,
-                secondaryCategoryName = detail.secondaryCategoryName,
-                categoryIconKey = detail.categoryIconKey,
-                tagNames = detail.tagNames,
-            )
+            _transactionRecordDetailUiState.value = loadTransactionDetail(transactionId)
         }
     }
 
@@ -928,7 +928,7 @@ class OmniFlowViewModel(
         cancelImport()
         pendingImportQueue.addAll(files)
         batchImportedTotal = 0
-        batchExcludedTotal = 0
+        batchSkippedTotal = 0
         batchTotalFiles = files.size
         batchCurrentIndex = 0
         startNextQueuedImport()
@@ -1012,17 +1012,17 @@ class OmniFlowViewModel(
     }
 
     private fun finishImportBatchOrReset() {
-        val summaryMsg = if (batchImportedTotal > 0 || batchExcludedTotal > 0) {
+        val summaryMsg = if (batchImportedTotal > 0 || batchSkippedTotal > 0) {
             if (batchTotalFiles > 1) {
-                "批量导入完成（共 $batchTotalFiles 个文件）：已导入 $batchImportedTotal 条，跳过 $batchExcludedTotal 条"
+                "批量导入完成（共 $batchTotalFiles 个文件）：已导入 $batchImportedTotal 条，跳过 $batchSkippedTotal 条"
             } else {
-                "已导入 $batchImportedTotal 条，跳过 $batchExcludedTotal 条"
+                "已导入 $batchImportedTotal 条，跳过 $batchSkippedTotal 条"
             }
         } else null
         batchTotalFiles = 0
         batchCurrentIndex = 0
         batchImportedTotal = 0
-        batchExcludedTotal = 0
+        batchSkippedTotal = 0
         _moreUiState.value = _moreUiState.value.copy(
             importPreview = null,
             importDateFilter = null,
@@ -1151,7 +1151,7 @@ class OmniFlowViewModel(
         batchTotalFiles = 0
         batchCurrentIndex = 0
         batchImportedTotal = 0
-        batchExcludedTotal = 0
+        batchSkippedTotal = 0
         val preview = _moreUiState.value.importPreview
         _moreUiState.value = _moreUiState.value.copy(
             importPreview = null,
@@ -1182,7 +1182,7 @@ class OmniFlowViewModel(
                 updateAccountBalances = state.importUpdateAccountBalances,
             ).onSuccess { result ->
                 batchImportedTotal += result.importedCount
-                batchExcludedTotal += result.excludedCount
+                batchSkippedTotal += result.skippedCount
                 if (pendingImportQueue.isNotEmpty()) {
                     startNextQueuedImport()
                 } else {

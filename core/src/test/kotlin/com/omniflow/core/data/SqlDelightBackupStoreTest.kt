@@ -95,7 +95,7 @@ class SqlDelightBackupStoreTest {
                     deviceId = "device",
                     backupId = "broken",
                     createdAt = kotlinx.datetime.Instant.fromEpochMilliseconds(1),
-                    payload = JsonObject(mapOf("version" to JsonPrimitive(4))).toString(),
+                    payload = JsonObject(mapOf("version" to JsonPrimitive(5))).toString(),
                 ),
             )
         }

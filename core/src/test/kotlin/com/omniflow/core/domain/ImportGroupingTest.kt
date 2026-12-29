@@ -1,5 +1,8 @@
 package com.omniflow.core.domain
 
+import com.omniflow.core.domain.model.ImportMatch
+import com.omniflow.core.domain.model.ImportReason
+import com.omniflow.core.domain.model.ImportReasonKind
 import com.omniflow.core.domain.model.Category
 import com.omniflow.core.domain.model.DateRange
 import com.omniflow.core.domain.model.ImportCategoryDefaults
@@ -100,7 +103,7 @@ class ImportGroupingTest {
 
         assertEquals(ImportItemBucket.EXISTING, existing.bucket())
         assertEquals(ImportItemBucket.SUSPECTED_DUPLICATE, suspected.bucket())
-        assertEquals(ImportItemBucket.NEUTRAL, neutral.bucket())
+        assertEquals(ImportItemBucket.SKIPPED, neutral.bucket())
         assertEquals(ImportItemBucket.SKIPPED, skipped.bucket())
         assertEquals(ImportItemBucket.PENDING, pending.bucket())
         assertEquals(ImportItemBucket.READY, ready.bucket())
@@ -247,9 +250,9 @@ class ImportGroupingTest {
         accountId = "account-1",
         note = raw.note,
         tags = emptyList(),
-        isExcluded = isExcluded,
-        isSkipped = isSkipped,
-        duplicateStatus = duplicateStatus,
+        exclusionReason = if (isExcluded) ImportReason(ImportReasonKind.MANUAL) else null,
+        skipReason = if (isSkipped) ImportReason(ImportReasonKind.MANUAL) else null,
+        match = ImportMatch(duplicateStatus),
     )
 
     private fun stateOf(vararg items: ImportPreviewItem) = ImportPreviewState(

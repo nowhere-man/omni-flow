@@ -16,6 +16,9 @@ SELECT * FROM transaction_tag;
 allTransactionsForBackup:
 SELECT * FROM transaction_record;
 
+allImportsForBackup:
+SELECT * FROM transaction_import;
+
 allRulesForBackup:
 SELECT * FROM rule;
 

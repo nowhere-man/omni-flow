@@ -13,7 +13,7 @@ import com.omniflow.core.domain.model.Money
 import com.omniflow.core.domain.model.MonthlyReconciliationMeta
 import com.omniflow.core.domain.model.ReconciliationEntry
 import com.omniflow.core.parser.RawTransaction
-import com.omniflow.core.domain.model.ImportDuplicateStatus
+import com.omniflow.core.domain.model.ImportMatch
 import com.omniflow.core.domain.model.Rule
 import com.omniflow.core.domain.model.RuleId
 import com.omniflow.core.domain.model.Reminder
@@ -129,5 +129,9 @@ interface ImportCommitRepository {
 }
 
 interface TransactionDedupeRepository {
-    suspend fun check(ledgerId: LedgerId, items: List<RawTransaction>): List<ImportDuplicateStatus>
+    suspend fun check(
+        ledgerId: LedgerId,
+        items: List<RawTransaction>,
+        ownerRoles: List<RoleId?>,
+    ): List<ImportMatch>
 }

@@ -487,8 +487,10 @@ fun OmniFlowApp(
                 )
                 is OmniRoute.TransactionDetail -> {
                     LaunchedEffect(key.id) { viewModel.showTransactionRecordDetail(key.id) }
+                    var linkedId by remember(key.id) { mutableStateOf<String?>(null) }
                     TransactionRecordDetailSheet(
                         state = transactionRecordDetailState,
+                        onOpenLinked = { linkedId = it },
                         onDismiss = {
                             viewModel.dismissTransactionRecordDetail()
                             navigationState.goBack()
@@ -502,6 +504,7 @@ fun OmniFlowApp(
                             viewModel.deleteTransactionRecordDetail { navigationState.goBack() }
                         },
                     )
+                    linkedId?.let { id -> LinkedTransactionSheet(id, viewModel) { linkedId = null } }
                 }
                 is OmniRoute.RangeDetail -> {
                     val detail by remember(viewModel, key) {
@@ -682,7 +685,7 @@ private fun HomeScreen(
     val home = state.home
     Column(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val margin = ((maxWidth - CalendarMinWidth) / 2).coerceIn(0.dp, OmniSpacingTokens.pageHorizontal)
+            val margin = homePageMargin(maxWidth)
             when {
                 state.isLoading && home == null -> LoadingState()
                 state.error != null && home == null -> ErrorState(state.error)
@@ -864,3 +867,6 @@ private fun LoadingState() {
 private fun ErrorState(message: String) {
     OmniEmptyState(message = message)
 }
+
+internal fun homePageMargin(width: Dp): Dp =
+    ((width - CalendarMinWidth) / 2).coerceIn(0.dp, OmniSpacingTokens.pageHorizontal)

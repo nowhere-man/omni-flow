@@ -179,7 +179,7 @@ private fun RuleChip(
     }
 }
 
-private fun conditionText(type: RuleConditionType, value: String): String = when (type) {
+internal fun conditionText(type: RuleConditionType, value: String): String = when (type) {
     RuleConditionType.COUNTERPARTY_CONTAINS -> "商户含「$value」"
     RuleConditionType.NOTE_CONTAINS -> "备注含「$value」"
     RuleConditionType.TRANSACTION_TYPE -> when (value) {

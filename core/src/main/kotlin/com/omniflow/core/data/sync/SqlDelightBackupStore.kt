@@ -17,7 +17,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-private const val BACKUP_VERSION = 4
+private const val BACKUP_VERSION = 5
 private const val EMBEDDED_COVER = "data:image/jpeg;base64,"
 
 class SqlDelightBackupStore(
@@ -68,6 +68,10 @@ class SqlDelightBackupStore(
                         it.occurred_at, it.note, it.is_excluded, it.external_source, it.external_id,
                         it.created_at, it.updated_at,
                     )
+                }
+                section("imports", queries.allImportsForBackup()) {
+                    row(it.transaction_id, it.merchant_order, it.related_source, it.exclusion_reason,
+                        it.rule_name, it.duplicate_of, it.sync_balance)
                 }
                 section("rules", queries.allRulesForBackup()) {
                     row(
@@ -204,6 +208,12 @@ class SqlDelightBackupStore(
                     values.long(11), values.long(12),
                 )
             }
+            root.rows("imports").forEach { values ->
+                database.transactionQueries.saveImport(
+                    values.text(0), values.nullableText(1), values.nullableText(2), values.nullableText(3),
+                    values.nullableText(4), values.nullableText(5), values.long(6),
+                )
+            }
             root.rows("transactionTags").forEach { values ->
                 database.tagQueries.insertTransactionTag(values.text(0), values.text(1))
             }
@@ -306,6 +316,7 @@ private val REQUIRED_SECTIONS = listOf(
     "tags",
     "transactionTags",
     "transactions",
+    "imports",
     "rules",
     "categoryMemories",
     "budgets",

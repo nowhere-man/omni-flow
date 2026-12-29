@@ -1,5 +1,6 @@
 package com.omniflow.android.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -1084,16 +1085,8 @@ internal fun ImportPreviewItemRow(
         }
     }
 
-    val tradeStatus = item.raw.tradeStatus?.trim()?.takeIf(String::isNotEmpty)
-    val statusBadge = when {
-        item.duplicateStatus == ImportDuplicateStatus.CONFIRMED -> Triple("已存在", false, false)
-        item.duplicateStatus == ImportDuplicateStatus.SUSPECTED -> Triple("疑似重复", true, false)
-        item.raw.amount.minor <= 0L -> Triple("零金额", false, true)
-        item.isExcluded && item.raw.type == null && tradeStatus != null -> Triple(tradeStatus, false, true)
-        item.isSkipped -> Triple("已跳过", false, true)
-        item.isExcluded -> Triple("不计收支", false, false)
-        else -> null
-    }
+    val statusBadge = item.statusLabel()
+    val isWarn = item.duplicateStatus == ImportDuplicateStatus.SUSPECTED && !item.isSkipped && !item.isExcluded
 
     val shape = segmentedItemShape(1, if (isLastInGroup) 1 else 2)
 
@@ -1204,9 +1197,10 @@ internal fun ImportPreviewItemRow(
                     )
 
                     // 副行：可点击分类胶囊 + 来源/状态微标
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        itemVerticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         val isUncategorized = item.categoryId == null
                         val pillContainer = if (isUncategorized) {
@@ -1225,7 +1219,6 @@ internal fun ImportPreviewItemRow(
                             enabled = !readOnly && !selectionMode,
                             shape = CircleShape,
                             color = pillContainer,
-                            modifier = Modifier.weight(1f, fill = false),
                         ) {
                             Row(
                                 modifier = Modifier.padding(
@@ -1281,17 +1274,17 @@ internal fun ImportPreviewItemRow(
                             else -> Unit
                         }
 
-                        statusBadge?.let { (badgeText, isWarn, isMuted) ->
+                        statusBadge?.let { badgeText ->
                             InlinePillBadge(
                                 text = badgeText,
                                 containerColor = when {
                                     isWarn -> warningColors.container.copy(alpha = alpha)
-                                    isMuted -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+                                    item.isSkipped -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
                                     else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)
                                 },
                                 contentColor = when {
                                     isWarn -> warningColors.content.copy(alpha = alpha)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isMuted) 0.85f else alpha)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (item.isSkipped) 0.85f else alpha)
                                 },
                             )
                         }

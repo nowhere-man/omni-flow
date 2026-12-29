@@ -137,6 +137,7 @@ internal fun ImportPreviewSection(
     var accountPicker by remember { mutableStateOf<AccountPickerTarget?>(null) }
     var groupActionTarget by remember { mutableStateOf<GroupActionTarget?>(null) }
     var detailItemId by remember { mutableStateOf<String?>(null) }
+    var linkedId by remember(preview.sessionId) { mutableStateOf<String?>(null) }
     var showDateSheet by remember { mutableStateOf(false) }
     var ruleDraft by remember { mutableStateOf<RuleDraft?>(null) }
 
@@ -648,6 +649,7 @@ internal fun ImportPreviewSection(
                 accounts = scopedAccounts,
                 roles = effectiveRoles,
                 onDismiss = { detailItemId = null },
+                onOpenLinked = { linkedId = it },
                 onSave = { type, categoryId, accountId, note, isExcluded, isSkipped ->
                     if (isSkipped != currentItem.isSkipped || categoryId != currentItem.categoryId) {
                         pinIfVolatileFilter(setOf(currentItem.id))
@@ -668,6 +670,8 @@ internal fun ImportPreviewSection(
             detailItemId = null
         }
     }
+
+    linkedId?.let { id -> LinkedTransactionSheet(id, viewModel) { linkedId = null } }
 
     if (showDateSheet && dateFilter != null) {
         ImportDateFilterSheet(

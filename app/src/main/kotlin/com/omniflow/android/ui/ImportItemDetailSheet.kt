@@ -1,5 +1,9 @@
 package com.omniflow.android.ui
 
+import com.omniflow.core.domain.model.withSkipped
+import com.omniflow.core.domain.model.forOwnerAndType
+import com.omniflow.core.domain.model.withSelection
+import com.omniflow.android.ui.feature.rule.conditionText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +64,6 @@ import com.omniflow.android.ui.feature.rule.RuleDraft
 import com.omniflow.core.domain.model.Account
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Category
-import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportItemGroup
 import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.RuleActionType
@@ -90,22 +93,24 @@ internal fun ImportItemDetailSheet(
         isSkipped: Boolean,
     ) -> Unit,
     onCreateRule: (RuleDraft) -> Unit,
+    onOpenLinked: (String) -> Unit,
 ) {
-    val isConfirmedDuplicate = item.duplicateStatus == ImportDuplicateStatus.CONFIRMED
-    val isZeroAmount = item.raw.amount.minor <= 0L
-    val isReadOnly = isConfirmedDuplicate || isZeroAmount
+    val isReadOnly = item.isImportLocked
     var type by remember(item.id) { mutableStateOf(item.type) }
     var categoryId by remember(item.id) { mutableStateOf(item.categoryId) }
     var accountId by remember(item.id) { mutableStateOf(item.accountId) }
     var note by remember(item.id) { mutableStateOf(item.note.orEmpty()) }
-    var isExcluded by remember(item.id) { mutableStateOf(item.isExcluded) }
     var isSkipped by remember(item.id) { mutableStateOf(item.isSkipped) }
 
+    var showRule by remember(item.matchedRule) { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
     var showAccountPicker by remember { mutableStateOf(false) }
 
     val selectedCategory = categories.firstOrNull { it.id == categoryId }
     val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val eligible = item.forOwnerAndType(selectedAccount?.ownerRole, type)
+    var isExcluded by remember(item.id, eligible.match) { mutableStateOf(eligible.isExcluded) }
+    val decision = eligible.withSelection(isSkipped, isExcluded)
     val occurredDateTime = remember(item.raw.occurredAt) {
         item.raw.occurredAt.toLocalDateTime(AppTimeZone)
     }
@@ -124,7 +129,7 @@ internal fun ImportItemDetailSheet(
             null
         } else {
             {
-                onSave(type, categoryId, accountId, note.trim(), isExcluded, isSkipped)
+                onSave(type, categoryId, accountId, note.trim(), decision.isExcluded, decision.isSkipped)
                 onDismiss()
             }
         },
@@ -192,18 +197,18 @@ internal fun ImportItemDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (isConfirmedDuplicate) {
-                        Text(
-                            text = "该笔交易与账本中已有记录重复，默认跳过且不可入账。",
-                            style = OmniTypographyTokens.caption,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else if (isZeroAmount) {
-                        Text(
-                            text = "金额为 0 的交易默认跳过且不可入账。",
-                            style = OmniTypographyTokens.caption,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                    val reason = decision.skipReason ?: decision.exclusionReason
+                    val linked = reason?.linkedId
+                    val rule = item.matchedRule
+                    when {
+                        linked != null -> TextButton(onClick = { onOpenLinked(linked) }) {
+                            Text("关联交易 · ${reason.linkedSource?.displayName().orEmpty()} ${item.raw.amount.asRmb()}")
+                        }
+                        reason?.ruleName != null && rule != null -> {
+                            TextButton(onClick = { showRule = !showRule }) { Text("命中规则 · ${rule.name}") }
+                            if (showRule) Text(conditionText(rule.conditionType, rule.conditionValue))
+                        }
+                        else -> decision.statusLabel()?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                     }
                 }
             }
@@ -368,15 +373,12 @@ internal fun ImportItemDetailSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("跳过不导入", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("开启后本次入账会忽略这笔明细", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OmniExpressiveSwitch(
                                 checked = isSkipped,
                                 onCheckedChange = { skipped ->
+                                    isExcluded = decision.withSkipped(skipped).isExcluded
                                     isSkipped = skipped
-                                    if (!skipped && item.raw.type == null && item.raw.isExcluded && item.isSkipped) {
-                                        isExcluded = false
-                                    }
                                 },
                             )
                         }
@@ -395,10 +397,9 @@ internal fun ImportItemDetailSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("不计收支", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text("入账但排除在首页与统计收支外", style = OmniTypographyTokens.caption, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             OmniExpressiveSwitch(
-                                checked = isExcluded,
+                                checked = decision.isExcluded,
                                 onCheckedChange = { isExcluded = it },
                             )
                         }

@@ -4,7 +4,6 @@ import com.omniflow.core.data.local.SQL_BATCH_SIZE
 import com.omniflow.core.data.local.databaseResult
 import com.omniflow.core.data.repository.BalanceChanges
 import com.omniflow.core.data.repository.TagResolver
-import com.omniflow.core.data.repository.balanceDelta
 import com.omniflow.core.db.BatchRows
 import com.omniflow.core.db.OmniFlowDatabase
 import com.omniflow.core.domain.facade.BatchTransactionFacade
@@ -39,7 +38,7 @@ class SqlDelightBatchTransactionFacade(
 
     override suspend fun delete(transactionIds: List<TransactionId>) = batch(transactionIds) { rows, timestamp ->
         val balances = BalanceChanges()
-        rows.forEach { balances.add(it.account_id, -balanceDelta(it.type, it.amount_minor)) }
+        rows.forEach { balances.add(it.account_id, -it.balance_delta) }
         rows.map { it.id }.chunked(SQL_BATCH_SIZE).forEach {
             database.tagQueries.deleteLinksForTransactions(it)
             database.transactionQueries.deleteTransactions(it)
@@ -54,7 +53,7 @@ class SqlDelightBatchTransactionFacade(
             val balances = BalanceChanges()
             val changed = rows.filter { it.account_id != targetAccountId }
             changed.forEach {
-                val delta = balanceDelta(it.type, it.amount_minor)
+                val delta = it.balance_delta
                 balances.add(it.account_id, -delta)
                 balances.add(targetAccountId, delta)
             }

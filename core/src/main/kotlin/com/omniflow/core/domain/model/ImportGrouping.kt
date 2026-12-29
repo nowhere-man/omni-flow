@@ -20,10 +20,7 @@ data class ImportItemGroup(
     val items: List<ImportPreviewItem>,
     val expenseTotal: Money,
     val incomeTotal: Money,
-) {
-    /** 组内出现过的分类；单个元素说明整组已归到同一分类，null 元素代表还有条目没分类。 */
-    val categoryIds: Set<CategoryId?> get() = items.mapTo(mutableSetOf()) { it.categoryId }
-}
+)
 
 /**
  * 归类键按来源选：支付宝和京东的「交易分类」是真正的消费分类，适合整组套用；
@@ -43,15 +40,12 @@ val RawTransaction.groupingLabel: String get() = groupingKey ?: "未归类"
 
 fun ImportPreviewItem.bucket(): ImportItemBucket = when {
     duplicateStatus == ImportDuplicateStatus.CONFIRMED -> ImportItemBucket.EXISTING
-    duplicateStatus == ImportDuplicateStatus.SUSPECTED -> ImportItemBucket.SUSPECTED_DUPLICATE
-    isExcluded && raw.type == null -> ImportItemBucket.NEUTRAL
     isSkipped -> ImportItemBucket.SKIPPED
+    isExcluded -> ImportItemBucket.NEUTRAL
+    duplicateStatus == ImportDuplicateStatus.SUSPECTED -> ImportItemBucket.SUSPECTED_DUPLICATE
     requiresTypeSelection || requiresCategorySelection -> ImportItemBucket.PENDING
     else -> ImportItemBucket.READY
 }
-
-fun ImportPreviewState.countIn(vararg buckets: ImportItemBucket): Int =
-    items.count { it.bucket() in buckets }
 
 /** 条目交易时间是否落在 [range] 内（start 含、end 不含），与导入 commit 的过滤口径一致。 */
 fun ImportPreviewItem.occurredIn(range: DateRange): Boolean =

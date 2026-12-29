@@ -1,8 +1,8 @@
 package com.omniflow.core.domain.usecase
 
+import com.omniflow.core.domain.model.applyDecision
 import com.omniflow.core.domain.model.ImportPreviewItem
 import com.omniflow.core.domain.model.ImportPreviewState
-import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportSessionId
 import com.omniflow.core.domain.model.LedgerId
@@ -36,11 +36,7 @@ class CreateImportPreviewUseCase(
                     accountId = null,
                     note = transaction.note,
                     tags = transaction.tags,
-                    isExcluded = transaction.isExcluded,
-                    isSkipped = false,
-                    duplicateStatus = ImportDuplicateStatus.NONE,
-                )
+                ).applyDecision(null)
             },
         )
-
 }

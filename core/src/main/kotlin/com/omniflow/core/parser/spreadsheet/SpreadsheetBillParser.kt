@@ -36,7 +36,7 @@ object SpreadsheetBillParser {
                     occurredAt = parseDateTime(value(row, header, "交易时间") ?: error("缺少交易时间")),
                     amount = parseMoney(value(row, header, "金额(元)") ?: error("缺少金额")),
                     type = transactionType(direction),
-                    isExcluded = direction == "中性交易" || direction == null,
+                    isExcluded = direction == "中性交易" || direction == "不计收支" || direction == null,
                     accountName = value(row, header, "支付方式"),
                     note = joinNote(
                         value(row, header, "交易对方"),
@@ -44,6 +44,7 @@ object SpreadsheetBillParser {
                         value(row, header, "备注"),
                     ),
                     externalId = value(row, header, "交易单号"),
+                    merchantOrder = value(row, header, "商户单号") ?: value(row, header, "商家订单号"),
                     sourceCategory = value(row, header, "交易类型"),
                     counterparty = value(row, header, "交易对方"),
                     tradeStatus = value(row, header, "当前状态") ?: value(row, header, "交易状态"),
@@ -95,7 +96,7 @@ object SpreadsheetBillParser {
     private fun transactionType(direction: String?): TransactionType? = when (direction) {
         "收入" -> TransactionType.INCOME
         "支出" -> TransactionType.EXPENSE
-        "中性交易", null -> null
+        "中性交易", "不计收支", null -> null
         else -> error("无法识别微信收支类型：${direction.orEmpty()}")
     }
 

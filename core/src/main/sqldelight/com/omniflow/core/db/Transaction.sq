@@ -21,6 +21,37 @@ CREATE INDEX transaction_record_category_id ON transaction_record(category_id);
 CREATE UNIQUE INDEX transaction_record_external_order ON transaction_record(external_source, external_id)
 WHERE external_source IS NOT NULL AND external_id IS NOT NULL;
 
+CREATE TABLE transaction_import (
+    transaction_id TEXT NOT NULL PRIMARY KEY REFERENCES transaction_record(id) ON DELETE CASCADE,
+    merchant_order TEXT,
+    related_source TEXT,
+    exclusion_reason TEXT,
+    rule_name TEXT,
+    duplicate_of TEXT UNIQUE REFERENCES transaction_record(id) ON DELETE SET NULL,
+    sync_balance INTEGER NOT NULL,
+    CHECK (duplicate_of IS NULL OR (duplicate_of != transaction_id AND exclusion_reason = 'CROSS_PLATFORM'))
+);
+
+saveImport:
+INSERT INTO transaction_import(
+    transaction_id, merchant_order, related_source, exclusion_reason, rule_name, duplicate_of, sync_balance
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+clearExclusion:
+UPDATE transaction_import SET exclusion_reason = NULL, rule_name = NULL, duplicate_of = NULL
+WHERE transaction_id = :id;
+
+importDetails:
+SELECT i.*, original.external_source AS original_source
+FROM transaction_import i
+LEFT JOIN transaction_record original ON original.id = i.duplicate_of
+WHERE i.transaction_id = :id;
+
+CREATE VIEW balance_transaction AS
+SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason = 'CROSS_PLATFORM'
+    THEN 0 WHEN t.type = 'INCOME' THEN t.amount_minor ELSE -t.amount_minor END AS balance_delta
+FROM transaction_record t LEFT JOIN transaction_import i ON t.id = i.transaction_id;
+
 insertTransaction:
 INSERT INTO transaction_record(
     id, ledger_id, account_id, category_id, amount_minor, type, occurred_at, note,
@@ -58,22 +89,26 @@ DELETE FROM transaction_record WHERE id = :id;
 existingExternalIds:
 SELECT external_id FROM transaction_record WHERE external_source = :source AND external_id IN :ids;
 
+linkedOriginals:
+SELECT t.id, t.ledger_id, t.type, t.amount_minor, t.occurred_at, a.owner_role
+FROM transaction_record t JOIN account a ON a.id = t.account_id
+WHERE t.is_excluded = 0 AND t.id IN :ids;
+
 duplicateCandidates:
-SELECT occurred_at, amount_minor, note FROM transaction_record
-WHERE ledger_id = :ledger_id AND occurred_at >= :start AND occurred_at < :end_time
-ORDER BY occurred_at;
+SELECT t.id, t.occurred_at, t.amount_minor, t.note, t.external_source, t.type, t.category_id,
+       a.owner_role, i.merchant_order, i.related_source, t.is_excluded, linked.transaction_id AS linked_id
+FROM transaction_record t
+JOIN account a ON a.id = t.account_id
+LEFT JOIN transaction_import i ON i.transaction_id = t.id
+LEFT JOIN transaction_import linked ON linked.duplicate_of = t.id
+WHERE t.ledger_id = :ledger_id AND t.occurred_at >= :start AND t.occurred_at < :end_time
+ORDER BY t.occurred_at;
 
 accountBalanceDeltasForLedger:
 SELECT
     account_id,
-    COALESCE(SUM(
-        CASE
-            WHEN type = 'INCOME' THEN amount_minor
-            WHEN type = 'EXPENSE' THEN -amount_minor
-            ELSE 0
-        END
-    ), 0) AS balance_delta
-FROM transaction_record
+    COALESCE(SUM(balance_delta), 0) AS balance_delta
+FROM balance_transaction
 WHERE ledger_id = :ledger_id
 GROUP BY account_id;
 
@@ -176,7 +211,7 @@ transactionForCategory:
 SELECT id FROM transaction_record WHERE category_id = :category_id LIMIT 1;
 
 batchRows:
-SELECT id, ledger_id, account_id, category_id, type, amount_minor FROM transaction_record WHERE id IN :ids;
+SELECT id, ledger_id, account_id, category_id, type, balance_delta FROM balance_transaction WHERE id IN :ids;
 
 deleteTransactions:
 DELETE FROM transaction_record WHERE id IN :ids;

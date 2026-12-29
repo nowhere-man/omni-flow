@@ -2,6 +2,8 @@
 
 package com.omniflow.android.ui
 
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,18 +54,19 @@ import com.omniflow.core.domain.model.transactionDateTimeText
 internal fun TransactionRecordDetailSheet(
     state: TransactionRecordDetailUiState,
     onDismiss: () -> Unit,
-    onEdit: (String) -> Unit,
-    onDelete: () -> Unit,
+    onEdit: ((String) -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onOpenLinked: ((String) -> Unit)? = null,
 ) {
     var confirmDelete by remember(state.transaction?.id) { mutableStateOf(false) }
     OmniSheetScaffold(
         title = "明细详情",
         onDismiss = onDismiss,
-        onSave = state.transaction?.let { transaction -> { onEdit(transaction.id) } },
+        onSave = state.transaction?.let { transaction -> onEdit?.let { edit -> { edit(transaction.id) } } },
         saveText = "编辑",
         saveEnabled = !state.isDeleting,
         cancelText = "关闭",
-        trailingAction = if (state.transaction != null) {
+        trailingAction = if (state.transaction != null && onDelete != null) {
             {
                 IconButton(onClick = { confirmDelete = true }, enabled = !state.isDeleting) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = "删除明细", tint = MaterialTheme.colorScheme.error)
@@ -92,8 +95,16 @@ internal fun TransactionRecordDetailSheet(
                         ) {
                             CategoryIcon(state.categoryIconKey, size = 64)
                             if (transaction.isExcluded) {
+                                val reason = transaction.importInfo?.exclusion
+                                val label = when {
+                                    reason?.ruleName != null -> "规则 · ${reason.ruleName}"
+                                    reason != null -> reason.label()
+                                    transaction.importInfo != null || transaction.source == null ||
+                                        transaction.source == TransactionSource.MANUAL -> "手动"
+                                    else -> null
+                                }
                                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Text("不计入统计", Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    Text(listOfNotNull("不计入统计", label).joinToString(" · "), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelMedium)
                                 }
                             }
@@ -127,6 +138,10 @@ internal fun TransactionRecordDetailSheet(
                         transaction.note?.takeIf(String::isNotBlank)?.let {
                             DetailRow(Icons.AutoMirrored.Filled.Notes, "备注", it, maxLines = Int.MAX_VALUE)
                         }
+                        val linked = transaction.importInfo?.exclusion?.linkedId
+                        if (linked != null && onOpenLinked != null) {
+                            TextButton(onClick = { onOpenLinked(linked) }) { Text("查看关联交易") }
+                        }
                         transaction.source?.let { DetailRow(Icons.Default.SyncAlt, "来源", it.displayName()) }
                     }
 
@@ -140,7 +155,7 @@ internal fun TransactionRecordDetailSheet(
         }
     }
 
-    if (confirmDelete) {
+    if (confirmDelete && onDelete != null) {
         OmniConfirmSheet(
             title = "删除这条明细？",
             message = "删除后将无法恢复。",
@@ -177,7 +192,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, maxLines:
     }
 }
 
-private fun TransactionSource.displayName(): String = when (this) {
+internal fun TransactionSource.displayName(): String = when (this) {
     TransactionSource.MANUAL -> "手动记账"
     TransactionSource.ALIPAY -> "支付宝"
     TransactionSource.WECHAT -> "微信"
@@ -186,4 +201,12 @@ private fun TransactionSource.displayName(): String = when (this) {
     TransactionSource.CCB -> "建设银行"
     TransactionSource.BOC -> "中国银行"
     TransactionSource.CMB -> "招商银行"
+}
+
+@Composable
+internal fun LinkedTransactionSheet(id: String, viewModel: OmniFlowViewModel, onDismiss: () -> Unit) {
+    val state by produceState(TransactionRecordDetailUiState(isLoading = true), id) {
+        value = viewModel.loadTransactionDetail(id)
+    }
+    TransactionRecordDetailSheet(state = state, onDismiss = onDismiss)
 }

@@ -91,6 +91,7 @@ data class Transaction(
     val source: TransactionSource?,
     val externalId: String?,
     val tagIds: Set<TagId> = emptySet(),
+    val importInfo: TransactionImport? = null,
 )
 
 data class AccountSummary(

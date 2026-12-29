@@ -1,5 +1,10 @@
 package com.omniflow.core.data.facade
 
+import com.omniflow.core.domain.model.billReason
+import com.omniflow.core.domain.model.applyDecision
+import com.omniflow.core.domain.model.TransactionImport
+import com.omniflow.core.domain.model.orderKey
+import com.omniflow.core.domain.model.relatedSource
 import com.omniflow.core.data.repository.ImportSession
 import com.omniflow.core.domain.ai.CategoryOption
 import com.omniflow.core.domain.ai.CategorySuggester
@@ -15,7 +20,6 @@ import com.omniflow.core.domain.model.ImportCategoryBatchEdit
 import com.omniflow.core.domain.model.ImportCategoryDefaults
 import com.omniflow.core.domain.model.ImportCategoryOrigin
 import com.omniflow.core.domain.model.ImportCommitResult
-import com.omniflow.core.domain.model.ImportDuplicateStatus
 import com.omniflow.core.domain.model.ImportExcludeBatchEdit
 import com.omniflow.core.domain.model.ImportPreviewEdit
 import com.omniflow.core.domain.model.ImportPreviewItem
@@ -98,6 +102,9 @@ class SqlDelightImportWorkflow(
             val sessionId = ids.next()
             emit(Result.success(progressState(request, ImportPreviewPhase.ENRICHING, 0.7f, format)))
             val activeCategories = categories.activeCategories(request.ledgerId)
+            val activeAccounts = accounts.activeAccounts().filter {
+                request.ownerRoleId == null || it.ownerRole == request.ownerRoleId
+            }
             val enriched = enrichPreview(
                 previewFactory.fromRaw(
                     sessionId = sessionId,
@@ -106,7 +113,7 @@ class SqlDelightImportWorkflow(
                     transactions = rawItems,
                     ownerRoleId = request.ownerRoleId,
                 ),
-                activeCategories,
+                activeCategories, activeAccounts,
             )
             // 只有真的有空缺、且用户配了 AI 时才多走一相；否则整段跳过，不产生网络请求
             val state = if (suggester?.isConfigured() == true && enriched.gaps().isNotEmpty()) {
@@ -116,7 +123,10 @@ class SqlDelightImportWorkflow(
                 enriched
             }
             currentCoroutineContext().ensureActive()
-            sessions.create(sessionId, request.ledgerId, format, state.items, ownerRoleId = request.ownerRoleId)
+            sessions.create(
+                sessionId, request.ledgerId, format, state.items, ownerRoleId = request.ownerRoleId,
+                accountOwners = activeAccounts.associate { it.id to it.ownerRole },
+            )
             state
         })
     }.flowOn(Dispatchers.Default)
@@ -167,26 +177,13 @@ class SqlDelightImportWorkflow(
                 val matched = forceRuleId?.let { id ->
                     activeRules.firstOrNull { it.id == id && RuleMatcher.matches(it, item.raw) }
                 } ?: activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
-                    ?: return@transformItems item
-                when (matched.actionType) {
-                    RuleActionType.EXCLUDE -> item.copy(isSkipped = true)
-                    RuleActionType.SET_EXCLUDED -> item.copy(isExcluded = true)
-                    RuleActionType.SET_CATEGORY -> {
-                        val targetCategory = categoriesById[matched.actionValue] ?: return@transformItems item
-                        val canOverwrite = item.categoryOrigin != ImportCategoryOrigin.USER ||
-                            matched.id == forceRuleId
-                        val matchesType = item.type == null || item.type == targetCategory.type || matched.id == forceRuleId
-                        if (canOverwrite && matchesType) {
-                            item.copy(
-                                type = targetCategory.type,
-                                categoryId = targetCategory.id,
-                                categoryOrigin = ImportCategoryOrigin.RULE,
-                            )
-                        } else {
-                            item
-                        }
-                    }
-                }
+                val forced = matched != null && matched.id == forceRuleId
+                val decided = item.applyDecision(matched, force = forced)
+                if (matched?.actionType != RuleActionType.SET_CATEGORY) return@transformItems decided
+                val target = categoriesById[matched.actionValue] ?: return@transformItems decided
+                if (!forced && (item.categoryOrigin == ImportCategoryOrigin.USER ||
+                        (item.type != null && item.type != target.type))) return@transformItems decided
+                decided.copy(type = target.type, categoryId = target.id, categoryOrigin = ImportCategoryOrigin.RULE)
             }
         }
     }
@@ -234,6 +231,7 @@ class SqlDelightImportWorkflow(
             "仍有未完成的导入明细"
         }
         val transactions = items.map { item ->
+            val eligible = item.raw.billReason == null
             ImportCommitTransaction(
                 transaction = Transaction(
                     id = ids.next(),
@@ -247,6 +245,12 @@ class SqlDelightImportWorkflow(
                     isExcluded = item.isExcluded,
                     source = requireNotNull(session.format).transactionSource,
                     externalId = item.raw.externalId,
+                    importInfo = TransactionImport(
+                        merchantOrder = item.raw.orderKey.takeIf { eligible },
+                        relatedSource = item.raw.relatedSource.takeIf { eligible },
+                        exclusion = item.exclusionReason,
+                        syncBalance = updateAccountBalances,
+                    ),
                 ),
                 tagNames = item.tags,
             )
@@ -256,7 +260,7 @@ class SqlDelightImportWorkflow(
         }
         commits.commit(transactions, memories, updateAccountBalances = updateAccountBalances)
         sessions.delete(sessionId)
-        return ImportCommitResult(importedCount = items.size, excludedCount = session.items.size - items.size)
+        return ImportCommitResult(importedCount = items.size, skippedCount = session.items.size - items.size)
     }
 
     private fun progressState(
@@ -274,19 +278,25 @@ class SqlDelightImportWorkflow(
         ownerRoleId = request.ownerRoleId,
     )
 
-    private suspend fun enrichPreview(initial: ImportPreviewState, activeCategories: List<Category>): ImportPreviewState {
-        val allAccounts = accounts.activeAccounts()
-        val activeAccounts = initial.ownerRoleId?.let { roleId ->
-            allAccounts.filter { it.ownerRole == roleId }
-        } ?: allAccounts
+    private suspend fun enrichPreview(
+        initial: ImportPreviewState,
+        activeCategories: List<Category>,
+        activeAccounts: List<Account>,
+    ): ImportPreviewState {
         val categoryTypes = activeCategories.associate { it.id to it.type }
         val activeRules = rules.activeRules(initial.ledgerId)
         val keys = initial.items.map { memoryKey(it.raw) }
         val memories = categoryMemory.lookup(initial.ledgerId, keys.toSet())
-        val duplicates = dedupe.check(initial.ledgerId, initial.items.map { it.raw })
+        val resolved = initial.items.map { matchAccount(it.raw, activeAccounts) }
+        val soleOwner = activeAccounts.map { it.ownerRole }.distinct().singleOrNull()
+        val fallback = activeAccounts.firstOrNull { it.type == AccountType.CASH } ?: activeAccounts.firstOrNull()
+        val duplicates = dedupe.check(
+            initial.ledgerId, initial.items.map { it.raw },
+            resolved.map { initial.ownerRoleId ?: it?.ownerRole ?: soleOwner },
+        )
         val enrichedItems = mutableListOf<ImportPreviewItem>()
         for ((index, item) in initial.items.withIndex()) {
-            val duplicateStatus = duplicates[index]
+            val match = duplicates[index]
             val matchedRule = activeRules.firstOrNull { rule -> RuleMatcher.matches(rule, item.raw) }
             val ruleCategory = matchedRule?.takeIf { it.actionType == RuleActionType.SET_CATEGORY }?.actionValue
             val memoryCategory = if (matchedRule == null) {
@@ -294,32 +304,21 @@ class SqlDelightImportWorkflow(
             } else {
                 null
             }
-            // 「不计收支 / 中性交易」与零金额交易默认不导入，并保留 type = null：
-            // 这样展示时不会把退款或中性流水误标成「-金额」支出；从「不计收支」恢复时
-            // 由 requiresTypeSelection 引导用户明确选择支出或收入方向。
-            val isNeutral = item.raw.type == null && item.raw.isExcluded
-            val isZeroAmount = item.raw.amount.minor <= 0L
-            val resolvedType = item.type
-            val selectedCategory = (ruleCategory ?: memoryCategory)
-                ?.takeIf { candidate -> categoryTypes[candidate] == resolvedType && resolvedType != null }
-                ?: ImportCategoryDefaults.defaultCategoryId(item.raw, resolvedType, activeCategories)
+            val selectedCategory = (ruleCategory ?: match.categoryId ?: memoryCategory)
+                ?.takeIf { candidate -> categoryTypes[candidate] == item.type && item.type != null }
+                ?: ImportCategoryDefaults.defaultCategoryId(item.raw, item.type, activeCategories)
             enrichedItems += item.copy(
-                type = resolvedType,
-                accountId = resolveAccount(item.raw, activeAccounts),
+                accountId = resolved[index]?.id ?: fallback?.id,
                 categoryId = selectedCategory,
                 categoryOrigin = when {
                     selectedCategory == null -> ImportCategoryOrigin.NONE
-                    ruleCategory != null -> ImportCategoryOrigin.RULE
-                    memoryCategory != null -> ImportCategoryOrigin.MEMORY
+                    selectedCategory == ruleCategory -> ImportCategoryOrigin.RULE
+                    selectedCategory == match.categoryId -> ImportCategoryOrigin.NONE
+                    selectedCategory == memoryCategory -> ImportCategoryOrigin.MEMORY
                     else -> ImportCategoryOrigin.NONE
                 },
-                isExcluded = item.isExcluded || matchedRule?.actionType == RuleActionType.SET_EXCLUDED,
-                isSkipped = matchedRule?.actionType == RuleActionType.EXCLUDE ||
-                    duplicateStatus != ImportDuplicateStatus.NONE ||
-                    isNeutral ||
-                    isZeroAmount,
-                duplicateStatus = duplicateStatus,
-            )
+                match = match,
+            ).applyDecision(matchedRule)
         }
         return initial.copy(items = enrichedItems)
     }
@@ -396,18 +395,14 @@ class SqlDelightImportWorkflow(
         )
     }
 
-    private fun resolveAccount(raw: RawTransaction, activeAccounts: List<Account>): String? {
-        val rawName = raw.accountName?.trim()?.takeIf(String::isNotEmpty)
-        if (rawName != null) {
-            // 1. 名称精确匹配
-            activeAccounts.firstOrNull { it.name.equals(rawName, ignoreCase = true) }?.let { return it.id }
-            // 2. 名称包含匹配（如「零钱」匹配「微信零钱」，或「招商银行储蓄卡(1234)」匹配「招商银行」）
-            activeAccounts.firstOrNull { account ->
-                rawName.contains(account.name, ignoreCase = true) || account.name.contains(rawName, ignoreCase = true)
-            }?.let { return it.id }
+    private fun matchAccount(raw: RawTransaction, activeAccounts: List<Account>): Account? {
+        val name = raw.accountName?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val matches = activeAccounts.filter { it.name.equals(name, ignoreCase = true) }.ifEmpty {
+            activeAccounts.filter {
+                name.contains(it.name, ignoreCase = true) || it.name.contains(name, ignoreCase = true)
+            }
         }
-        return activeAccounts.firstOrNull { it.type == AccountType.CASH }?.id
-            ?: activeAccounts.firstOrNull()?.id
+        return matches.firstOrNull()?.takeIf { first -> matches.all { it.ownerRole == first.ownerRole } }
     }
 
     private fun detectTableFormat(request: ImportRequest): ImportFormat {

@@ -1,0 +1,15 @@
+CREATE TABLE transaction_import (
+    transaction_id TEXT NOT NULL PRIMARY KEY REFERENCES transaction_record(id) ON DELETE CASCADE,
+    merchant_order TEXT,
+    related_source TEXT,
+    exclusion_reason TEXT,
+    rule_name TEXT,
+    duplicate_of TEXT UNIQUE REFERENCES transaction_record(id) ON DELETE SET NULL,
+    sync_balance INTEGER NOT NULL,
+    CHECK (duplicate_of IS NULL OR (duplicate_of != transaction_id AND exclusion_reason = 'CROSS_PLATFORM'))
+);
+
+CREATE VIEW balance_transaction AS
+SELECT t.*, CASE WHEN i.sync_balance = 0 OR i.exclusion_reason = 'CROSS_PLATFORM'
+    THEN 0 WHEN t.type = 'INCOME' THEN t.amount_minor ELSE -t.amount_minor END AS balance_delta
+FROM transaction_record t LEFT JOIN transaction_import i ON t.id = i.transaction_id;
