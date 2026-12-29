@@ -215,7 +215,7 @@ internal fun DashedNewChildChip(
                     width = 1.5.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
                 ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(17.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
             )
         }
         Text(

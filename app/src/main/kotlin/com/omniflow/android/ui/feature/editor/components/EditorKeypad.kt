@@ -58,11 +58,11 @@ fun EditorKeypad(
             ) {
                 row.forEach { key ->
                     val isDone = key == "完成"
-                    val isSecondaryAction = key == "保存再记" || key == "+" || key == "-" || key == "退格"
+                    val isOperator = key == "+" || key == "-" || key == "退格"
                     val containerColor = when {
                         isDone -> MaterialTheme.colorScheme.primary
                         key == "保存再记" -> MaterialTheme.colorScheme.secondaryContainer
-                        isSecondaryAction -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        isOperator -> MaterialTheme.colorScheme.surfaceContainerHighest
                         else -> MaterialTheme.colorScheme.surfaceContainerHigh
                     }
                     val contentColor = when {
@@ -112,7 +112,7 @@ fun EditorKeypad(
                                 text = if (isDone && isSaving) "保存中" else if (isDone && expression) "=" else key,
                                 maxLines = 1,
                                 style = when (key) {
-                                    "保存再记", "退格" -> MaterialTheme.typography.titleSmall
+                                    "保存再记" -> MaterialTheme.typography.titleSmall
                                     "完成" -> MaterialTheme.typography.titleMedium
                                     else -> MaterialTheme.typography.titleLarge
                                 },

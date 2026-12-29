@@ -139,10 +139,10 @@ private fun CalendarCell(
     Column(
         modifier = modifier
             .heightIn(min = CalendarCellHeight)
-            .clickable(enabled = summary != null) { onDateSelected(date) }
             .padding(horizontal = 1.dp)
             .clip(OmniShapeTokens.small)
             .background(if (summary != null) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent)
+            .clickable(enabled = summary != null) { onDateSelected(date) }
             .semantics { contentDescription = cellDescription }
             .padding(vertical = 1.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

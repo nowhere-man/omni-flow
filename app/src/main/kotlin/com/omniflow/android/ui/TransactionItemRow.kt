@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
@@ -136,7 +137,7 @@ internal fun TransactionItem(
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                Column(Modifier.fillMaxWidth(0.48f), horizontalAlignment = Alignment.End) {
+                Column(Modifier.widthIn(max = 156.dp), horizontalAlignment = Alignment.End) {
                     amount()
                     Text(time, color = muted, style = OmniTypographyTokens.caption, textAlign = TextAlign.End)
                 }

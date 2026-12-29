@@ -49,7 +49,6 @@ import com.omniflow.android.ui.designsystem.components.OmniSubPageScaffold
 import com.omniflow.android.ui.designsystem.tokens.OmniShapeTokens
 import com.omniflow.android.ui.designsystem.tokens.SemanticBadgeType
 import com.omniflow.android.ui.designsystem.tokens.semanticBadgeColors
-import com.omniflow.android.ui.label
 import com.omniflow.core.domain.model.AppTimeZone
 import com.omniflow.core.domain.model.Reminder
 import java.time.LocalDate as JavaLocalDate

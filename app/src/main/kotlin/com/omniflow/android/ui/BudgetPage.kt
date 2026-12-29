@@ -217,13 +217,23 @@ private fun BudgetHeroRingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = "本月总预算",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Icon(Icons.Default.Edit, "编辑预算", Modifier.size(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "本月总预算",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Icon(
+                        Icons.Default.Edit,
+                        "编辑预算",
+                        Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Surface(
                     shape = CircleShape,
                     color = ringColor.copy(alpha = 0.15f),
@@ -287,7 +297,7 @@ private fun BudgetHeroRingCard(
                 )
             }
 
-            // 三列轻分割指标：已用 / 预算 / 本月剩余天数
+            // 三列指标卡：已用 / 预算 / 本月剩余天数
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

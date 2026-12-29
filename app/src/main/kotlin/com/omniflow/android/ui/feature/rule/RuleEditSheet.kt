@@ -411,7 +411,7 @@ private fun ConditionTypeGrid(
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
                         border = if (isSelected) {
                             BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f))

@@ -121,6 +121,9 @@ internal fun SearchScreen(
     LaunchedEffect(state.error) {
         if (state.error != null) filtersExpanded = true
     }
+    LaunchedEffect(state.result) {
+        if (state.result != null) filtersExpanded = false
+    }
     val query = state.query
     val filters = buildList<Pair<String, () -> Unit>> {
         (query.scope as? LedgerScope.Single)?.let { ledger ->
@@ -161,7 +164,14 @@ internal fun SearchScreen(
                         filters.forEach { (label, clear) ->
                             InputChip(
                                 selected = true,
-                                onClick = { clear(); search() },
+                                onClick = {
+                                    clear()
+                                    if (filters.size > 1) {
+                                        search()
+                                    } else {
+                                        filtersExpanded = true
+                                    }
+                                },
                                 label = { Text(label, Modifier.widthIn(max = 200.dp), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 trailingIcon = { Icon(Icons.Default.Close, "清除", Modifier.size(16.dp)) },
                             )

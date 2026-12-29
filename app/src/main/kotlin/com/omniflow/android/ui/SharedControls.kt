@@ -214,10 +214,7 @@ internal fun IncomeExpenseBar(expense: Money, income: Money) {
     )
 }
 
-/**
- * 账单来源图标。品牌图标比统一的灰色文件图标好认得多，
- * 没有官方图标的来源（美团、中国银行）退回品牌色首字块，不留一个空位。
- */
+/** 账单来源品牌图标。 */
 @Composable
 internal fun ImportSourceIcon(format: ImportFormat, modifier: Modifier = Modifier) {
     val drawable = when (format) {

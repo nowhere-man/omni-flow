@@ -215,7 +215,7 @@ internal fun RoleBadge(
 }
 
 /**
- * 紧凑账户卡片（固定 80dp 高度以匹配 ReorderableColumn 长按拖拽排序）：
+ * 紧凑账户卡片（最小 80dp 高度，配合 ReorderableColumn 长按拖拽排序）：
  * 聚焦账户身份（品牌图标、名称、银行储蓄/信用能力标签、备注；含授信额度时在右侧清晰展示）。
  */
 @Composable

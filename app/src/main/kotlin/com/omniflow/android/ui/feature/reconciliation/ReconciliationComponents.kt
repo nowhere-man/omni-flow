@@ -466,7 +466,7 @@ internal fun AnnualSummaryCard(
             if (selectedRoleId == null && nonZeroAnnualIncomes.isNotEmpty()) {
                 Surface(
                     shape = OmniShapeTokens.mediumSmall,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

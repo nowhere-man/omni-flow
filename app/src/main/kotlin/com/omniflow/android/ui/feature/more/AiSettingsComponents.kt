@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.more
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row

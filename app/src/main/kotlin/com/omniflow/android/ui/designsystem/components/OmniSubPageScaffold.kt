@@ -67,14 +67,14 @@ fun OmniSubPageScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .readableContentWidth()
-                .statusBarsPadding()
                 .imePadding(),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
                     .background(topBarColor)
+                    .statusBarsPadding()
+                    .height(64.dp)
                     .padding(horizontal = OmniSpacingTokens.pageHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

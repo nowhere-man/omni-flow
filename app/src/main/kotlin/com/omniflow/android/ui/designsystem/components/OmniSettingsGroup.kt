@@ -51,6 +51,7 @@ private class OmniSettingsGroupScopeImpl : OmniSettingsGroupScope {
 fun OmniSettingsGroup(
     modifier: Modifier = Modifier,
     title: String? = null,
+    itemColor: Color = listItemContainerColor(),
     content: OmniSettingsGroupScope.() -> Unit,
 ) {
     val scope = OmniSettingsGroupScopeImpl().apply(content)
@@ -72,7 +73,7 @@ fun OmniSettingsGroup(
         scope.items.forEachIndexed { index, itemContent ->
             Surface(
                 shape = segmentedItemShape(index = index, lastIndex = lastIndex),
-                color = listItemContainerColor(),
+                color = itemColor,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemContent()

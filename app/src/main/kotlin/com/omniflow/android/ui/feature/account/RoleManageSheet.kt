@@ -66,28 +66,6 @@ internal fun roleAccentColor(roleId: RoleId): Color {
 }
 
 /**
- * 为任意动态角色 ID 返回一致的徽章容器色与前景色。
- */
-@Composable
-internal fun roleContainerColors(roleId: RoleId): Pair<Color, Color> {
-    val cs = MaterialTheme.colorScheme
-    return when (roleId) {
-        AccountRole.DEFAULT_HUSBAND_ID -> cs.primaryContainer.copy(alpha = 0.6f) to cs.onPrimaryContainer
-        AccountRole.DEFAULT_WIFE_ID -> cs.tertiaryContainer.copy(alpha = 0.6f) to cs.onTertiaryContainer
-        AccountRole.DEFAULT_FAMILY_ID -> cs.secondaryContainer.copy(alpha = 0.6f) to cs.onSecondaryContainer
-        else -> {
-            val palette = listOf(
-                cs.primaryContainer.copy(alpha = 0.6f) to cs.onPrimaryContainer,
-                cs.tertiaryContainer.copy(alpha = 0.6f) to cs.onTertiaryContainer,
-                cs.secondaryContainer.copy(alpha = 0.6f) to cs.onSecondaryContainer,
-                cs.surfaceVariant to cs.onSurfaceVariant,
-            )
-            palette[abs(roleId.hashCode()) % palette.size]
-        }
-    }
-}
-
-/**
  * 公共角色筛选条（Material 3 Expressive 全圆角胶囊样式）：账户管理、家庭资产、对账中心三页复用。
  * 仅当传入 [onManageRoles] 时才展示末尾的「管理角色」入口（全 App 统一收口在账户管理）。
  */
@@ -228,7 +206,7 @@ internal fun RoleManageSheet(
                 )
             }
 
-            OmniSettingsGroup {
+            OmniSettingsGroup(itemColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 roles.forEach { role ->
                     item {
                         Row(

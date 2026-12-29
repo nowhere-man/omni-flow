@@ -231,7 +231,7 @@ internal fun AccountSheet(
         if (type == AccountType.BANK) {
             Surface(
                 shape = OmniShapeTokens.medium,
-                color = listItemContainerColor(),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -274,7 +274,7 @@ internal fun AccountSheet(
                     OmniTextField(
                         value = creditLimitStr,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        onValueChange = { creditLimitStr = it; creditLimitError = null },
+                        onValueChange = { creditLimitStr = it; creditLimitError = null; availableLimitError = null },
                         label = "信用卡总授信额度",
                         placeholder = "如 100000.00",
                         supportingText = creditLimitError,
@@ -310,7 +310,7 @@ internal fun AccountSheet(
 
         Surface(
             shape = OmniShapeTokens.medium,
-            color = listItemContainerColor(),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -373,7 +373,7 @@ private fun BrandIconPickerGrid(
                         color = if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
+                            MaterialTheme.colorScheme.surfaceContainerHigh
                         },
                         border = if (isSelected) {
                             BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)

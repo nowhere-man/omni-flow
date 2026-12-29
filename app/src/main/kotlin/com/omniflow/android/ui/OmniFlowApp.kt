@@ -127,7 +127,6 @@ import com.omniflow.android.ui.feature.batch.BatchCallbacks
 import com.omniflow.android.ui.feature.batch.BatchSelectionState
 import com.omniflow.android.ui.feature.batch.rememberBatchSelectionState
 import com.omniflow.android.ui.feature.editor.TransactionEditorContent
-import com.omniflow.android.ui.feature.home.CalendarMinWidth
 import com.omniflow.android.ui.feature.home.CalendarMonth
 import com.omniflow.android.ui.feature.home.TransactionDayGroupItem
 import com.omniflow.android.ui.feature.ledger.LedgerDetailScreen
@@ -321,7 +320,9 @@ fun OmniFlowApp(
             val useNavigationRail = maxWidth >= 600.dp
             val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val detailSheetHeight = maxHeight * 2 / 3
-        val atRoot = navigationState.currentBackStack.size == 1
+        val atRoot = navigationState.currentBackStack.count {
+            it !is OmniRoute.TransactionDetail && it !is OmniRoute.RangeDetail
+        } == 1
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -679,15 +680,14 @@ private fun HomeScreen(
 ) {
     val home = state.home
     Column(modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val margin = ((maxWidth - CalendarMinWidth) / 2).coerceIn(0.dp, OmniSpacingTokens.pageHorizontal)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.isLoading && home == null -> LoadingState()
                 state.error != null && home == null -> ErrorState(state.error)
                 home != null -> LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = margin)
+                        .padding(horizontal = OmniSpacingTokens.pageHorizontal)
                         .widthIn(max = 1040.dp)
                         .wrapContentWidth(Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

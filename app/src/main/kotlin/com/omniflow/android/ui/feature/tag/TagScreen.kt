@@ -251,7 +251,7 @@ private fun DashedNewTagChip(
                     width = 1.5.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
                 ),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(19.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f),
             )
         }
         Row(

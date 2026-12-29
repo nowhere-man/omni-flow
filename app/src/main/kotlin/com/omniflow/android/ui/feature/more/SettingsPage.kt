@@ -157,10 +157,16 @@ fun SettingsPage(
                                         Surface(
                                             modifier = Modifier
                                                 .size(36.dp)
-                                                .border(
-                                                    width = if (selected) 2.5.dp else 0.dp,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    shape = CircleShape,
+                                                .then(
+                                                    if (selected) {
+                                                        Modifier.border(
+                                                            width = 2.5.dp,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            shape = CircleShape,
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    },
                                                 )
                                                 .padding(5.dp),
                                             shape = CircleShape,

@@ -84,7 +84,7 @@ fun TransactionItems(
                 row.forEach { item ->
                     key(item.id) {
                         val shape = if (tiles) OmniShapeTokens.medium else segmentedItemShape(index, items.lastIndex)
-                        if (onSwipeEdit != null) {
+                        if (onSwipeEdit != null && !tiles) {
                             val swipe = rememberSwipeToDismissBoxState()
                             val scope = rememberCoroutineScope()
                             SwipeToDismissBox(
