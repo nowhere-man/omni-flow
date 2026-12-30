@@ -1,6 +1,5 @@
 package com.omniflow.android.ui.feature.editor
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -72,14 +70,14 @@ fun TransactionEditorContent(
 
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .imePadding(),
     ) {
         val compactHeight = maxHeight < 520.dp
         val topContent: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { topMod, availableHeight ->
-            val gridHeight = if (compactHeight) 136.dp else (availableHeight - 48.dp * 3 - 20.dp).coerceIn(104.dp, 220.dp)
+            val gridHeight = if (compactHeight) 144.dp else (availableHeight - 48.dp * 3 - 8.dp * 3 - 6.dp).coerceAtLeast(96.dp)
             Column(
-                modifier = topMod.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+                modifier = topMod.padding(start = 12.dp, end = 12.dp, top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -150,41 +148,33 @@ fun TransactionEditorContent(
                 onNoteFocusChanged = { noteFocused = it },
             )
 
-            AnimatedContent(targetState = noteFocused, label = "editorInput") { typing ->
-                if (typing) {
-                    Button(
-                        onClick = onDone,
-                        enabled = !state.isSaving && !state.isLoading,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) { Text("完成") }
-                } else {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 1.dp,
-                    ) {
-                        EditorKeypad(
-                            isSaving = state.isSaving || state.isLoading,
-                            expression = state.amountInput.any { it in "+-*/" },
-                            onKey = onAmountKey,
-                            onSaveAgain = onSaveAgain,
-                            onDone = onDone,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                        )
-                    }
+            if (!noteFocused) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    tonalElevation = 1.dp,
+                ) {
+                    EditorKeypad(
+                        isSaving = state.isSaving || state.isLoading,
+                        expression = state.amountInput.any { it in "+-*/" },
+                        onKey = onAmountKey,
+                        onSaveAgain = onSaveAgain,
+                        onDone = onDone,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
                 }
             }
         }
 
         val scroll = rememberScrollState()
-        Column(Modifier.fillMaxWidth().then(if (compactHeight) Modifier.verticalScroll(scroll) else Modifier)) {
+        Column(Modifier.fillMaxSize().then(if (compactHeight) Modifier.verticalScroll(scroll) else Modifier)) {
             if (compactHeight) {
                 topContent(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxHeight)
             } else {
-                BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     topContent(Modifier.verticalScroll(rememberScrollState()), maxHeight)
                 }
             }

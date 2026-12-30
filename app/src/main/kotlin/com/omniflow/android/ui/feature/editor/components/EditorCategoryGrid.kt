@@ -54,8 +54,8 @@ import com.omniflow.core.domain.model.Category
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-private val MaxCategoryCell = 42.dp
-private val MinCategoryCell = 36.dp
+private val MaxCategoryCell = 78.dp
+private val MinCategoryCell = 66.dp
 
 @Composable
 fun PagedCategoryGrid(
@@ -67,13 +67,12 @@ fun PagedCategoryGrid(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val columns = 4
-        val naturalRows = ((categories.size + columns - 1) / columns).coerceIn(1, 3)
         val rowsPerPage = when {
-            maxHeight >= MinCategoryCell * 3 + 16.dp -> minOf(3, naturalRows)
-            maxHeight >= MinCategoryCell * 2 + 16.dp -> minOf(2, naturalRows)
+            maxHeight >= MinCategoryCell * 3 + 16.dp -> 3
+            maxHeight >= MinCategoryCell * 2 + 16.dp -> 2
             else -> 1
         }
+        val columns = 5
         val perPage = columns * rowsPerPage
         val density = LocalDensity.current
         val haptics = LocalHapticFeedback.current
@@ -95,7 +94,7 @@ fun PagedCategoryGrid(
         val cellHeightPx = with(density) { cellHeight.toPx() }
         val cellWidthPx = width.toFloat() / columns
         val cellWidth = with(density) { cellWidthPx.toDp() }
-        val cellModifier = Modifier.width(cellWidth).height(cellHeight).padding(horizontal = 3.dp, vertical = 3.dp)
+        val cellModifier = Modifier.width(cellWidth).height(cellHeight).padding(2.dp)
 
         fun cellAt(position: Offset, page: Int): Int {
             val col = (position.x / cellWidthPx).toInt().coerceIn(0, columns - 1)
@@ -177,7 +176,7 @@ fun PagedCategoryGrid(
                                         spring(),
                                         label = "categoryPosition",
                                     )
-                                    CategoryCapsule(
+                                    CategoryTile(
                                         category = category,
                                         selected = selectedId == category.id,
                                         onClick = { onSelected(category.id) },
@@ -189,7 +188,7 @@ fun PagedCategoryGrid(
                     }
                 }
                 dragged?.let { item ->
-                    CategoryCapsule(
+                    CategoryTile(
                         category = item,
                         selected = true,
                         dragging = true,
@@ -200,9 +199,9 @@ fun PagedCategoryGrid(
                                 (pointer.y - cellHeightPx / 2).roundToInt().coerceIn(0, ((rowsPerPage - 1) * cellHeightPx).roundToInt()),
                             )
                         }.then(cellModifier).graphicsLayer {
-                            scaleX = 1.06f
-                            scaleY = 1.06f
-                            shape = CircleShape
+                            scaleX = 1.08f
+                            scaleY = 1.08f
+                            shape = OmniShapeTokens.medium
                             shadowElevation = 4.dp.toPx()
                         },
                     )
@@ -286,51 +285,6 @@ fun CategoryTile(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun CategoryCapsule(
-    category: Category,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    dragging: Boolean = false,
-) {
-    val badgeColors = categoryBadgeColors(category.iconKey)
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        tonalElevation = if (dragging) 6.dp else 0.dp,
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                imageVector = getCategoryIcon(category.iconKey),
-                contentDescription = null,
-                modifier = Modifier.size(15.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else badgeColors.content,
-            )
-            Text(
-                category.name,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            )
         }
     }
 }
