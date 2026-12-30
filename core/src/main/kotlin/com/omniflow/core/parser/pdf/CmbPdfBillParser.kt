@@ -41,7 +41,7 @@ internal object CmbPdfBillParser {
         val columns = determineColumns(lines[headerIndex])
         if (columns.size < MINIMUM_COLUMNS) return emptyList()
 
-        val records = mutableListOf<RawTransaction>()
+        val rawRows = mutableListOf<MutableMap<ColumnKind, String>>()
         for (line in lines.drop(headerIndex + 1)) {
             if (line.any(::isFooter)) break
 
@@ -51,12 +51,28 @@ internal object CmbPdfBillParser {
                 cells[kind] = ((cells[kind] ?: "") + run.text).trim()
             }
 
+            val dateText = cells[ColumnKind.DATE]
+            if (dateText != null && DATE.matches(dateText)) {
+                rawRows += cells
+            } else if (rawRows.isNotEmpty() && dateText.isNullOrBlank() && cells.values.any(String::isNotBlank)) {
+                val previous = rawRows.last()
+                cells.forEach { (kind, value) ->
+                    if (value.isNotBlank()) {
+                        previous[kind] = ((previous[kind] ?: "") + value).trim()
+                    }
+                }
+            }
+        }
+
+        val records = mutableListOf<RawTransaction>()
+        for (cells in rawRows) {
             val dateText = cells[ColumnKind.DATE]?.takeIf { DATE.matches(it) } ?: continue
             val amountText = cells[ColumnKind.AMOUNT]?.takeIf(String::isNotBlank) ?: continue
             val signed = parseAmount(amountText) ?: continue
 
             val memo = cells[ColumnKind.MEMO]?.takeIf(String::isNotBlank)
             val counterparty = cells[ColumnKind.COUNTERPARTY]?.takeIf(String::isNotBlank)
+            val customerType = cells[ColumnKind.CUSTOMER_TYPE]?.takeIf(String::isNotBlank)
 
             records.add(
                 RawTransaction(
@@ -66,10 +82,10 @@ internal object CmbPdfBillParser {
                     type = if (signed < 0) TransactionType.EXPENSE else TransactionType.INCOME,
                     isExcluded = false,
                     accountName = null,
-                    note = listOfNotNull(counterparty, memo).distinct().joinToString(" | ").takeIf(String::isNotEmpty),
+                    note = listOfNotNull(counterparty, customerType, memo).distinct().joinToString(" | ").takeIf(String::isNotEmpty),
                     externalId = null,
                     sourceCategory = memo,
-                    counterparty = counterparty ?: memo,
+                    counterparty = counterparty ?: customerType ?: memo,
                 ),
             )
         }
@@ -77,7 +93,7 @@ internal object CmbPdfBillParser {
         return records
     }
 
-    private enum class ColumnKind { DATE, CURRENCY, AMOUNT, BALANCE, MEMO, COUNTERPARTY }
+    private enum class ColumnKind { DATE, CURRENCY, AMOUNT, BALANCE, MEMO, COUNTERPARTY, CUSTOMER_TYPE }
 
     private fun determineColumns(headerLine: List<PdfTextRun>): List<Pair<ColumnKind, Float>> {
         val detected = buildList {
@@ -93,6 +109,8 @@ internal object CmbPdfBillParser {
                 ?.let { add(ColumnKind.MEMO to it.centerX) }
             headerLine.find { it.text.contains("对手信息") || it.text.contains("Counter Party") }
                 ?.let { add(ColumnKind.COUNTERPARTY to it.centerX) }
+            headerLine.find { it.text.contains("客户摘要") || it.text.contains("Customer Type") }
+                ?.let { add(ColumnKind.CUSTOMER_TYPE to it.centerX) }
         }
         return detected.sortedBy { it.second }
     }

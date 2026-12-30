@@ -46,7 +46,6 @@ fun EditorAttributeRow(
     state: TransactionEditorUiState,
     onAccount: (Account) -> Unit,
     onDate: (Instant) -> Unit,
-    onExcluded: (Boolean) -> Unit,
     onTag: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -102,7 +101,6 @@ fun EditorAttributeRow(
                 onDismissRequest = { pickingTime = false },
             )
         }
-        EditorChip(label = "不计收支", selected = state.isExcluded, onClick = { onExcluded(!state.isExcluded) })
     }
 
     if (tagExpanded) {

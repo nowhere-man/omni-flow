@@ -154,11 +154,18 @@ class UiStateRegressionTest {
             raw.copy(tradeStatus = "交易关闭") to "已跳过 · 交易关闭",
             raw.copy(tradeStatus = "交易失败") to "已跳过 · 交易失败",
             raw.copy(tradeStatus = "已全额退款") to "已跳过 · 已全额退款",
-            raw.copy(tradeStatus = "退款成功", type = null, isExcluded = true) to "已跳过 · 退款成功",
+            raw.copy(tradeStatus = "退款成功", type = null, isExcluded = true) to "已跳过 · 退款",
+            raw.copy(tradeStatus = "已退款(¥10.00)") to "部分退款",
+            raw.copy(tradeStatus = "对方已退还") to "不计收支 · 冲正/退还",
             raw.copy(amount = Money.Zero) to "已跳过 · 零金额",
             raw.copy(type = null, isExcluded = true) to "已跳过 · 中性交易",
+            raw.copy(type = null, isExcluded = true, sourceCategory = "投资理财") to "已跳过 · 理财投资",
+            raw.copy(type = null, isExcluded = true, sourceCategory = "零钱提现") to "已跳过 · 内部划转",
             raw.copy(type = null, isExcluded = true, sourceCategory = "信用卡还款") to "已跳过 · 信用卡还款",
             raw.copy(sourceCategory = "信用卡还款") to "不计收支 · 信用卡还款",
+            raw.copy(format = ImportFormat.CCB, sourceCategory = "银转证") to "不计收支 · 理财投资",
+            raw.copy(format = ImportFormat.CMB, sourceCategory = "冲补账处理") to "不计收支 · 冲正/退还",
+            raw.copy(format = ImportFormat.CCB, sourceCategory = "收回贷款本息") to "不计收支 · 信用借还",
         )
         cases.forEach { (row, label) -> assertEquals(label, item(row).statusLabel()) }
         val skipped = item(raw).withSkipped(true)

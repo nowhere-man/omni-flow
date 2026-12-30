@@ -1074,15 +1074,32 @@ internal fun ImportPreviewItemRow(
     val alpha = if (dimmed) 0.48f else 1f
 
     val headline = remember(item.note, item.raw.counterparty, item.raw.note, item.raw.sourceCategory, info.name) {
-        val noteText = item.note?.trim()?.takeIf(String::isNotEmpty) ?: item.raw.note?.trim()?.takeIf(String::isNotEmpty)
         val party = item.raw.counterparty?.trim()?.takeIf(String::isNotEmpty)
+        val noteText = item.note?.trim()?.takeIf(String::isNotEmpty) ?: item.raw.note?.trim()?.takeIf(String::isNotEmpty)
         when {
-            party != null && noteText != null && !noteText.contains(party, ignoreCase = true) -> "$party · $noteText"
             party != null -> party
-            noteText != null -> noteText
+            noteText != null -> noteText.substringBefore(" | ").trim().ifEmpty { noteText }
             !item.raw.sourceCategory.isNullOrBlank() -> item.raw.sourceCategory!!.trim()
             else -> info.name
         }
+    }
+    val detailLine = remember(item.note, item.raw, headline) {
+        val rawParts = (item.note ?: item.raw.note).orEmpty()
+            .split(" | ")
+            .map(String::trim)
+            .filter { it.isNotEmpty() && !it.equals(headline, ignoreCase = true) }
+        val genericCats = setOf("商户消费", "扫二维码付款", "二维码收款", "其他", "其它", "支付")
+        val sourceCat = item.raw.sourceCategory?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in genericCats && !it.equals(headline, ignoreCase = true) && rawParts.none { p -> p.equals(it, ignoreCase = true) } }
+        val status = item.raw.tradeStatus?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in setOf("交易成功", "支付成功", "对方已收钱", "已存入零钱", "已转账", "已收钱", "退款") }
+        val payMethod = item.raw.accountName?.substringBefore('&')?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals(headline, ignoreCase = true) }
+        val refundNote = item.raw.refundedAmount?.let { "含退款 ${it.asRmb()}" }
+        (rawParts + listOfNotNull(refundNote, status, sourceCat, payMethod))
+            .distinct()
+            .joinToString(" · ")
+            .takeIf(String::isNotEmpty)
     }
 
     val statusBadge = item.statusLabel()
@@ -1182,7 +1199,7 @@ internal fun ImportPreviewItemRow(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = headline,
@@ -1195,6 +1212,16 @@ internal fun ImportPreviewItemRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+
+                    detailLine?.let { detail ->
+                        Text(
+                            text = detail,
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
 
                     // 副行：可点击分类胶囊 + 来源/状态微标
                     FlowRow(

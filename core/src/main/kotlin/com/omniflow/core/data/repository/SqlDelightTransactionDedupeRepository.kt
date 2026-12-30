@@ -39,11 +39,14 @@ class SqlDelightTransactionDedupeRepository(
         val existing = records.groupBy { it.format.transactionSource?.name }.mapValues { (source, rows) ->
             rows.mapNotNull { it.externalId }.distinct().chunked(SQL_BATCH_SIZE)
                 .flatMap { queries.existingExternalIds(source, it).executeAsList() }
-                .mapNotNullTo(mutableSetOf()) { it.external_id }
+                .groupBy({ it.external_id }, { it.merchant_order })
         }
         val alreadySaved = records.indices.filterTo(mutableSetOf()) { index ->
             val raw = records[index]
-            raw.externalId != null && raw.externalId in existing.getValue(raw.format.transactionSource?.name)
+            val id = raw.externalId ?: return@filterTo false
+            val existingOrders = existing[raw.format.transactionSource?.name]?.get(id) ?: return@filterTo false
+            val order = raw.orderKey
+            existingOrders.any { sameOrUnknownOrder(it, order) }
         }
         val skips = fileSkips(records, alreadySaved)
         val windows = records.map(::window)
@@ -69,18 +72,27 @@ class SqlDelightTransactionDedupeRepository(
         }
     }
 
+    private fun sameOrUnknownOrder(first: String?, second: String?): Boolean =
+        first == null || second == null || first == second
+
     private fun fileSkips(records: List<RawTransaction>, existing: Set<Int>): Map<Int, ImportReasonKind> {
         val skips = mutableMapOf<Int, ImportReasonKind>()
         val fresh = records.indices.filterNot { it in existing }
         val active = fresh.filter { index ->
             val row = records[index]
-            row.externalId != null && row.type != null && row.amount.minor > 0 && row.billReason !in inactiveReasons
+            row.externalId != null && row.type != null && row.amount.minor > 0 &&
+                row.billReason !in inactiveReasons && row.billReason != ImportReasonKind.REFUNDED
         }
         active.groupBy { records[it].format to records[it].externalId }.values.forEach { group ->
             if (group.size < 2) return@forEach
-            val identical = group.all { records[it] == records[group.first()] }
-            val conflicts = if (identical) group.drop(1) else group
-            conflicts.forEach { skips[it] = ImportReasonKind.FILE_DUPLICATE }
+            val conflicts = group.filter { index ->
+                val order = records[index].orderKey
+                group.any { other -> other != index && sameOrUnknownOrder(order, records[other].orderKey) }
+            }
+            if (conflicts.size < 2) return@forEach
+            val identical = conflicts.all { records[it] == records[conflicts.first()] }
+            val marked = if (identical) conflicts.drop(1) else conflicts
+            marked.forEach { skips[it] = ImportReasonKind.FILE_DUPLICATE }
         }
         // 只抵消本文件中一一对应的全额退款，原单已入账时仍需记入退款。
         fresh.filter { it !in skips && records[it].trustedOrder != null }
@@ -95,6 +107,34 @@ class SqlDelightTransactionDedupeRepository(
                 } ?: return@forEach
                 if (records[purchase].externalId != records[refund].externalId) skips[refund] = ImportReasonKind.REFUND
             }
+        // 微信全额退款的收入单会生成新商户单号：仅在同文件内按金额配对到全额退款支出时抵消，避免误吞跨期退款。
+        val fullRefundExpenses = fresh.filter {
+            records[it].type == TransactionType.EXPENSE && records[it].billReason == ImportReasonKind.REFUNDED
+        }.groupBy { records[it].format to records[it].amount }.mapValues { it.value.toMutableList() }
+        fresh.filter {
+            it !in skips && records[it].type == TransactionType.INCOME && records[it].billReason == ImportReasonKind.REFUNDED
+        }.forEach { index ->
+            val pool = fullRefundExpenses[records[index].format to records[index].amount]
+            if (!pool.isNullOrEmpty()) {
+                pool.removeAt(0)
+                skips[index] = ImportReasonKind.REFUNDED
+            }
+        }
+        // 支付宝异额「退款成功」对应同订单号的「交易成功」支出，细分标记为部分退款。
+        val activeExpenseByOrder = fresh.filter {
+            records[it].type == TransactionType.EXPENSE && records[it].billReason == null && records[it].trustedOrder != null
+        }.groupBy { records[it].format to records[it].trustedOrder }
+        fresh.filter {
+            it !in skips && records[it].type == null && records[it].isExcluded &&
+                records[it].billReason == ImportReasonKind.REFUND && records[it].trustedOrder != null &&
+                records[it].amount.minor > 0
+        }.forEach { index ->
+            val refund = records[index]
+            val originals = activeExpenseByOrder[refund.format to refund.trustedOrder].orEmpty()
+            if (originals.any { records[it].amount != refund.amount }) {
+                skips[index] = ImportReasonKind.PARTIAL_REFUND
+            }
+        }
         return skips
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
@@ -147,6 +148,7 @@ internal fun RangeStepper(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     onLabel: (() -> Unit)? = null,
+    onReset: (() -> Unit)? = null,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onPrevious) {
@@ -155,17 +157,33 @@ internal fun RangeStepper(
         val text = @Composable {
             AutoSizeNumber(
                 label,
-                modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
                 style = OmniTypographyTokens.titleRow,
             )
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (onLabel == null) {
-                text()
-            } else {
-                Surface(onClick = onLabel, shape = CircleShape, color = Color.Transparent) {
-                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) { text() }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                if (onLabel == null) {
+                    Box(Modifier.weight(1f, fill = false)) { text() }
+                } else {
+                    Surface(
+                        onClick = onLabel,
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        modifier = Modifier.weight(1f, fill = false),
+                    ) {
+                        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { text() }
+                    }
+                }
+                if (onReset != null) {
+                    IconButton(onClick = onReset) {
+                        Icon(
+                            imageVector = Icons.Default.Today,
+                            contentDescription = "回到当前",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         }

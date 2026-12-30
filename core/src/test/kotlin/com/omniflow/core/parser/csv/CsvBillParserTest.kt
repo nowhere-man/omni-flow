@@ -60,6 +60,28 @@ class CsvBillParserTest {
         assertEquals(Money(12_050), rows[1].amount)
         assertEquals(TransactionType.EXPENSE, rows[1].type)
         assertEquals("交易成功", rows[1].tradeStatus)
+        assertEquals(Money(2_000), rows[1].refundedAmount)
+        assertNull(rows[0].refundedAmount)
+    }
+
+    @Test
+    fun parsesMeituanMerchantOrderAndTradeType() {
+        val csv = """
+            交易创建时间,交易成功时间,交易类型,订单标题,收/支,支付方式,订单金额,实付金额,交易单号,商家单号,备注
+            2026-04-01 10:00:00,2026-04-01 10:00:02,支付,示例午餐,支出,微信支付,35.00,30.00,MT-1,MO-123456,
+            2026-04-02 12:00:00,2026-04-02 12:00:05,退款,示例午餐退款,收入,微信支付,10.00,10.00,MT-2,MO-123457,部分退
+        """.trimIndent()
+
+        val rows = parser.parse(ImportFormat.MEITUAN, csv).getOrThrow()
+
+        assertEquals(2, rows.size)
+        assertEquals("MO-123456", rows[0].merchantOrder)
+        assertEquals("支付", rows[0].sourceCategory)
+        assertNull(rows[0].tradeStatus)
+        assertEquals(Money(3_000), rows[0].amount)
+        assertEquals("MO-123457", rows[1].merchantOrder)
+        assertEquals("退款", rows[1].sourceCategory)
+        assertEquals("退款", rows[1].tradeStatus)
     }
 
     private fun fixture(name: String): File {

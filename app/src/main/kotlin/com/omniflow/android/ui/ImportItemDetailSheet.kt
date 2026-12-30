@@ -197,6 +197,20 @@ internal fun ImportItemDetailSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    item.raw.accountName?.takeIf(String::isNotBlank)?.let { method ->
+                        Text(
+                            text = "支付方式：$method",
+                            style = OmniTypographyTokens.caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    item.raw.refundedAmount?.let { refunded ->
+                        Text(
+                            text = "已退款金额：${refunded.asRmb()}",
+                            style = OmniTypographyTokens.caption,
+                            color = warningColor(),
+                        )
+                    }
                     val reason = decision.skipReason ?: decision.exclusionReason
                     val linked = reason?.linkedId
                     val rule = item.matchedRule

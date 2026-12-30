@@ -59,6 +59,35 @@ class CmbPdfBillParserTest {
     }
 
     @Test
+    fun parsePageMergesWrappedLinesAndCustomerType() {
+        val runs = listOf(
+            PdfTextRun(x = 40f, y = 700f, width = 40f, text = "记账日期"),
+            PdfTextRun(x = 100f, y = 700f, width = 25f, text = "货币"),
+            PdfTextRun(x = 150f, y = 700f, width = 40f, text = "交易金额"),
+            PdfTextRun(x = 220f, y = 700f, width = 40f, text = "联机余额"),
+            PdfTextRun(x = 290f, y = 700f, width = 40f, text = "交易摘要"),
+            PdfTextRun(x = 360f, y = 700f, width = 40f, text = "对手信息"),
+            PdfTextRun(x = 440f, y = 700f, width = 40f, text = "客户摘要"),
+
+            PdfTextRun(x = 35f, y = 680f, width = 50f, text = "2026-04-01"),
+            PdfTextRun(x = 102f, y = 680f, width = 20f, text = "CNY"),
+            PdfTextRun(x = 150f, y = 680f, width = 40f, text = "-50.00"),
+            PdfTextRun(x = 220f, y = 680f, width = 40f, text = "100.00"),
+            PdfTextRun(x = 290f, y = 680f, width = 40f, text = "一网通支付"),
+            PdfTextRun(x = 360f, y = 680f, width = 40f, text = "示例餐饮"),
+            PdfTextRun(x = 440f, y = 680f, width = 40f, text = "手机银行"),
+            // Continuation line
+            PdfTextRun(x = 360f, y = 668f, width = 40f, text = "有限公司"),
+            PdfTextRun(x = 440f, y = 668f, width = 40f, text = "饭票"),
+        )
+
+        val tx = CmbPdfBillParser.parsePage(runs).single()
+        assertEquals(Money(5000), tx.amount)
+        assertEquals("示例餐饮有限公司", tx.counterparty)
+        assertEquals("示例餐饮有限公司 | 手机银行饭票 | 一网通支付", tx.note)
+    }
+
+    @Test
     fun returnsEmptyListWhenHeaderMissing() {
         val runs = listOf(
             PdfTextRun(x = 45f, y = 680f, width = 50f, text = "2024-03-01"),

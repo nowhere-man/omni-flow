@@ -2,6 +2,7 @@ package com.omniflow.core.data.repository
 
 import com.omniflow.core.domain.model.withSkipped
 import com.omniflow.core.domain.model.withMatch
+import com.omniflow.core.domain.model.orderKey
 import com.omniflow.core.domain.repository.TransactionDedupeRepository
 import com.omniflow.core.domain.model.forOwnerAndType
 import com.omniflow.core.domain.model.AccountId
@@ -76,14 +77,19 @@ class ImportSession {
 
     private fun recheck(state: ImportPreviewState, items: List<ImportPreviewItem>): List<ImportPreviewItem> {
         val matches = dedupe?.check(state.ledgerId, items) ?: return items
-        val included = mutableSetOf<String>()
+        val includedOrders = mutableMapOf<String, MutableList<String?>>()
         return items.mapIndexed { index, item ->
             val match = matches[index]
             val category = if (item.categoryOrigin == ImportCategoryOrigin.NONE) match.categoryId else null
             val matched = item.withMatch(match)
             val updated = if (category == null) matched else matched.copy(categoryId = category)
             val id = updated.raw.externalId
-            require(updated.isSkipped || id == null || included.add(id)) { "相同交易号只能选择一笔" }
+            if (!updated.isSkipped && id != null) {
+                val order = updated.raw.orderKey
+                val seen = includedOrders.getOrPut(id) { mutableListOf() }
+                require(seen.none { it == null || order == null || it == order }) { "相同交易号只能选择一笔" }
+                seen += order
+            }
             updated
         }
     }

@@ -62,6 +62,9 @@ object SpreadsheetBillParser {
             .filter { row -> row.any(String::isNotBlank) }
             .map { row ->
                 val signedAmount = parseMoney(value(row, header, "交易金额") ?: error("缺少交易金额"))
+                val summary = value(row, header, "摘要")
+                val placeMemo = value(row, header, "交易地点/附言")
+                val counterpartyRaw = value(row, header, "对方账号与户名")
                 RawTransaction(
                     format = ImportFormat.CCB,
                     occurredAt = parseCcbDate(value(row, header, "交易日期") ?: error("缺少交易日期")),
@@ -69,14 +72,10 @@ object SpreadsheetBillParser {
                     type = if (signedAmount.minor >= 0) TransactionType.INCOME else TransactionType.EXPENSE,
                     isExcluded = false,
                     accountName = null,
-                    note = joinNote(
-                        value(row, header, "摘要"),
-                        value(row, header, "交易地点/附言"),
-                        value(row, header, "对方账号与户名"),
-                    ),
+                    note = joinNote(summary, placeMemo, counterpartyRaw),
                     externalId = null,
-                    sourceCategory = null,
-                    counterparty = value(row, header, "摘要"),
+                    sourceCategory = summary,
+                    counterparty = counterpartyRaw ?: placeMemo ?: summary,
                 )
             }
     }

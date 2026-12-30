@@ -404,12 +404,21 @@ class SqlDelightImportWorkflow(
 
     private fun matchAccount(raw: RawTransaction, activeAccounts: List<Account>): Account? {
         val name = raw.accountName?.trim()?.takeIf(String::isNotEmpty) ?: return null
-        val matches = activeAccounts.filter { it.name.equals(name, ignoreCase = true) }.ifEmpty {
-            activeAccounts.filter {
-                name.contains(it.name, ignoreCase = true) || it.name.contains(name, ignoreCase = true)
-            }
+        val candidates = if ('&' in name) {
+            listOfNotNull(name.substringBefore('&').trim().takeIf(String::isNotEmpty), name)
+        } else {
+            listOf(name)
         }
-        return matches.firstOrNull()?.takeIf { first -> matches.all { it.ownerRole == first.ownerRole } }
+        for (candidate in candidates) {
+            val matches = activeAccounts.filter { it.name.equals(candidate, ignoreCase = true) }.ifEmpty {
+                activeAccounts.filter {
+                    candidate.contains(it.name, ignoreCase = true) || it.name.contains(candidate, ignoreCase = true)
+                }
+            }
+            val matched = matches.firstOrNull()?.takeIf { first -> matches.all { it.ownerRole == first.ownerRole } }
+            if (matched != null) return matched
+        }
+        return null
     }
 
     private fun detectTableFormat(request: ImportRequest): ImportFormat {
@@ -425,14 +434,15 @@ class SqlDelightImportWorkflow(
     }
 
     /**
-     * 分类记忆与 AI 去重键：优先按「交易对方/商户」建键。
+     * 分类记忆与 AI 去重键：优先按「交易对方/商户」建键，但跳过平台聚合名（如「京东平台商户」）。
      * 微信的「交易类型」（80% 以上都是「商户消费」）、银行的「快捷支付/网上支付」、支付宝的「其他」
-     * 都不代表真实消费分类；若优先按 sourceCategory 建键会把整份账单几十个不同商户折叠成同一个键，
-     * 导致 AI 只看第一笔就把全账单都错标成同一个分类。
+     * 都不代表真实消费分类；若优先按 sourceCategory 建键会把整份账单几十个不同商户折叠成同一个键。
      */
     private fun memoryKey(raw: RawTransaction): String {
         val source = raw.format.transactionSource?.name.orEmpty()
-        raw.counterparty?.trim()?.takeIf(String::isNotEmpty)?.let { return "$source:party:${normalize(it)}" }
+        raw.counterparty?.trim()
+            ?.takeIf { it.isNotEmpty() && it !in GENERIC_COUNTERPARTIES }
+            ?.let { return "$source:party:${normalize(it)}" }
         if (raw.format !in NON_CATEGORY_SOURCE_FORMATS) {
             raw.sourceCategory?.trim()
                 ?.takeIf { it.isNotEmpty() && it !in GENERIC_SOURCE_CATEGORIES }
@@ -444,14 +454,17 @@ class SqlDelightImportWorkflow(
     private fun normalize(value: String?): String = value.orEmpty().lowercase().filterNot(Char::isWhitespace)
 
     private companion object {
-        /** 一次导入最多问这么多个来源键，挡住超大账单把请求量和费用打上去。 */
-        const val MAX_SUGGESTION_KEYS = 200
+        /** 一次导入最多问这么多个来源键，覆盖完整年度账单同时挡住异常超大账单。 */
+        const val MAX_SUGGESTION_KEYS = 500
         val REMEMBERED_ORIGINS = setOf(ImportCategoryOrigin.USER, ImportCategoryOrigin.AI)
         val NON_CATEGORY_SOURCE_FORMATS = setOf(ImportFormat.WECHAT, ImportFormat.MEITUAN, ImportFormat.CCB)
+        val GENERIC_COUNTERPARTIES = setOf(
+            "京东平台商户", "京东商城平台商户", "京东商城", "京东支付", "美团", "支付宝", "微信支付", "财付通",
+        )
         val GENERIC_SOURCE_CATEGORIES = setOf(
             "商户消费", "扫二维码付款", "二维码收款", "转账", "微信转账",
             "其他", "其它", "其他消费", "日常消费", "消费",
-            "快捷支付", "网上支付", "银联消费", "财付通",
+            "快捷支付", "网上支付", "银联消费", "银联入账", "财付通",
         )
     }
 }

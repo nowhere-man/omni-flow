@@ -18,7 +18,7 @@ CREATE INDEX transaction_record_ledger_occurred_at ON transaction_record(ledger_
 CREATE INDEX transaction_record_occurred_at ON transaction_record(occurred_at);
 CREATE INDEX transaction_record_account_id ON transaction_record(account_id, occurred_at);
 CREATE INDEX transaction_record_category_id ON transaction_record(category_id);
-CREATE UNIQUE INDEX transaction_record_external_order ON transaction_record(external_source, external_id)
+CREATE INDEX transaction_record_external_order ON transaction_record(external_source, external_id)
 WHERE external_source IS NOT NULL AND external_id IS NOT NULL;
 
 CREATE TABLE transaction_import (
@@ -87,7 +87,10 @@ deleteTransaction:
 DELETE FROM transaction_record WHERE id = :id;
 
 existingExternalIds:
-SELECT external_id FROM transaction_record WHERE external_source = :source AND external_id IN :ids;
+SELECT t.external_id, i.merchant_order
+FROM transaction_record t
+LEFT JOIN transaction_import i ON i.transaction_id = t.id
+WHERE t.external_source = :source AND t.external_id IN :ids;
 
 linkedOriginals:
 SELECT t.id, t.ledger_id, t.type, t.amount_minor, t.occurred_at, a.owner_role

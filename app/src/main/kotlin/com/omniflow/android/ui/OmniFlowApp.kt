@@ -107,6 +107,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.omniflow.android.ReminderScheduler
+import com.omniflow.android.ui.designsystem.components.OmniDatePickerDialog
 import com.omniflow.android.ui.designsystem.components.OmniEmptyState
 import com.omniflow.android.ui.designsystem.components.OmniMetric
 import com.omniflow.android.ui.designsystem.components.OmniSheetScaffold
@@ -576,7 +577,6 @@ fun OmniFlowApp(
             ) {
                 TransactionEditorContent(
                     onDismiss = ::handleBack,
-                    onExcluded = viewModel::setTransactionExcluded,
                     state = transactionState,
                     onType = viewModel::setTransactionType,
                     onLedger = viewModel::setTransactionLedger,
@@ -706,12 +706,27 @@ private fun HomeScreen(
                     // 账本单独占一行，和统计页一致；月份切换两个箭头顶在两端
                     item { LedgerScopePill(home.scope, state.ledgers, onLedgerSelected) }
                     item {
+                        var showPeriodPicker by remember { mutableStateOf(false) }
+                        val now = Clock.System.now()
+                        val isOutsideCurrent = now < home.month.startInclusive || now >= home.month.endExclusive
                         RangeStepper(
                             label = home.month.billingLabel(),
                             onPrevious = onPreviousMonth,
                             onNext = onNextMonth,
-                            onLabel = { onMonthSelected(Clock.System.now().toLocalDateTime(AppTimeZone).date) },
+                            onLabel = { showPeriodPicker = true },
+                            onReset = if (isOutsideCurrent) {
+                                { onMonthSelected(now.toLocalDateTime(AppTimeZone).date) }
+                            } else {
+                                null
+                            },
                         )
+                        if (showPeriodPicker) {
+                            OmniDatePickerDialog(
+                                initialDate = home.month.startLocalDate(AppTimeZone),
+                                onDateSelected = onMonthSelected,
+                                onDismissRequest = { showPeriodPicker = false },
+                            )
+                        }
                     }
                     item {
                         SummaryCardRow(

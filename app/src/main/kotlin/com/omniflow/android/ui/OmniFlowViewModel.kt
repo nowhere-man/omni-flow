@@ -574,9 +574,6 @@ class OmniFlowViewModel(
     fun setTransactionDate(instant: Instant) {
         _transactionUiState.value = _transactionUiState.value.copy(occurredAt = instant)
     }
-    fun setTransactionExcluded(excluded: Boolean) {
-        _transactionUiState.value = _transactionUiState.value.copy(isExcluded = excluded)
-    }
     fun pressAmountKey(key: String) {
         val current = _transactionUiState.value.amountInput
         if (key == "=") {

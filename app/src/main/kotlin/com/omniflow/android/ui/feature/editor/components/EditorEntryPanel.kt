@@ -141,12 +141,6 @@ fun TransactionEntryPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(onClick = {
-                        focusManager.clearFocus()
-                        creatingSecondary = true
-                    }) {
-                        Icon(Icons.Default.Add, contentDescription = "新二级分类")
-                    }
                 } else {
                     Text(
                         text = "先选择分类",
@@ -170,8 +164,8 @@ fun TransactionEntryPanel(
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
 
-            // 2. 已有二级分类紧凑横滑行
-            if (primary != null && secondaryCategories.isNotEmpty()) {
+            // 2. 二级分类紧凑横滑行（末尾放新增入口，避免加号悬在主行中间）
+            if (primary != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -189,7 +183,7 @@ fun TransactionEntryPanel(
                             } else {
                                 MaterialTheme.colorScheme.surface
                             },
-                            modifier = Modifier.height(48.dp),
+                            modifier = Modifier.height(36.dp),
                         ) {
                             Box(
                                 modifier = Modifier.padding(horizontal = 10.dp),
@@ -206,6 +200,34 @@ fun TransactionEntryPanel(
                                     maxLines = 1,
                                 )
                             }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            focusManager.clearFocus()
+                            creatingSecondary = true
+                        },
+                        shape = OmniShapeTokens.full,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.height(36.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "新二级分类",
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "二级分类",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }

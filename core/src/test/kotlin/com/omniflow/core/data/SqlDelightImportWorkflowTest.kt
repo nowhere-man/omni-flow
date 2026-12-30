@@ -929,6 +929,87 @@ class SqlDelightImportWorkflowTest {
         assertFalse(item.isExcluded)
     }
 
+    @Test
+    fun splitOrdersSharingExternalIdWithDifferentMerchantOrdersBothImport() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        val csv = """
+            交易时间,商户名称,交易说明,金额,收/付款方式,交易状态,收/支,交易分类,交易订单号,商家订单号,备注
+            2026-06-17 22:43:02,京东平台商户,商品A,100.00,微信支付,交易成功,支出,食品酒饮,SHARED-TRADE,ORDER-A,
+            2026-06-17 22:43:53,京东平台商户,商品B,200.00,微信支付,交易成功,支出,食品酒饮,SHARED-TRADE,ORDER-B,
+        """.trimIndent()
+
+        val preview = workflow.preview(ImportRequest("ledger", "jd.csv", csv.toByteArray(), ImportFormat.JD)).last().getOrThrow()
+        assertTrue(preview.items.none { it.isSkipped })
+        assertEquals(30_000L, preview.expenseTotal.minor)
+        assertEquals(2, workflow.commit(preview.sessionId).getOrThrow().importedCount)
+
+        // 再次导入同一文件时应全部识别为已存在
+        val reimport = workflow.preview(ImportRequest("ledger", "jd.csv", csv.toByteArray(), ImportFormat.JD)).last().getOrThrow()
+        assertTrue(reimport.items.all { it.duplicateStatus == ImportDuplicateStatus.CONFIRMED })
+    }
+
+    @Test
+    fun wechatFullRefundIncomeOnlySkipsWhenMatchedAndPartialRefundsStayVisible() = runBlocking {
+        val db = seededDatabase()
+        db.categoryQueries.insertCategory("income", "ledger", null, "收入", null, "INCOME", 1, 1)
+        val workflow = importWorkflow(db, ImportSession())
+        val bytes = ByteArrayOutputStream().use { out ->
+            XSSFWorkbook().use { wb ->
+                val sheet = wb.createSheet()
+                listOf(
+                    listOf("交易时间", "交易类型", "交易对方", "商品", "收/支", "金额(元)", "支付方式", "当前状态", "交易单号", "商户单号", "备注"),
+                    listOf("2026-01-02 10:00:00", "商户消费", "示例店A", "商品", "支出", "¥50.00", "零钱", "已全额退款", "WX1", "M1", ""),
+                    listOf("2026-01-02 11:00:00", "示例店A-退款", "示例店A", "商品", "收入", "¥50.00", "零钱", "已全额退款", "WX2", "M-NEW", ""),
+                    listOf("2026-01-03 10:00:00", "示例店B-退款", "示例店B", "跨期退款", "收入", "¥30.00", "零钱", "已全额退款", "WX3", "M-CROSS", ""),
+                    listOf("2026-01-04 10:00:00", "商户消费", "示例店C", "商品", "支出", "¥40.00", "零钱", "已退款(¥10.00)", "WX4", "M4", ""),
+                    listOf("2026-01-04 11:00:00", "示例店C-退款", "示例店C", "商品", "收入", "¥10.00", "零钱", "已退款¥10.00", "WX5", "", ""),
+                    listOf("2026-01-05 10:00:00", "转账", "示例好友", "转账", "支出", "¥20.00", "零钱", "对方已退还", "WX6", "M6", ""),
+                ).forEachIndexed { r, row ->
+                    val excelRow = sheet.createRow(r)
+                    row.forEachIndexed { c, value -> excelRow.createCell(c).setCellValue(value) }
+                }
+                wb.write(out)
+            }
+            out.toByteArray()
+        }
+
+        val items = workflow.preview(ImportRequest("ledger", "wechat.xlsx", bytes, ImportFormat.WECHAT)).last().getOrThrow().items
+        val byId = items.associateBy { it.raw.externalId }
+        assertTrue(byId.getValue("WX1").isSkipped)
+        assertTrue(byId.getValue("WX2").isSkipped)
+        assertEquals(ImportReasonKind.REFUNDED, byId.getValue("WX2").skipReason?.kind)
+        assertFalse(byId.getValue("WX3").isSkipped, "无同文件原单的跨期全额退款收入应保留待核对")
+        assertFalse(byId.getValue("WX4").isSkipped)
+        assertFalse(byId.getValue("WX5").isSkipped)
+        assertEquals(ImportReasonKind.REVERSAL, byId.getValue("WX6").exclusionReason?.kind)
+    }
+
+    @Test
+    fun subdividedNeutralReasonsAndAlipayCompositeAccountMatch() = runBlocking {
+        val db = seededDatabase()
+        db.accountQueries.insertAccount("psbc", "邮储银行储蓄卡", "BANK", "landmark", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)
+        val workflow = importWorkflow(db, ImportSession())
+        val csv = """
+            交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+            2026-01-01 10:00:00,投资理财,示例基金,a,申购,不计收支,100.00,余额宝,交易成功,A1,O1,
+            2026-01-01 11:00:00,账户存取,示例银行,a,提现,不计收支,200.00,账户余额,交易成功,A2,O2,
+            2026-01-01 12:00:00,信用借还,示例免押,a,解冻,不计收支,50.00,花呗,解冻成功,A3,O3,
+            2026-01-01 13:00:00,餐饮美食,示例餐厅,a,午餐,支出,30.00,邮储银行储蓄卡(0000)&红包,交易成功,A4,ORDER-4,
+            2026-01-01 14:00:00,餐饮美食,示例餐厅,a,退款,不计收支,10.00,邮储银行储蓄卡(0000),退款成功,A5,ORDER-4,
+        """.trimIndent()
+
+        val items = workflow.preview(
+            ImportRequest("ledger", "alipay.csv", csv.toByteArray(charset("GB18030")), ImportFormat.ALIPAY),
+        ).last().getOrThrow().items.associateBy { it.raw.externalId }
+
+        assertEquals(ImportReasonKind.INVESTMENT, items.getValue("A1").skipReason?.kind)
+        assertEquals(ImportReasonKind.INTERNAL_TRANSFER, items.getValue("A2").skipReason?.kind)
+        assertEquals(ImportReasonKind.CREDIT, items.getValue("A3").skipReason?.kind)
+        assertEquals("psbc", items.getValue("A4").accountId)
+        assertEquals(ImportReasonKind.PARTIAL_REFUND, items.getValue("A5").skipReason?.kind)
+    }
+
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
         accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)

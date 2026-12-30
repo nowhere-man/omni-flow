@@ -48,7 +48,7 @@ class EditorFocusTest {
                 Box(Modifier.fillMaxSize()) {
                     TransactionEditorContent(
                         TransactionEditorUiState(note = "示例", amountInput = "3.00"),
-                        {}, {}, {}, {}, {}, {}, {}, { _, _ -> Result.success(Unit) },
+                        {}, {}, {}, {}, {}, {}, { _, _ -> Result.success(Unit) },
                         {}, {}, {}, {}, {}, {}, modifier = Modifier.requiredHeight(height.dp),
                     )
                 }

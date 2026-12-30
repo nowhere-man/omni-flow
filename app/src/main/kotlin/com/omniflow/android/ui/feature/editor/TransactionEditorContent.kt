@@ -48,7 +48,6 @@ import kotlinx.datetime.Instant
 fun TransactionEditorContent(
     state: TransactionEditorUiState,
     onDismiss: () -> Unit,
-    onExcluded: (Boolean) -> Unit,
     onType: (TransactionType) -> Unit,
     onLedger: (String?) -> Unit,
     onAccount: (Account) -> Unit,
@@ -73,14 +72,14 @@ fun TransactionEditorContent(
 
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
             .imePadding(),
     ) {
         val compactHeight = maxHeight < 520.dp
         val topContent: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { topMod, availableHeight ->
-            val gridHeight = if (compactHeight) 144.dp else (availableHeight - 48.dp * 3 - 8.dp * 3).coerceAtLeast(96.dp)
+            val gridHeight = if (compactHeight) 136.dp else (availableHeight - 48.dp * 3 - 20.dp).coerceIn(104.dp, 220.dp)
             Column(
-                modifier = topMod.padding(horizontal = 12.dp),
+                modifier = topMod.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +132,6 @@ fun TransactionEditorContent(
                     onAccount = onAccount,
                     onTag = onTag,
                     onDate = onDate,
-                    onExcluded = onExcluded,
                 )
             }
         }
@@ -182,11 +180,11 @@ fun TransactionEditorContent(
         }
 
         val scroll = rememberScrollState()
-        Column(Modifier.fillMaxSize().then(if (compactHeight) Modifier.verticalScroll(scroll) else Modifier)) {
+        Column(Modifier.fillMaxWidth().then(if (compactHeight) Modifier.verticalScroll(scroll) else Modifier)) {
             if (compactHeight) {
                 topContent(Modifier.fillMaxWidth(), this@BoxWithConstraints.maxHeight)
             } else {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                     topContent(Modifier.verticalScroll(rememberScrollState()), maxHeight)
                 }
             }

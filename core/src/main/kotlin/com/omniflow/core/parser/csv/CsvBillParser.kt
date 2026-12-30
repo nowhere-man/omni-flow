@@ -48,10 +48,11 @@ class CsvBillParser {
         val table = CsvTableParser.tableAfterHeader(text, "交易时间")
         return table.rows.map { row ->
             val direction = table.value(row, "收/支")
+            val amountRaw = table.value(row, "金额") ?: error("缺少金额")
             RawTransaction(
                 format = ImportFormat.JD,
                 occurredAt = parseDateTime(table.value(row, "交易时间") ?: error("缺少交易时间")),
-                amount = parseMoney(table.value(row, "金额") ?: error("缺少金额")),
+                amount = parseMoney(amountRaw),
                 type = transactionType(direction),
                 isExcluded = isNeutralDirection(direction),
                 accountName = table.value(row, "收/付款方式"),
@@ -65,6 +66,7 @@ class CsvBillParser {
                 sourceCategory = table.value(row, "交易分类"),
                 counterparty = table.value(row, "商户名称"),
                 tradeStatus = table.value(row, "交易状态")?.takeUnless { it == "/" },
+                refundedAmount = parsePartialRefundAmount(amountRaw),
             )
         }
     }
@@ -73,6 +75,7 @@ class CsvBillParser {
         val table = CsvTableParser.tableAfterHeader(text, "交易创建时间")
         return table.rows.map { row ->
             val direction = table.value(row, "收/支")
+            val tradeType = table.value(row, "交易类型")?.takeUnless { it == "/" }
             RawTransaction(
                 format = ImportFormat.MEITUAN,
                 occurredAt = parseDateTime(
@@ -84,10 +87,16 @@ class CsvBillParser {
                 accountName = table.value(row, "支付方式"),
                 note = joinNote(table.value(row, "订单标题"), table.value(row, "备注")),
                 externalId = table.value(row, "交易单号")?.takeUnless { it == "/" },
-                merchantOrder = table.value(row, "商家订单号") ?: table.value(row, "商户单号"),
-                sourceCategory = null,
+                merchantOrder = table.value(row, "商家单号")
+                    ?: table.value(row, "商家订单号")
+                    ?: table.value(row, "商户单号"),
+                sourceCategory = tradeType,
                 counterparty = table.value(row, "订单标题"),
-                tradeStatus = (table.value(row, "交易状态") ?: table.value(row, "订单状态"))?.takeUnless { it == "/" },
+                tradeStatus = (
+                    table.value(row, "交易状态")
+                        ?: table.value(row, "订单状态")
+                        ?: tradeType?.takeIf { it == "退款" }
+                    )?.takeUnless { it == "/" },
             )
         }
     }
@@ -121,6 +130,11 @@ class CsvBillParser {
         return Money.parseOrNull(cleaned) ?: error("金额格式有误：$value")
     }
 
+    private fun parsePartialRefundAmount(value: String): Money? {
+        val match = PARTIAL_REFUND_NOTE.find(value.trim()) ?: return null
+        return Money.parseOrNull(match.groupValues[1])?.takeIf { it.minor > 0L }
+    }
+
     private fun joinNote(vararg values: String?): String? = values
         .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty)?.takeUnless { value -> value == "/" } }
         .distinct()
@@ -129,5 +143,6 @@ class CsvBillParser {
 
     private companion object {
         val TRAILING_AMOUNT_NOTE = Regex("\\s*[\\(（][^\\)）]*[\\)）]\\s*$")
+        val PARTIAL_REFUND_NOTE = Regex("[\\(（]已退款\\s*¥?\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s*[\\)）]")
     }
 }
