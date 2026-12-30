@@ -84,6 +84,30 @@ class CsvBillParserTest {
         assertEquals("退款", rows[1].tradeStatus)
     }
 
+    @Test
+    fun parsesAlipayFamilyCardExpensesButKeepsNonExpenseNeutralRows() {
+        val csv = """
+            交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+            2026-04-01 10:00:00,餐饮美食,示例餐厅,a,午餐,不计收支,35.00,亲情卡,交易成功,FC1,O1,
+            2026-04-01 11:00:00,日用百货,示例网店,a,纸巾,不计收支,20.00,亲情卡(家人),等待确认收货,FC2,O2,
+            2026-04-01 12:00:00,退款,示例餐厅,a,退款,不计收支,10.00,亲情卡,退款成功,FC3,O1,
+            2026-04-01 13:00:00,餐饮美食,示例餐厅,a,已取消订单,不计收支,15.00,亲情卡,交易关闭,FC4,O4,
+            2026-04-01 14:00:00,信用借还,示例免押,a,信用免押,不计收支,5.00,亲情卡,交易成功,FC5,O5,
+            2026-04-01 15:00:00,投资理财,示例基金,a,申购,不计收支,100.00,余额宝,交易成功,FC6,O6,
+        """.trimIndent()
+
+        val rows = parser.parse(ImportFormat.ALIPAY, csv).getOrThrow()
+
+        assertEquals(TransactionType.EXPENSE, rows[0].type)
+        assertEquals(false, rows[0].isExcluded)
+        assertEquals(TransactionType.EXPENSE, rows[1].type)
+        assertEquals(false, rows[1].isExcluded)
+        for (index in 2..5) {
+            assertNull(rows[index].type)
+            assertTrue(rows[index].isExcluded)
+        }
+    }
+
     private fun fixture(name: String): File {
         val file = File("../examples/$name").takeIf(File::exists) ?: File("examples/$name")
         assumeTrue("本地真实账单样例不存在：$name", file.exists())

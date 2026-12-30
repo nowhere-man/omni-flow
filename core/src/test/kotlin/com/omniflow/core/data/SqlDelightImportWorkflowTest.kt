@@ -1010,6 +1010,35 @@ class SqlDelightImportWorkflowTest {
         assertEquals(ImportReasonKind.PARTIAL_REFUND, items.getValue("A5").skipReason?.kind)
     }
 
+    @Test
+    fun alipayFamilyCardConsumptionImportsAsExpenseWhileRefundClosedCreditStaySkipped() = runBlocking {
+        val db = seededDatabase()
+        val workflow = importWorkflow(db, ImportSession())
+        val csv = """
+            交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
+            2026-04-01 10:00:00,餐饮美食,示例餐厅,a,午餐,不计收支,35.00,亲情卡,交易成功,FC-1,ORDER-FC1,
+            2026-04-01 11:00:00,餐饮美食,示例餐厅,a,部分退,不计收支,10.00,亲情卡,退款成功,FC-2,ORDER-FC1,
+            2026-04-01 12:00:00,餐饮美食,示例餐厅,a,取消,不计收支,15.00,亲情卡,交易关闭,FC-3,ORDER-FC3,
+            2026-04-01 13:00:00,信用借还,示例免押,a,免押,不计收支,5.00,亲情卡,交易成功,FC-4,ORDER-FC4,
+        """.trimIndent()
+
+        val preview = workflow.preview(
+            ImportRequest("ledger", "alipay.csv", csv.toByteArray(charset("GB18030")), ImportFormat.ALIPAY),
+        ).last().getOrThrow()
+        val byId = preview.items.associateBy { it.raw.externalId }
+
+        val expense = byId.getValue("FC-1")
+        assertFalse(expense.isSkipped)
+        assertFalse(expense.isExcluded)
+        assertEquals(TransactionType.EXPENSE, expense.type)
+        assertEquals("expense", expense.categoryId)
+        assertEquals(3_500L, preview.expenseTotal.minor)
+
+        assertEquals(ImportReasonKind.PARTIAL_REFUND, byId.getValue("FC-2").skipReason?.kind)
+        assertEquals(ImportReasonKind.CLOSED, byId.getValue("FC-3").skipReason?.kind)
+        assertEquals(ImportReasonKind.CREDIT, byId.getValue("FC-4").skipReason?.kind)
+    }
+
     private fun seededDatabase() = createJvmDatabase().apply {
         ledgerQueries.insertLedger("ledger", "日常", null, 1, 1)
         accountQueries.insertAccount("account", "现金", "CASH", "wallet", null, 0, 0, null, 0, "HUSBAND", 1, 0, 1, 1)

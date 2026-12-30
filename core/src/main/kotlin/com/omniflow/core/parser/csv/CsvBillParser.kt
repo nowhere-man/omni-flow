@@ -23,13 +23,22 @@ class CsvBillParser {
         val table = CsvTableParser.tableAfterHeader(text, "交易时间")
         return table.rows.map { row ->
             val direction = table.value(row, "收/支")
+            val accountName = table.value(row, "收/付款方式")
+            val sourceCategory = table.value(row, "交易分类")
+            val tradeStatus = table.value(row, "交易状态")?.takeUnless { it == "/" }
+            val familyCardExpense = isAlipayFamilyCardExpense(
+                direction = direction,
+                accountName = accountName,
+                sourceCategory = sourceCategory,
+                tradeStatus = tradeStatus,
+            )
             RawTransaction(
                 format = ImportFormat.ALIPAY,
                 occurredAt = parseDateTime(table.value(row, "交易时间") ?: error("缺少交易时间")),
                 amount = parseMoney(table.value(row, "金额") ?: error("缺少金额")),
-                type = transactionType(direction),
-                isExcluded = isNeutralDirection(direction),
-                accountName = table.value(row, "收/付款方式"),
+                type = if (familyCardExpense) TransactionType.EXPENSE else transactionType(direction),
+                isExcluded = if (familyCardExpense) false else isNeutralDirection(direction),
+                accountName = accountName,
                 note = joinNote(
                     table.value(row, "交易对方"),
                     table.value(row, "商品说明"),
@@ -37,9 +46,9 @@ class CsvBillParser {
                 ),
                 externalId = table.value(row, "交易订单号")?.takeUnless { it == "/" },
                 merchantOrder = table.value(row, "商家订单号") ?: table.value(row, "商户订单号"),
-                sourceCategory = table.value(row, "交易分类"),
+                sourceCategory = sourceCategory,
                 counterparty = table.value(row, "交易对方"),
-                tradeStatus = table.value(row, "交易状态")?.takeUnless { it == "/" },
+                tradeStatus = tradeStatus,
             )
         }
     }
@@ -104,6 +113,25 @@ class CsvBillParser {
     private fun isNeutralDirection(direction: String?): Boolean =
         direction == "不计收支" || direction == "中性交易"
 
+    /**
+     * 支付宝持卡人账单中的亲情卡消费会标为「不计收支」，但属于真实消费明细；
+     * 排除退款、关闭/失败、信用借还等非普通消费行后，默认按普通支出导入。
+     */
+    private fun isAlipayFamilyCardExpense(
+        direction: String?,
+        accountName: String?,
+        sourceCategory: String?,
+        tradeStatus: String?,
+    ): Boolean {
+        if (!isNeutralDirection(direction)) return false
+        if (accountName?.contains("亲情卡") != true) return false
+        val category = sourceCategory?.trim().orEmpty()
+        if (category == "退款" || category == "信用借还") return false
+        val status = tradeStatus?.trim().orEmpty()
+        if (status in ALIPAY_NON_EXPENSE_STATUSES || status.startsWith("已退款")) return false
+        return true
+    }
+
     private fun transactionType(direction: String?): TransactionType? = when (direction) {
         "收入" -> TransactionType.INCOME
         "支出" -> TransactionType.EXPENSE
@@ -144,5 +172,10 @@ class CsvBillParser {
     private companion object {
         val TRAILING_AMOUNT_NOTE = Regex("\\s*[\\(（][^\\)）]*[\\)）]\\s*$")
         val PARTIAL_REFUND_NOTE = Regex("[\\(（]已退款\\s*¥?\\s*([\\d,]+(?:\\.\\d{1,2})?)\\s*[\\)）]")
+        val ALIPAY_NON_EXPENSE_STATUSES = setOf(
+            "退款成功", "退款", "已全额退款", "全额退款", "对方已退还",
+            "交易关闭", "已关闭", "订单关闭", "已取消",
+            "支付失败", "交易失败", "解冻成功",
+        )
     }
 }
